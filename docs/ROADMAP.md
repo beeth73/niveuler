@@ -24,7 +24,8 @@ Everything below is in the first release; DECISIONS.md has the reason and eviden
 - [x] Three QA rounds and a final check, every finding fixed with a test first (D49, D50, D52, D54)
 - [x] Licence MPL-2.0 with SPDX headers and NOTICE
 - [x] *Experimental:* models through any OpenAI- or Anthropic-shaped endpoint, and outside MCP connectors such as Canva (D55)
-- [ ] Go public: a fresh public repository from `scripts/public_snapshot.sh`, then PyPI with trusted publishing
+- [x] Public repository from `scripts/public_snapshot.sh` (D58)
+- [ ] PyPI with trusted publishing (`release.yml`, D58)
 
 ## Next (0.1.1)
 

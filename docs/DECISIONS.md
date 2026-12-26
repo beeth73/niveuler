@@ -464,3 +464,14 @@ Every page that describes niveuler as it is now (README, the docs front page, OV
 niveuler refuses pictures over 400 MP (`NIVEULER_MAX_PIXELS`). To make every `Image.open` enforce that, Pillow's own setting is half of it, because Pillow refuses only above twice its setting. Between the two, Pillow warned "could be decompression bomb DOS attack" about pictures niveuler allows on purpose, such as a 250 MP panorama.
 
 That one warning, at exactly niveuler's setting, is now silenced. Anything over the limit is still refused, with niveuler's message naming the limit and the variable that changes it. A lower limit someone sets in their own code still warns and refuses as Pillow intends. A test runs this as a separate program, because pytest replaces warning filters inside tests.
+
+## D58. Public repository and release workflow (2026-12-26)
+
+**Decided by the author:** go public by renaming the private repository and starting a new public one from the snapshot; publish to PyPI.
+
+- `beeth73/niveuler-private` keeps the full development history, private. Its history named personal material, so it was never made public (D50).
+- `beeth73/niveuler` is public. It began as one commit made by `scripts/public_snapshot.sh` from the final private commit, after the privacy check passed (96 files). Its CI passed on all systems before anything else happened. Private vulnerability reporting is on, as SECURITY.md promises.
+- Releases go through `.github/workflows/release.yml` with PyPI trusted publishing, so no token or password exists anywhere.
+  - A `v*` tag builds the sdist and wheel, runs `twine check --strict`, checks that the tag matches the version, installs the wheel in a clean environment, and waits for the maintainer to approve the `pypi` environment.
+  - That environment accepts only `v*` tags.
+  - Running the workflow by hand publishes to TestPyPI instead.

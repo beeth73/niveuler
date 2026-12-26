@@ -74,7 +74,7 @@ What niveuler promises about what it makes. The review (`nl.critique.review`) an
 | 4.3 | CHANGELOG has the version and date; deprecations listed (docs/API.md rules) | release |
 | 4.4 | LICENSE (MPL-2.0), NOTICE and a licence notice in every source file; the wheel declares `License-Expression: MPL-2.0` and carries both files | CI (header test); release (wheel check) |
 | 4.5 | The published tree passes `scripts/public_snapshot.sh` (no personal words) | release |
-| 4.6 | Built in CI and uploaded with PyPI trusted publishing, not from a laptop | release (to set up at the first release) |
+| 4.6 | Built in CI and uploaded with PyPI trusted publishing, not from a laptop | `.github/workflows/release.yml`: a `v*` tag builds, checks with `twine check --strict`, installs the wheel in a clean environment, and publishes only after the maintainer approves the `pypi` environment (D58) |
 | 4.7 | `pip install niveuler` in a fresh environment, then `niveuler doctor` and the README example, works on all three systems | release |
 
 Before a release, also build the wheel and sdist and list their files: the wheel holds only `niveuler/`, LICENSE and NOTICE; the sdist adds the tests (D50).
