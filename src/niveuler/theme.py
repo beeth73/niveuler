@@ -1,0 +1,113 @@
+# SPDX-License-Identifier: MPL-2.0
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+"""House style, set once (decision D29, after seaborn's set_theme).
+
+    >>> nl.set_theme(title_color="#fff3dc", loudness=-16)     # every title and mix from now on
+    >>> with nl.theme(fade=0.8):                               # just for this block
+    ...     nl.title("clip.mp4", "माझं वर्ष", "clip_title.mov").apply()
+
+Every default that is a matter of taste lives here, not scattered through the modules, so a film keeps
+one look and one loudness without repeating arguments. Explicit arguments always win over the theme.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+import contextlib
+from dataclasses import asdict, dataclass, fields, replace
+
+
+@dataclass(frozen=True)
+class Theme:
+    # text
+    font: str | None = None            # a family name or font file; None = the best installed face per script
+    bold_titles: bool = True
+    title_color: str = "#ffffff"
+    title_position: str = "center"     # center, lower-third, top
+    shadow: float = 0.85               # soft drop shadow strength, 0..1
+    scrim: float | None = None         # dark band behind text; None = only for lower thirds
+    subtitle_chars: int = 42           # longest subtitle line before it is split in two
+    # time
+    fade: float = 0.4                  # seconds for title and layer fades
+    title_seconds: float = 3.0
+    # sound
+    loudness: float | None = -14.0     # integrated LUFS for finished mixes (streaming services' level); None = leave
+    ceiling_db: float = -1.0           # sample-peak ceiling, dBFS
+    max_limit_db: float = 6.0          # the most the peak limiter may take off before the whole mix is lowered
+    clip_sound_db: float = -12.0       # clips' own sound under a song, dB (None in a timeline = leave it out)
+    song_fade: float = 1.5             # the song fades out over this many seconds at the end of a cut
+    duck_db: float = -12.0             # how far the song dips under a shot marked voice=True
+    duck_ramp: float = 0.35            # seconds the dip takes to go down and come back
+    # pictures
+    frame: tuple = (1920, 1080)        # a timeline's frame when none is given
+    fps: float = 25.0
+    master: str = ".mov"               # container for masters: .mov ProRes, .mkv lossless, .mp4 H.264
+    fit: str = "contain"               # a shot of another shape: contain (whole picture, black bars) or cover (crop)
+    photo_seconds: float = 3.0         # how long a still stays on screen in a timeline
+    shortest_shot: float = 0.6         # snapping to the beat never makes a shot shorter than this
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+    def __str__(self) -> str:
+        changed = {f.name: getattr(self, f.name) for f in fields(self) if getattr(self, f.name) != f.default}
+        return "niveuler theme: " + (", ".join(f"{k}={v!r}" for k, v in changed.items()) if changed else "defaults")
+
+
+# Where the film is going (seaborn's set_context): each preset changes only what that place needs.
+PRESETS: dict[str, dict[str, Any]] = {
+    "instagram": dict(frame=(1080, 1920), fps=30.0, fit="cover", master=".mp4", loudness=-14.0, title_position="center"),
+    "youtube": dict(frame=(1920, 1080), fps=25.0, fit="contain", master=".mp4", loudness=-14.0),
+    "broadcast": dict(frame=(1920, 1080), fps=25.0, fit="contain", master=".mov", loudness=-23.0, ceiling_db=-1.0),
+    "master": dict(frame=(1920, 1080), fps=25.0, fit="contain", master=".mov", loudness=None),
+}
+
+_current = Theme()
+
+
+def get() -> Theme:
+    return _current
+
+
+def set_theme(theme: Theme | str | None = None, **changes) -> Theme:
+    """Change the house style for the rest of the session. With no arguments, back to the defaults.
+    A preset name sets what a destination needs, on top of the defaults: "instagram" (1080x1920, 30 fps,
+    cropped to fill, .mp4), "youtube" (1920x1080 .mp4), "broadcast" (ProRes at EBU R128's -23 LUFS),
+    "master" (ProRes, level left alone). Further keyword changes apply on top of the preset."""
+    global _current
+    if isinstance(theme, str):
+        if theme not in PRESETS:
+            raise ValueError(f"no preset called {theme!r}; presets are {', '.join(PRESETS)}")
+        theme = replace(Theme(), **PRESETS[theme])
+        if not changes:
+            _current = theme
+            return _current
+    if theme is None and not changes:
+        _current = Theme()
+    else:
+        unknown = set(changes) - {f.name for f in fields(Theme)}
+        if unknown:
+            raise TypeError(f"no theme setting called {', '.join(sorted(unknown))}; "
+                            f"settings are {', '.join(f.name for f in fields(Theme))}")
+        _current = replace(theme or _current, **changes)
+    return _current
+
+
+@contextlib.contextmanager
+def theme(preset: str | None = None, **changes):
+    """Change the house style inside a `with` block only (a preset name too)."""
+    global _current
+    before = _current
+    set_theme(preset, **changes)
+    try:
+        yield _current
+    finally:
+        _current = before
+
+
+def pick(value, name: str):
+    """An explicit argument if one was given, otherwise the theme's value."""
+    return getattr(_current, name) if value is None else value

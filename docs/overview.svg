@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 600" width="1360" height="1200" font-family="-apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+<title>What niveuler does</title>
+<rect width="680" height="600" fill="#FAFAF7"/>
+<defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#5E5E5E" stroke-width="1.5"/></marker></defs>
+<text x="30" y="26" font-size="15" font-weight="600" fill="#2C2C2C">niveuler: what it does today</text>
+<g font-size="13" text-anchor="middle">
+<rect x="30" y="40" width="190" height="56" rx="8" fill="#EFEFEF" stroke="#878787" stroke-width="0.7"/>
+<text x="125" y="63" font-weight="600" fill="#2C2C2C">Your folder</text><text x="125" y="82" font-size="11.5" fill="#5E5E5E">Video, photo, RAW, audio</text>
+<rect x="260" y="40" width="170" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.7"/>
+<text x="345" y="63" font-weight="600" fill="#085041">Media table</text><text x="345" y="82" font-size="11.5" fill="#0F6E56">Read only, lib.nl calls</text>
+<rect x="470" y="40" width="180" height="56" rx="8" fill="#EFEFEF" stroke="#878787" stroke-width="0.7"/>
+<text x="560" y="63" font-weight="600" fill="#2C2C2C">Plan, then apply</text><text x="560" y="82" font-size="11.5" fill="#5E5E5E">One encode, originals safe</text>
+</g>
+<g stroke="#5E5E5E" stroke-width="1.2" fill="none">
+<line x1="222" y1="68" x2="256" y2="68" marker-end="url(#a)"/><line x1="432" y1="68" x2="466" y2="68" marker-end="url(#a)"/>
+<line x1="345" y1="98" x2="345" y2="126" marker-end="url(#a)"/><line x1="340" y1="400" x2="340" y2="432" marker-start="url(#a)" marker-end="url(#a)"/>
+</g>
+<rect x="30" y="130" width="620" height="268" rx="12" fill="none" stroke="#B3B3B3" stroke-width="0.7" stroke-dasharray="4 4"/>
+<text x="44" y="148" font-size="11.5" fill="#5E5E5E">Make and judge (each one tried on the year-end film's media)</text>
+<g font-size="13" text-anchor="middle">
+<g fill="#EEEDFE" stroke="#534AB7" stroke-width="0.7">
+<rect x="50" y="158" width="180" height="62" rx="8"/><rect x="250" y="158" width="180" height="62" rx="8"/><rect x="450" y="158" width="180" height="62" rx="8"/>
+<rect x="50" y="236" width="180" height="62" rx="8"/><rect x="250" y="236" width="180" height="62" rx="8"/><rect x="450" y="236" width="180" height="62" rx="8"/>
+</g>
+<g fill="#FAEEDA" stroke="#854F0B" stroke-width="0.7">
+<rect x="50" y="314" width="180" height="62" rx="8"/><rect x="250" y="314" width="180" height="62" rx="8"/><rect x="450" y="314" width="180" height="62" rx="8"/>
+</g>
+<g fill="#3C3489" font-weight="600">
+<text x="140" y="183">Picture</text><text x="340" y="183">Critique</text><text x="540" y="183">Speech</text>
+<text x="140" y="261">Sound</text><text x="340" y="261">SFX</text><text x="540" y="261">Effects</text>
+</g>
+<g fill="#534AB7" font-size="11.5">
+<text x="140" y="203">Measure, drift checks</text><text x="340" y="203">Black, freezes, loudness</text><text x="540" y="203">Local Whisper, any language</text>
+<text x="140" y="281">Beats, drops, true-peak mix</text><text x="340" y="281">Hits on cuts, licences</text><text x="540" y="281">Blender light, checked</text>
+</g>
+<g fill="#633806" font-weight="600">
+<text x="140" y="339">Text</text><text x="340" y="339">Timeline</text><text x="540" y="339">Theme</text>
+</g>
+<g fill="#854F0B" font-size="11.5">
+<text x="140" y="359">Titles, subtitles, any script</text><text x="340" y="359">Cut on the beat, as data</text><text x="540" y="359">House style, set once</text>
+</g>
+</g>
+<rect x="30" y="436" width="620" height="98" rx="12" fill="none" stroke="#B3B3B3" stroke-width="0.7" stroke-dasharray="4 4"/>
+<text x="44" y="454" font-size="11.5" fill="#5E5E5E">Who and what works through it</text>
+<g font-size="13" text-anchor="middle">
+<g fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.7">
+<rect x="46" y="462" width="134" height="58" rx="8"/><rect x="196" y="462" width="134" height="58" rx="8"/><rect x="346" y="462" width="134" height="58" rx="8"/><rect x="496" y="462" width="138" height="58" rx="8"/>
+</g>
+<g fill="#085041" font-weight="600"><text x="113" y="485">You</text><text x="263" y="485">AI agents</text><text x="413" y="485">Models</text><text x="565" y="485">Connectors</text></g>
+<g fill="#0F6E56" font-size="11.5"><text x="113" y="504">Python, terminal</text><text x="263" y="504">MCP server</text><text x="413" y="504">Local first</text><text x="565" y="504">Canva, any MCP</text></g>
+</g>
+<text x="30" y="556" font-size="11" fill="#5E5E5E">Out: ProRes, H.264, lossless MKV · .otio for DaVinci Resolve · SRT/VTT · burned-in captions</text>
+<text x="30" y="572" font-size="11" fill="#5E5E5E">Linux, Windows, macOS · every common video and image format, camera RAW via LibRaw</text>
+<text x="30" y="588" font-size="11" fill="#5E5E5E">Uses what it finds: FFmpeg, Whisper, Blender, Resolve, yt-dlp (off until enabled)</text>
+</svg>

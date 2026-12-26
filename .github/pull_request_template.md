@@ -1,0 +1,5 @@
+- [ ] Tests added or changed (and they fail without this change, for a fix)
+- [ ] `ruff check src tests`, `mypy` and `pytest -q` pass
+- [ ] A decision entry in `docs/DECISIONS.md` if behaviour changed
+- [ ] No personal media, names or real paths committed
+- [ ] Commits signed off (`git commit -s`)

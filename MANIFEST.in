@@ -1,0 +1,7 @@
+# The source distribution carries the tests whole (conftest keeps them in a private cache and config),
+# but nothing built, cached or personal.
+include LICENSE NOTICE README.md CHANGELOG.md
+graft tests
+prune build
+prune site
+global-exclude __pycache__ *.py[cod] .coverage .DS_Store

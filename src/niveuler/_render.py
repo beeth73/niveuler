@@ -1,0 +1,259 @@
+# SPDX-License-Identifier: MPL-2.0
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+"""Rendering a Timeline: sound mixed in numpy, pictures fitted and joined in FFmpeg, encoded once
+(decisions D30, D33, D35, D45). Timeline.plan() and Timeline._mix() call into here."""
+from __future__ import annotations
+
+import os
+
+import tempfile
+from pathlib import Path
+
+from PIL import Image
+
+from . import _color, _ff, audio, text
+from .plan import Plan, Step
+from .theme import get
+
+
+def _fitted_still(source, W: int, H: int, fit: str) -> Path:
+    """The still, colour-corrected and shrunk to just cover (or fit inside) the W x H frame, cached. A 12 MP
+    photo held at full size in a filter graph costs hundreds of MB; at frame size it costs a few (T11).
+    Never enlarged here: FFmpeg's scale does that, so small pictures are not resampled twice."""
+    import hashlib
+    from . import _decode, cache
+    src = _decode.as_png(source)
+    st = Path(src).stat()
+    h = hashlib.sha256(f"{Path(src).resolve()}|{st.st_size}|{st.st_mtime_ns}|{W}x{H}|{fit}".encode()).hexdigest()[:24]
+    out = cache.root() / "fitted" / f"{h}.png"
+    if out.exists():
+        return out
+    try:
+        with Image.open(src) as f:
+            from PIL import ImageOps
+            im: Image.Image = _color.to_srgb(ImageOps.exif_transpose(f))
+            w, h_ = im.size
+            r = (max if fit == "cover" else min)(W / w, H / h_)
+            if r >= 1:
+                return Path(src)                   # already no bigger than the frame
+            im = im.convert("RGBA" if "A" in im.getbands() else "RGB").resize(
+                (max(1, round(w * r)), max(1, round(h_ * r))), Image.Resampling.LANCZOS)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            tmp = out.with_suffix(".part.png")
+            im.save(tmp)
+            tmp.replace(out)
+            return out
+    except Exception:
+        return Path(src)                           # Pillow cannot read it: let FFmpeg scale the original
+
+
+def rate(fps: float):
+    """The frame rate as an exact fraction: the NTSC rates (23.976, 29.97, 59.94 ...) as n*1000/1001, others
+    as the nearest simple fraction."""
+    from fractions import Fraction
+    for n in (24, 30, 48, 60, 120):
+        if abs(fps - n * 1000 / 1001) < 0.005:
+            return Fraction(n * 1000, 1001)
+    return Fraction(fps).limit_denominator(1001)
+
+
+def time_limit(seconds: float) -> float:
+    """How long FFmpeg may take for a cut this long before niveuler stops it: 5 minutes plus 30 seconds per
+    second of film, so a broken input fails in minutes, not after a flat hour (review finding 7).
+    NIVEULER_FFMPEG_TIMEOUT overrides it."""
+    env = os.environ.get("NIVEULER_FFMPEG_TIMEOUT")
+    return float(env) if env else 300.0 + 30.0 * max(0.0, seconds)
+
+
+PIECE = 12        # shots per rendered piece of a long cut
+ONE_GRAPH = 24    # up to this many shots render in one graph (about 90 MB per open input, T11); more go in pieces
+
+
+def mix(tl, path: Path, ceiling_db: float | None = None) -> None:
+    from . import sound
+    mix = sound.Mix(tl.duration)
+    th = get()
+    t = 0.0
+    spans = []
+    for s in tl.shots:
+        if s.sound and not s.still and (tl.music is None or th.clip_sound_db is not None or s.voice):
+            try:
+                x = audio.read(s.source, start=s.start, dur=s.seconds)
+            except Exception:
+                x = None
+            if x is not None and len(x):
+                gain = 0.0 if (tl.music is None or s.voice) else th.clip_sound_db
+                mix.place(x, t, gain_db=gain, fade_in=0.01, fade_out=0.01, label=Path(s.source).name)
+                if s.voice:
+                    spans.append((t, t + s.seconds))
+        t += s.seconds
+    if tl.music:
+        x = audio.read(tl.music.source, start=tl.music.start, dur=tl.duration)
+        curve = None
+        if spans:   # the song eases down under each voice and back up after it
+            merged: list = []
+            for a, b in sorted(spans):
+                if merged and a - merged[-1][1] < 2 * th.duck_ramp:
+                    merged[-1] = (merged[-1][0], b)
+                else:
+                    merged.append((a, b))
+            ts, dbs = [0.0], [0.0]
+            for a, b in merged:
+                r = th.duck_ramp
+                ts += [max(ts[-1], a - r), max(ts[-1], a), b, b + r]
+                dbs += [0.0, th.duck_db, th.duck_db, 0.0]
+            curve = (ts, dbs)
+        mix.place(x, 0.0, gain_db=tl.music.gain_db, fade_out=min(th.song_fade, tl.duration / 4), curve=curve,
+                  label=Path(tl.music.source).name)
+    done = mix.render(ceiling_db=ceiling_db)
+    tl.notes += list(done.notes)
+    done.write_plan(path, overwrite=True).apply()
+
+
+def plan(tl, output, *, overwrite: bool = False) -> Plan:
+    """Plan rendering the cut: every shot fitted to the frame (theme.fit), titles faded in and out,
+    sound mixed at the theme loudness, all encoded once into .mov (ProRes), .mp4 or .mkv."""
+    if not tl.shots:
+        raise ValueError("the timeline has no shots: add() some first")
+    from .effects import _encoder
+    out = Path(output).expanduser().resolve()
+    W, H = tl.size
+    F = tl.fps
+    fit = get().fit
+    n = len(tl.shots)
+    cuts = tl.cuts()
+    starts = [0.0] + cuts
+    fr = rate(F)
+    R = f"{fr.numerator}/{fr.denominator}"          # the exact rate, e.g. 24000/1001 for 23.976 (review finding 12)
+    tb = f"settb={fr.denominator}/{fr.numerator}"   # one clock for every stream: xfade insists on it
+
+    def picture(lo: int, hi: int):
+        """FFmpeg inputs and graph joining shots lo..hi-1 into [base], timed from shot lo's start."""
+        ins, g, t0 = [], [], starts[lo]
+        for j, i in enumerate(range(lo, hi)):
+            s = tl.shots[i]
+            pre = tl.dissolves.get(i, 0.0) / 2 if i > lo else 0.0          # dissolve into this shot
+            post = tl.dissolves.get(i + 1, 0.0) / 2 if i + 1 < hi else 0.0  # dissolve out of it
+            length = s.seconds + pre + post
+            pad_head = pad_tail = 0.0
+            if s.still:
+                ins += ["-loop", "1", "-framerate", R, "-t", f"{length:.4f}", "-i", str(_fitted_still(s.source, W, H, fit))]
+            else:
+                head = min(pre, s.start)
+                pad_head = pre - head                       # not enough clip before: hold the first frame
+                pad_tail = max(0.0, post - tl._room(s))   # not enough after: hold the last frame
+                ins += ["-ss", f"{s.start - head:.4f}", "-t", f"{s.seconds + head + post - pad_tail:.4f}", "-i", s.source]
+            if fit == "cover":
+                shape = f"scale={W}:{H}:force_original_aspect_ratio=increase:{_color.to709()},crop={W}:{H}"
+            else:
+                shape = f"scale={W}:{H}:force_original_aspect_ratio=decrease:{_color.to709()},pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:black"
+            hold = ""
+            if pad_head > 0 or pad_tail > 0:
+                hold = f",tpad=start_duration={pad_head:.4f}:start_mode=clone:stop_duration={pad_tail:.4f}:stop_mode=clone"
+            g.append(f"[{j}:v]{shape},setsar=1,fps={R},format=yuv444p,{_color.TAG_FRAMES}{hold},trim=duration={length:.4f},"
+                     f"setpts=PTS-STARTPTS,{tb}[v{j}]")
+        m = hi - lo
+        acc = "v0"
+        for j in range(1, m):
+            i = lo + j
+            d = tl.dissolves.get(i)
+            nxt = f"j{j}" if j < m - 1 else "base"
+            if d:
+                g.append(f"[{acc}][v{j}]xfade=transition=fade:duration={d:.4f}:offset={cuts[i - 1] - t0 - d / 2:.4f},{tb}[{nxt}]")
+            else:
+                g.append(f"[{acc}][v{j}]concat=n=2:v=1:a=0,{tb}[{nxt}]")
+            acc = nxt
+        if m == 1:
+            g.append("[v0]null[base]")
+        return ins, g
+
+    # long cuts are rendered in pieces (split only at hard cuts) so only a few inputs are open at once:
+    # 40 shots in one graph peaked at 3.6 GB, in the kept pieces of 12 at 1.7 GB (T11). Pieces are lossless: still one lossy encode.
+    pieces, lo = [], 0
+    size = n if n <= ONE_GRAPH else PIECE
+    while lo < n:
+        hi = min(n, lo + size)
+        while hi < n and hi > lo + 1 and tl.dissolves.get(hi):    # never split inside a dissolve
+            hi -= 1
+        pieces.append((lo, hi))
+        lo = hi
+    if len(pieces) == 1:
+        inputs, graph = picture(0, n)
+    else:
+        inputs = ["-f", "concat", "-safe", "0", "-i", "@PIECES@"]
+        graph = [f"[0:v]setpts=PTS-STARTPTS,{tb}[base]"]
+    last, k = "base", (n if len(pieces) == 1 else 1)
+    cards = []
+    titles, title_notes = tl._fitted_titles()
+    for j, ti in enumerate(titles):
+        img = text.card(ti.words, frame=(W, H), **ti.options)
+        png = text.save_card(img)
+        cards.append(png)
+        inputs += ["-loop", "1", "-framerate", R, "-t", f"{tl.duration:.4f}", "-i", str(png)]
+        fade = min(get().fade, ti.seconds / 3)
+        end = ti.at + ti.seconds
+        graph.append(f"[{k}:v]format=rgba,fade=t=in:st={ti.at}:d={fade}:alpha=1,"
+                     f"fade=t=out:st={end - fade}:d={fade}:alpha=1[t{j}]")
+        graph.append(f"[{last}][t{j}]overlay=0:0:enable='between(t,{ti.at},{end})':format=auto[o{j}]")
+        last, k = f"o{j}", k + 1
+    has_sound = tl.music is not None or any(s.sound for s in tl.shots)
+    tl.notes = [f"shot {j} shows the same picture as shot {i} ({Path(tl.shots[j - 1].source).name} and "
+                  f"{Path(tl.shots[i - 1].source).name})" for i, j in tl.repeats()] + title_notes
+    plan = Plan(f"render a {tl.duration:.1f} s cut of {n} shots to {out.name}", overwrite=overwrite)
+
+    def run():
+        with tempfile.TemporaryDirectory(prefix="niveuler-cut-") as tmp:
+            ins = list(inputs)
+            if len(pieces) > 1:
+                files = []
+                for q, (a, b) in enumerate(pieces):
+                    pin, pg = picture(a, b)
+                    seg = Path(tmp) / f"piece{q:03d}.mkv"
+                    dur = starts[b] - starts[a] if b < n else tl.duration - starts[a]
+                    r = _ff.run(["ffmpeg", "-v", "error", "-nostdin", "-y", *pin, "-filter_complex", ";".join(pg),
+                                 "-map", "[base]", "-c:v", "ffv1", "-level", "3", "-slices", "24", "-threads", "0", "-pix_fmt", "yuv444p",
+                                 "-r", R, "-t", f"{dur:.4f}", "-an", str(seg)], capture_output=True, text=True,
+                                timeout=time_limit(dur))
+                    if r.returncode != 0:
+                        raise RuntimeError(f"FFmpeg could not render shots {a + 1} to {b}: {r.stderr.strip()[-400:]}")
+                    files.append(seg)
+                lst = Path(tmp) / "pieces.txt"
+                lst.write_text(_ff.concat_list(files), encoding="utf-8")
+                ins[ins.index("@PIECES@")] = str(lst)
+            cmd = ["ffmpeg", "-v", "error", "-nostdin", "-y", *ins]
+            maps = ["-map", f"[{last}]"]
+            if has_sound:
+                wav = Path(tmp) / "mix.wav"
+                lossy = out.suffix.lower() in (".mp4", ".m4v")
+                # AAC overshoots peaks by up to about 1 dB, so lossy files get that much more headroom
+                tl._mix(wav, get().ceiling_db - 1.0 if lossy else None)
+                cmd += ["-i", str(wav)]
+                maps += ["-map", f"{k}:a"]
+                acodec = ["-c:a", "pcm_s24le"] if out.suffix.lower() in (".mov", ".mkv") else ["-c:a", "aac", "-b:a", "320k"]
+            else:
+                acodec = ["-an"]
+            fd, part_name = tempfile.mkstemp(dir=out.parent, prefix=f".{out.stem}.", suffix=".part" + out.suffix)
+            os.close(fd)                                   # a name no other render or file uses (review finding 16)
+            part = Path(part_name)
+            cmd += ["-filter_complex", ";".join(graph), *maps, *_encoder(out), *acodec, "-r", R,
+                    "-t", f"{tl.duration:.4f}", str(part)]
+            try:
+                r = _ff.run(cmd, capture_output=True, text=True, timeout=time_limit(tl.duration))
+            except BaseException:
+                part.unlink(missing_ok=True)
+                raise
+            if r.returncode != 0:
+                part.unlink(missing_ok=True)
+                raise RuntimeError(f"FFmpeg could not render the cut: {r.stderr.strip()[-500:]}")
+            part.replace(out)
+        plan.check = tl.check(out)   # the finished file, judged like any film
+        tl.notes += [f"after render, {r.kind} at {r.start_s:.2f} s: {r.detail}" for r in plan.check.problems.itertuples()]
+
+    how = f"in {len(pieces)} lossless pieces, " if len(pieces) > 1 else ""
+    plan.steps.append(Step(f"mix sound at {get().loudness} LUFS, fit {n} shots ({fit}) {how}{len(titles)} titles, "
+                           f"encode once to {out.suffix}", [str(out)], est_seconds=tl.duration * 1.2, run=run))
+    plan.notes = tl.notes            # the same list: notes the check adds after apply() show too
+    return plan

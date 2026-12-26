@@ -1,0 +1,182 @@
+# SPDX-License-Identifier: MPL-2.0
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+"""Every FFmpeg and ffprobe call goes through `run`, which keeps three rules (critique S3, S8, P3, P2).
+
+1. Inputs are local files only. Each file input is passed as `file:/absolute/path` behind
+   `-protocol_whitelist file,pipe`, so a string such as `https://...`, `concat:a|b` or `subfile,...`,
+   or a playlist hidden inside a media file, cannot make FFmpeg fetch from the network or splice
+   other files. Generated inputs (`-f lavfi`) and pipes (`-`) are left as they are.
+2. The output is an absolute `file:` path too, so a name that starts with `-` is never read as an option.
+3. Every call has a time limit: 60 s for ffprobe, an hour for ffmpeg unless the caller gives one, or
+   $NIVEULER_FFMPEG_TIMEOUT. A corrupt file can no longer hang a scan or a render forever.
+"""
+from __future__ import annotations
+
+import functools
+import os
+import subprocess
+from pathlib import Path
+
+PROBE_TIMEOUT = 60.0
+GENERATED = {"lavfi"}
+# Files FFmpeg's image2 muxer and demuxer handle (`ffmpeg -h muxer=image2`). With a "%" in such a name, FFmpeg
+# reads or writes a numbered sequence instead of the file named (review finding 8), so niveuler says it means
+# one file: -pattern_type none on input, -update 1 on output. Other formats (MP4, HEIC) ignore "%" already.
+IMAGE2 = {"bmp", "dpx", "exr", "jls", "jpeg", "jpg", "jxs", "jxl", "ljpg", "pam", "pbm", "pcx", "pfm", "pgm",
+          "pgmyuv", "phm", "png", "ppm", "sgi", "tga", "tif", "tiff", "jp2", "j2c", "j2k", "xwd", "sun", "ras",
+          "rs", "im1", "im8", "im24", "sunras", "vbn", "xbm", "xface", "pix", "y", "avif", "qoi", "hdr", "wbmp"}
+
+
+def _sequence_risk(v: str) -> bool:
+    # FFmpeg reads the pattern in the whole path, folders included (QA round 2, finding 3)
+    return "%" in v and Path(v).suffix.lower().lstrip(".") in IMAGE2
+
+
+def _file(v: str) -> str:
+    if v.startswith("file:"):
+        return v
+    return "file:" + str(Path(v).expanduser().absolute())
+
+
+def harden(cmd: list) -> list[str]:
+    """The command with local-file-only inputs and output (see the module notes)."""
+    cmd = [str(c) for c in cmd]
+    tool = Path(cmd[0]).name.lower().removesuffix(".exe")
+    if tool == "ffprobe":
+        *head, last = cmd                 # every niveuler ffprobe call ends with its input (review finding 13)
+        if last == "-" or last.startswith("pipe:"):
+            return cmd
+        extra = ["-pattern_type", "none"] if _sequence_risk(last) and "-pattern_type" not in head else []
+        return [*head, "-protocol_whitelist", "file,pipe", *extra, _file(last)]
+    if tool != "ffmpeg":
+        return cmd
+    out, fmt, pat, i = [cmd[0]], None, False, 1
+    while i < len(cmd):
+        a = cmd[i]
+        if a == "-pattern_type":
+            pat = True                    # the caller says how to read the next input (a real sequence)
+        if a == "-f" and i + 1 < len(cmd):
+            fmt = cmd[i + 1]
+            out += [a, fmt]
+            i += 2
+            continue
+        if a == "-i" and i + 1 < len(cmd):
+            v = cmd[i + 1]
+            if v == "-" or v.startswith("pipe:") or fmt in GENERATED:
+                out += [a, v]
+            else:
+                extra = ["-pattern_type", "none"] if _sequence_risk(v) and fmt in (None, "image2") and not pat else []
+                out += ["-protocol_whitelist", "file,pipe", *extra, a, _file(v)]
+            fmt, pat = None, False
+            i += 2
+            continue
+        out.append(a)
+        i += 1
+    last = out[-1]  # ffmpeg's last argument is always its output: a pipe, or a file (even one named "-x.mp4")
+    if len(out) > 1 and last != "-" and not last.startswith("pipe:"):
+        out[-1] = _file(last)
+        if _sequence_risk(last) and "-update" not in out:
+            out[-1:-1] = ["-update", "1"]
+    return out
+
+
+def concat_list(entries) -> str:
+    """Text for FFmpeg's concat demuxer: `entries` are paths, or (path, seconds) pairs. Quotes in paths are
+    escaped the way the demuxer reads them, so any file name works."""
+    out = []
+    for e in entries:
+        path, secs = (e, None) if not isinstance(e, tuple) else e
+        q = Path(path).as_posix().replace("'", "'\\''")
+        out.append(f"file '{q}'\n" + (f"duration {secs:.6f}\n" if secs is not None else ""))
+    return "".join(out)
+
+
+def _limit(cmd: list[str], timeout: float | None) -> float:
+    if timeout is not None:
+        return timeout
+    env = os.environ.get("NIVEULER_FFMPEG_TIMEOUT")
+    if env:
+        return float(env)
+    return PROBE_TIMEOUT if Path(cmd[0]).name.lower().startswith("ffprobe") else 3600.0
+
+
+def run(cmd: list, *, timeout: float | None = None, **kw) -> subprocess.CompletedProcess:
+    """subprocess.run for ffmpeg/ffprobe with the rules above. A timeout raises RuntimeError naming the input."""
+    hard = harden(cmd)
+    limit = _limit(hard, timeout)
+    if kw.get("text") and "encoding" not in kw:      # FFmpeg prints UTF-8 on every system (QA round 3, finding 4)
+        kw.update(encoding="utf-8", errors="replace")
+    try:
+        return subprocess.run(hard, timeout=limit, **kw)
+    except subprocess.TimeoutExpired as e:
+        inputs = [c for c in hard if c.startswith("file:")][:2]
+        raise RuntimeError(f"{Path(hard[0]).name} did not finish within {limit:.0f} s on {', '.join(inputs) or 'its input'}; "
+                           f"the file may be damaged. Set NIVEULER_FFMPEG_TIMEOUT for very long jobs.") from e
+
+
+@functools.lru_cache(maxsize=1)
+def encoders() -> frozenset[str]:
+    """Video and audio encoders this FFmpeg build has."""
+    try:
+        r = subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True, timeout=PROBE_TIMEOUT, encoding="utf-8", errors="replace")
+    except (OSError, subprocess.TimeoutExpired):
+        return frozenset()
+    names = set()
+    for line in r.stdout.splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and len(parts[0]) == 6 and parts[0][0] in "VAS":
+            names.add(parts[1])
+    return frozenset(names)
+
+
+@functools.lru_cache(maxsize=1)
+def filters() -> frozenset[str]:
+    try:
+        r = subprocess.run(["ffmpeg", "-hide_banner", "-filters"], capture_output=True, text=True, timeout=PROBE_TIMEOUT, encoding="utf-8", errors="replace")
+    except (OSError, subprocess.TimeoutExpired):
+        return frozenset()
+    # lines look like " TS overlay  VV->V  ..." (two or three flag characters, then name, then pads)
+    return frozenset(p[1] for p in (line.split() for line in r.stdout.splitlines()) if len(p) >= 3 and "->" in p[2])
+
+
+@functools.lru_cache(maxsize=1)
+def scale_converts_colour() -> bool:
+    """FFmpeg 8 and later: scale has out_primaries/out_transfer and converts HDR to SDR itself."""
+    try:
+        r = subprocess.run(["ffmpeg", "-hide_banner", "-h", "filter=scale"], capture_output=True, text=True,
+                           timeout=PROBE_TIMEOUT, encoding="utf-8", errors="replace")
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return "out_primaries" in r.stdout and "out_transfer" in r.stdout
+
+
+@functools.lru_cache(maxsize=1)
+def version() -> tuple[int, ...]:
+    """FFmpeg's major.minor, or () if unknown (git builds)."""
+    try:
+        r = subprocess.run(["ffmpeg", "-version"], capture_output=True, text=True, timeout=PROBE_TIMEOUT, encoding="utf-8", errors="replace")
+    except (OSError, subprocess.TimeoutExpired):
+        return ()
+    import re
+    m = re.search(r"ffmpeg version n?(\d+)\.(\d+)", r.stdout)
+    return (int(m.group(1)), int(m.group(2))) if m else ()
+
+
+H264 = [  # first one this build has wins; quality settings fit each encoder
+    ("libx264", ["-crf", "14", "-preset", "slow"]),
+    ("h264_videotoolbox", ["-q:v", "70"]),
+    ("libopenh264", ["-b:v", "16M"]),
+    ("mpeg4", ["-q:v", "2"]),
+]
+
+
+def h264() -> list[str]:
+    have = encoders()
+    for name, opts in H264:
+        if name in have:
+            return ["-c:v", name, *opts]
+    raise RuntimeError("this FFmpeg has no H.264 or MPEG-4 encoder for .mp4; install an FFmpeg build with libx264, "
+                       "or write a .mov master instead")

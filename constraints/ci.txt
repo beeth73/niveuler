@@ -1,0 +1,206 @@
+# Exact versions CI installs, for Python 3.10 to 3.13 (made by: uv pip compile pyproject.toml --extra dev --universal --python-version 3.10 -o constraints/ci.txt).
+# Users still get the ranges in pyproject.toml; this file only makes CI repeatable. Refresh it monthly or when the audit asks.
+ast-serialize==0.13.1
+    # via mypy
+boolean-py==5.0
+    # via license-expression
+cachecontrol==0.15.0
+    # via pip-audit
+certifi==2026.11.20
+    # via requests
+charset-normalizer==3.5.3
+    # via requests
+click==8.5.1
+    # via mkdocs
+colorama==0.4.6 ; sys_platform == 'win32'
+    # via
+    #   mkdocs
+    #   pytest
+    #   tqdm
+coverage==7.16.2 ; python_full_version < '3.11'
+    # via pytest-cov
+coverage==7.18.0 ; python_full_version >= '3.11'
+    # via pytest-cov
+cyclonedx-python-lib==11.14.0
+    # via pip-audit
+defusedxml==0.7.1
+    # via py-serializable
+exceptiongroup==1.3.2 ; python_full_version < '3.11'
+    # via pytest
+filelock==4.1.0 ; python_full_version < '3.11'
+    # via cachecontrol
+filelock==4.7.0 ; python_full_version >= '3.11'
+    # via cachecontrol
+fonttools==4.65.0 ; python_full_version < '3.11'
+    # via niveuler (pyproject.toml)
+fonttools==4.69.1 ; python_full_version >= '3.11'
+    # via niveuler (pyproject.toml)
+ghp-import==2.1.0
+    # via mkdocs
+idna==3.22
+    # via requests
+iniconfig==2.3.1
+    # via pytest
+jinja2==3.1.6
+    # via mkdocs
+librt==0.17.0 ; platform_python_implementation != 'PyPy'
+    # via mypy
+license-expression==30.4.4
+    # via cyclonedx-python-lib
+markdown==3.10.3 ; python_full_version < '3.11'
+    # via mkdocs
+markdown==3.11.5 ; python_full_version >= '3.11'
+    # via mkdocs
+markdown-it-py==4.4.0
+    # via rich
+markupsafe==3.0.4
+    # via
+    #   jinja2
+    #   mkdocs
+mdurl==0.1.2
+    # via markdown-it-py
+mergedeep==1.3.4
+    # via
+    #   mkdocs
+    #   mkdocs-get-deps
+mkdocs==1.6.1
+    # via niveuler (pyproject.toml)
+mkdocs-get-deps==0.2.2
+    # via mkdocs
+msgpack==1.2.4
+    # via cachecontrol
+mypy==2.5.0
+    # via niveuler (pyproject.toml)
+mypy-extensions==1.2.0
+    # via
+    #   librt
+    #   mypy
+numpy==2.2.6 ; python_full_version < '3.11'
+    # via
+    #   niveuler (pyproject.toml)
+    #   pandas
+    #   rawpy
+numpy==2.4.6 ; python_full_version == '3.11.*'
+    # via
+    #   niveuler (pyproject.toml)
+    #   pandas
+    #   rawpy
+numpy==2.5.5 ; python_full_version >= '3.12'
+    # via
+    #   niveuler (pyproject.toml)
+    #   pandas
+    #   rawpy
+opentimelineio==0.18.1
+    # via niveuler (pyproject.toml)
+packageurl-python==0.17.6
+    # via cyclonedx-python-lib
+packaging==26.4
+    # via
+    #   mkdocs
+    #   pip-audit
+    #   pip-requirements-parser
+    #   pytest
+pandas==2.3.3 ; python_full_version < '3.11'
+    # via niveuler (pyproject.toml)
+pandas==3.1.2 ; python_full_version >= '3.11'
+    # via niveuler (pyproject.toml)
+pathspec==1.1.1
+    # via
+    #   mkdocs
+    #   mypy
+pillow==12.3.0 ; python_full_version < '3.11'
+    # via niveuler (pyproject.toml)
+pillow==13.0.0 ; python_full_version >= '3.11'
+    # via niveuler (pyproject.toml)
+pip==26.3.1
+    # via pip-api
+pip-api==0.0.35
+    # via pip-audit
+pip-audit==2.10.1
+    # via niveuler (pyproject.toml)
+pip-requirements-parser==32.0.1
+    # via pip-audit
+platformdirs==4.12.4 ; python_full_version < '3.11'
+    # via
+    #   mkdocs-get-deps
+    #   pip-audit
+platformdirs==4.16.0 ; python_full_version >= '3.11'
+    # via
+    #   mkdocs-get-deps
+    #   pip-audit
+pluggy==1.7.0
+    # via
+    #   pytest
+    #   pytest-cov
+py-serializable==2.2.0
+    # via cyclonedx-python-lib
+pygments==2.21.1
+    # via
+    #   pytest
+    #   rich
+pyparsing==3.3.4
+    # via pip-requirements-parser
+pytest==9.2.0
+    # via
+    #   niveuler (pyproject.toml)
+    #   pytest-cov
+pytest-cov==7.1.0
+    # via niveuler (pyproject.toml)
+python-dateutil==3.0.0 ; python_full_version < '3.11'
+    # via
+    #   ghp-import
+    #   pandas
+python-dateutil==4.0.0 ; python_full_version >= '3.11'
+    # via
+    #   ghp-import
+    #   pandas
+pytz==2026.6 ; python_full_version < '3.11'
+    # via pandas
+pyyaml==6.0.5
+    # via
+    #   mkdocs
+    #   mkdocs-get-deps
+    #   pyyaml-env-tag
+pyyaml-env-tag==1.1
+    # via mkdocs
+rawpy==0.27.1 ; python_full_version < '3.11'
+    # via niveuler (pyproject.toml)
+rawpy==0.28.0 ; python_full_version >= '3.11'
+    # via niveuler (pyproject.toml)
+requests==2.34.2
+    # via
+    #   cachecontrol
+    #   pip-audit
+rich==15.0.0
+    # via pip-audit
+ruff==0.17.8
+    # via niveuler (pyproject.toml)
+six==1.17.0 ; python_full_version < '3.11'
+    # via python-dateutil
+sortedcontainers==2.4.0
+    # via cyclonedx-python-lib
+tomli==2.5.0
+    # via
+    #   coverage
+    #   mypy
+    #   pip-audit
+    #   pytest
+tomli-w==1.2.0
+    # via pip-audit
+tqdm==4.70.2
+    # via niveuler (pyproject.toml)
+typing-extensions==4.16.0
+    # via
+    #   cyclonedx-python-lib
+    #   exceptiongroup
+    #   mypy
+tzdata==2026.6
+    # via
+    #   pandas
+    #   python-dateutil
+urllib3==2.8.1
+    # via requests
+watchdog==6.0.0 ; python_full_version < '3.11'
+    # via mkdocs
+watchdog==7.1.1 ; python_full_version >= '3.11'
+    # via mkdocs

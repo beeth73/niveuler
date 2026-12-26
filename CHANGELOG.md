@@ -1,0 +1,110 @@
+# Changelog
+
+All notable changes are recorded here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow semantic versioning from 0.1.0; see docs/API.md for what each level of stability promises.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-26
+
+The first release, an alpha. Models and outside connectors are experimental: tested against fake servers, not yet against real models or services (D55).
+
+### Security
+- QA round 3 (D52): titles are measured and refused before drawing if they cannot fit (a passing title could need 10 GB); the MCP client drains server logs, stops servers after a failed start and reads one answer queue; child processes are read as UTF-8; title fonts are family names, never paths.
+- QA round 2, 17 findings fixed (D50). Protected folders hold however a name is spelled (letter case, accents written two ways). A `%` in a folder name no longer selects another file. Title option values and timeline sizes are bounded. The public-snapshot script catches words with a Windows-style list, in binary files and in file names. Empty tool `ids` are refused, and choices are checked.
+- Second review, 16 findings fixed (D49). The MCP server survives malformed messages. Agent folders no longer include where the server started, Desktop or Downloads, and never a disk root. Tool arguments are checked against the schema. `verify` reads only agent folders and regular files. Connector programs no longer inherit API keys. The 400 MP pixel limit is now exact (it was 800 MP in practice). Saves and `.otio` exports respect protected folders, and `--dry-run` writes nothing. Fake photos are refused when added. A `%` in a file name no longer selects another file. Timeline values and agent-made JSON are validated.
+
+### Added
+- Package metadata for PyPI (URLs, classifiers, keywords), `py.typed`, and a source distribution with the full test suite (D50).
+- Licensed under the Mozilla Public License 2.0: LICENSE, NOTICE, a notice in every source file, package metadata (D48).
+- Opt-in face scoring with OpenCV YuNet (`faces=True`, `cut --faces`, `niveuler[faces]`); doctor reports it (D47).
+- Tool results cap long text and lists and strip control and direction-override characters (D47).
+- mypy in CI; CI installs pinned versions from `constraints/ci.txt`; docs gallery; `scripts/public_snapshot.sh` (D47).
+- Long cuts render in lossless pieces; stills enter at frame size (D45). `Timeline.load` takes JSON text.
+- Lint with ruff (config in pyproject); mixed scripts share one baseline (was up to 2 px off).
+- `nl.scoring` (D44): shot scores and best moments; `pick=`, `best=`, `cut --pick --best`; pacing also follows the song's busyness.
+- Colour management (D43): ICC profiles to sRGB, HDR and wide-gamut clips to Rec.709, outputs tagged BT.709; `color` column; reviews flag HDR films.
+- Security (critique S1 to S8): keys never follow cross-host redirects or plain http; FFmpeg reads local files only, with time limits; agents read only allowed media folders (`nl.config.set_media_roots`); Canva bridge pinned; image-bomb limit.
+- `niveuler protected [--release FOLDER]`, `nl.plan.unprotect`; protection saved in config. `doctor` checks encoders, filters, FFmpeg age and shows paths; H.264 encoder fallback.
+- `day_breaks=True` / `niveuler cut --day-breaks`: dissolves where the date taken changes.
+- `Timeline.pace()` and `order="mix"` (`niveuler cut --pace --mix`): shot lengths follow the song; stills and clips alternate.
+- `Timeline.title(..., shot=n)` pins a title to a shot; the review flags titles that cross a cut.
+- `Timeline.check(path)`: the after-render review knows the real cuts; fast motion inside a shot is a "look", not a flash.
+- Destination presets: `nl.set_theme("instagram" | "youtube" | "broadcast" | "master")`, `niveuler cut --for instagram`.
+- `lib.nl.copies()` / `lib.nl.unique()`: originals and their copies or transcodes found by picture or sound; cuts from a table leave copies out.
+- Agent tool `propose_cut` (MCP, read-only): a timeline and its review as JSON, for a person to render or open in Resolve.
+- `voice="auto"`: voice shots found from the local transcript's word timings, ignoring Whisper's stretched words.
+- Voice shots: `Timeline.add(clip, voice=True)` plays the clip's sound at full level and ducks the song under it (theme `duck_db`, `duck_ramp`).
+- `Timeline.review()`: flashes, jump cuts, repeats and small shots, before rendering; `plan.check` reviews the finished file; .mp4 mixes get 1 dB more peak headroom for AAC.
+- `Timeline.dissolve(...)`: cross-dissolves centred on chosen cuts or on the song's phrase changes; exported to OTIO; `niveuler cut --dissolve phrase`.
+- `docs/overview.png` redrawn with text, timeline, theme and outputs.
+- `niveuler cut FOLDER --song ... -o OUT`: a beat cut from the terminal, with `--dry-run` and `--otio`.
+- Titles are trimmed to the cut's end (or left out if they start after it), with a note.
+- README: "Make a cut".
+- Burned-in subtitles in any script (`text.burn_plan`, `nl.subtitle(burn=True)`), and `text.read_subtitles` for .srt/.vtt.
+- `lib.nl` table accessor: `.photos/.videos/.sounds`, `.paths()`, `.look()`, `.timeline(...)`.
+- `Timeline.to_otio()`: the cut as OpenTimelineIO, for DaVinci Resolve and other editors.
+- True-peak limiting in every mix.
+- `nl.Timeline`: shots, song and titles as data (JSON round-trip), cuts snapped to beats/bars/phrases, one-encode render with the sound mixed at the house loudness.
+- `sound.limit` and a capped peak limiter in every mix (at most 6 dB, notes say what was done).
+- House style set once: `nl.set_theme(...)`, `with nl.theme(...)`; mixes default to -14 LUFS.
+- `nl.example(...)`: example clip, song, photos and folder made locally, for docs and tests.
+- One-line calls `nl.title`, `nl.subtitle`, `nl.light`, returning plans.
+- `docs/LANDSCAPE.md`: what other tools do well and what niveuler took.
+- `niveuler.fonts` and `niveuler.text`: titles, captions and subtitles in any language and script (Indic conjuncts, Arabic and Hebrew right to left, CJK by language, colour emoji, mixed scripts on one line), using installed fonts on any system; readable title cards by default; SRT/WebVTT export and language-tagged subtitle tracks without re-encoding.
+- `docs/overview.png`: a one-page picture of what niveuler does.
+- `niveuler.models`: ask any model endpoint (OpenAI-compatible or Anthropic) about your media, local endpoints first; cloud endpoints get pictures only with `allow_media=True`; keys stay in environment variables; answers cached.
+- `niveuler.mcp`: `niveuler mcp` serves the agent tools to Claude, Cursor, VS Code or any MCP client (read-only; contact sheets as images); connectors use other MCP servers over stdio or HTTP, with a Canva preset.
+- `niveuler` command: `mcp`, `tools`, `doctor`. Settings live in a per-system config folder (`$NIVEULER_CONFIG` to override).
+- `niveuler.effects`: Blender effects (leak, glint, rings) rendered headless from a recipe in the source's shape, cached; `overlay_plan` lays one over any video or still (camera RAW included) with a screen blend and one encode (.mov ProRes master, .mkv lossless, .mp4, or a still), then checks the picture is unchanged outside the effect and never darker inside it.
+- Every common still and video format on Linux, Windows and macOS: one decoder for stills (Pillow, then LibRaw for camera RAW, then FFmpeg for HEIC, EXR and more), 30 RAW extensions, many more video containers, and ffprobe identification of unknown extensions during a scan. `pip install niveuler[raw]` adds RAW; `niveuler[all]` adds everything optional.
+- Blender is found on all three systems (app bundles, Program Files, /opt, Snap, Flatpak, Steam).
+- `niveuler.sfx`: register a sound-effects pack with its licence file, hit points (attack and peak) per sound, `find` by name, `place` so the hit lands on the time, `on_times` for cuts or beats, and `credits` for the film's description.
+- Agent tool `song`: tempo, beats, bars, phrase changes and drops for a song in the folder.
+- `niveuler.audio`: decode any audio to float32 (samples, channels) through FFmpeg, EBU R128 loudness (integrated, range, true peak) through FFmpeg's ebur128, and WAV writing through a plan. A memory cap (`NIVEULER_MAX_AUDIO_BYTES`, 2 GiB) is checked before anything is allocated.
+- `sound.analyze(song)`: tempo, beat and bar times, phrase changes, drops and a loudness curve, cached by file content and algorithm version. `SongMap.snap(t, to="beat"|"bar"|"phrase")` for cuts.
+- `sound.Mix`: a stereo bus with placements, equal-power fades and dB curves for rises and dips; `render(target_lufs=-14)` sets loudness by EBU R128 and keeps sample peaks under -1 dBFS, saying so when it had to hold back. Every placement is recorded with its source and licence, and unlicensed sources are called out.
+- `integrations.available()`: detects FFmpeg, Whisper (whisper.cpp and a model), Blender, DaVinci Resolve's scripting module and yt-dlp, with versions, roles, network use and enabled state. Downloaders stay off until `NIVEULER_ENABLE` lists them.
+- `speech.transcribe(file)`: local transcripts with timestamps (segments or one row per word) using whisper.cpp, cached by file content; nothing leaves the machine. Also an agent tool, `transcribe`.
+- `docs/ROADMAP.md` and decision D17: niveuler as the safety and memory layer and the hub for FFmpeg, Whisper, Blender, Resolve, SFX, VFX and source plugins.
+- Optional progress bars (tqdm, `pip install niveuler[progress]`) on `scan`, `picture.measure_all` and `look`, shown only when a terminal is attached; `NIVEULER_PROGRESS=1/0` forces them on or off.
+- `niveuler.tools`: six agent tools (`find`, `look`, `measure`, `drift`, `review`, `verify`) with `describe()` (JSON schemas from the docstrings) and `call()` (JSON in, JSON out, explained errors instead of exceptions). Contact sheets made by tools are saved in the cache, never in the media folder.
+- `nl.look(rows)`: a numbered contact sheet of any slice of the media table (photos, a frame from each video, placeholders for audio and unreadable files). Shows itself in Jupyter, lists `#n short-id path` as text, gives PNG bytes for agents, and saves through a plan.
+- `niveuler.plan`: `Plan` and `Step`. Writing actions are planned first, shown in plain words, and run only on `apply()`. A plan is refused, writing nothing, if it would write inside a scanned folder, overwrite without `overwrite=True`, or exceed free disk. `scan()` now protects every folder it reads, and the protection survives new sessions.
+- `niveuler.result.Result`: every result (`Drift`, `Review`, `Manifest`) now has `str()` for people and a JSON-safe `to_dict()` / `to_json()` for code and agents. A test enforces it for all result types.
+
+### Changed
+- Models (`nl.models`) and outside connectors (`nl.mcp.connect`, Canva) marked experimental, with what is and isn't tested written down; tests keep the rest of niveuler independent of them (D55). Version 0.1.0.
+- Written `import niveuler as nl`, and the accessor is `lib.nl` (it was `nv`); the README says how to say the name and where it comes from (D53).
+- Documentation sorted for going public (D51): a new README (install per system, a diagram, a docs table), `docs/HOW_IT_WORKS.md` with Mermaid diagrams of the design, the docs site draws them, and one changelog section per kind.
+- `Drift` text starts with "looks natural:" or "went too far:".
+- Saved manifests now include `"kind": "manifest"`.
+- Critique issues carry a `severity`: "look" for things that may be intended (dips to black), "problem" for flash cuts, freezes, loudness and peak. `Review.problems` lists only the problems; `Review.ok` ignores "look" items.
+- `docs/TRIALS.md`: the first run on real material (the year-end film, v38).
+- `nl.Manifest`: a record of a cut. Shots point at files by content hash, with timeline position, source in and out points, track, recipe and note; outputs are recorded with SHA-256 and size. `save`/`load` as JSON, `verify()` re-hashes outputs, `resolve(lib)` finds each shot's file again after renames, and `manifest.diff(a, b)` lists shots added, removed, moved, re-timed or re-graded.
+- `critique.review(film)`: one FFmpeg pass that reports black stretches mid-film, shots under 0.6 s, freezes over 8 s, integrated loudness against −14 LUFS and true peak over −1 dB. Returns a written verdict, an `issues` table and a `shots` table. All limits are in `critique.Rules`.
+- `picture.measure(image)`: sharpness, median brightness, saturation, crushed shadows, clipped highlights and colour cast, all measured at a 1024 px long side.
+- `picture.drift(original, graded)`: what a grade changed and which limits it broke, with limits taken from the year-end film (`picture.Limits`).
+- `picture.measure_all(lib)`: adds the measurements as columns to the photo rows of a media table.
+- `nl.scan(folder)`: the media table. One row per file with a SHA-256 `id`, relative `path`, `kind` (photo, video, audio, other), size, modification time, capture time, pixel size (after EXIF rotation), fps, duration, codecs, sample rate and channels. Unreadable files get an `error` instead of stopping the scan. Hidden files are skipped.
+- Catalog cache in `~/.cache/niveuler` (or `$NIVEULER_CACHE`), stored as JSON; a rescan only rehashes files whose size or modification time changed.
+- Safety check: a scan refuses to run if the cache would sit inside the scanned folder, before creating anything.
+- Project skeleton: `pyproject.toml`, package `niveuler`, test setup, README, this changelog and `docs/DECISIONS.md`.
+
+### Fixed
+- Pictures between 200 and 400 MP, which niveuler allows, no longer print Pillow's "decompression bomb" warning; over 400 MP is still refused (D57).
+- Every page checked against the code (D56): claims stronger than the code corrected (render check, loudness, drift, HDR), the yt-dlp entry no longer describes a download feature that does not exist, ROADMAP rewritten for 0.1.0; font files, pictures and connector pipes are closed after use.
+- Final QA check (D54): bold titles use a font family's Bold; MCP sessions are safe across threads; CLI usage errors for invalid values; tall lower thirds stay in the frame; every font file name refused in saved titles.
+- Planning a burn no longer leaves a folder in the cache; render plans carry and print their notes; agents see each tool's whole "Use when" text; MCP read-only hints match what tools write; CLI usage errors for a bad `--size` and for `--dissolve`/`--pace` without `--song`; one odd window no longer reports a tempo change in short songs; the snapshot script handles spaces in names (D52).
+- Music whose tempo wanders keeps its beats; tempo changes are noted (D50, T13).
+- All text files are UTF-8 whatever the system encoding (Windows); CI tests Windows' own encoding.
+- Burned subtitles use one stream, so long talks work on Windows; WebVTT short times, tags, entities and cp1252 files are read.
+- OTIO keeps overlapping titles on their own tracks; `copies()` handles unknown sizes; `write_subtitles` follows the write rules.
+- `cut --otio` writes the .otio only after a successful render; no shared temporary names remain.
+- Silence and hiss no longer get a beat grid; snapping to a beatless song keeps the cuts and adds a note (D49).
+- Loudness notes report the level measured after the limiter, not a prediction (D49).
+- Frame rates go to FFmpeg as exact fractions (24000/1001), not rounded decimals (D49).
+- Config and protection writes are atomic and locked; renders use unique temporary names (D49).
+- A connector that sends no reply raises ConnectorError instead of crashing (found by mypy).
+- Text in scripts that need shaping is refused, not drawn wrongly, when FriBiDi is missing; doctor reports shaping (D46).
+- Reviews run picture and loudness checks in separate FFmpeg passes, so no cut is lost to interleaved logs (D46).
+- Short colours such as `#fff` work in titles.

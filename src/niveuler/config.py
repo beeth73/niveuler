@@ -1,0 +1,188 @@
+# SPDX-License-Identifier: MPL-2.0
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+"""Where niveuler keeps its settings (model endpoints, MCP connectors), on any system.
+
+$NIVEULER_CONFIG if set; else %APPDATA%\\niveuler on Windows; else $XDG_CONFIG_HOME/niveuler or
+~/.config/niveuler (Linux and macOS). Secrets are never written here: configs name environment
+variables that hold keys.
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+from pathlib import Path
+
+
+def root() -> Path:
+    env = os.environ.get("NIVEULER_CONFIG")
+    if env:
+        return Path(env).expanduser()
+    if sys.platform == "win32" and os.environ.get("APPDATA"):
+        return Path(os.environ["APPDATA"]) / "niveuler"
+    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "niveuler"
+
+
+def load_entries(path: Path, cls, what: str) -> dict:
+    """Read a saved {name: {field: value}} file into `cls` objects. A broken file or an unknown field is
+    reported with the file's name, never a bare TypeError (review finding 16)."""
+    import dataclasses
+    if not path.exists():
+        return {}
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as e:
+        raise ValueError(f"{path} ({what}) is not valid JSON: {e}") from None
+    if not isinstance(raw, dict):
+        raise ValueError(f"{path} ({what}) must hold an object of named entries")
+    known = {f.name for f in dataclasses.fields(cls)} - {"name"}
+    out = {}
+    for name, fields in raw.items():
+        if not isinstance(fields, dict):
+            raise ValueError(f"{path}: entry {name!r} must be an object")
+        unknown = sorted(set(fields) - known - {"name"})
+        if unknown:
+            raise ValueError(f"{path}: entry {name!r} has unknown field(s) {unknown}; known: {sorted(known)}")
+        out[name] = cls(name=name, **{k: v for k, v in fields.items() if k != "name"})
+    return out
+
+
+def write_text_atomic(path: Path, text: str) -> None:
+    """Write a file in one step: a uniquely named temporary file beside it, then a rename, so readers never see
+    half a file and two writers never share a temporary name (review finding 16)."""
+    import tempfile
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".part")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def temp_beside(path: Path) -> Path:
+    """A new, unique, empty file next to `path` that keeps its extension (FFmpeg picks the format from it),
+    for writing a result before renaming it into place. Two runs never share one (QA round 2, finding 16)."""
+    import tempfile
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.stem}.", suffix=".part" + path.suffix)
+    os.close(fd)
+    return Path(tmp)
+
+
+def write_json(path: Path, data) -> None:
+    write_text_atomic(path, json.dumps(data, indent=2))
+
+
+class locked:
+    """Hold `path`.lock while reading and rewriting a shared config file, so two processes do not lose each
+    other's change (review finding 16). Gives up waiting after `timeout` seconds and goes ahead."""
+
+    def __init__(self, path: Path, timeout: float = 5.0):
+        self.lock, self.timeout, self.fd = path.with_name(path.name + ".lock"), timeout, None
+
+    def __enter__(self):
+        import time
+        self.lock.parent.mkdir(parents=True, exist_ok=True)
+        end = time.monotonic() + self.timeout
+        while True:
+            try:
+                self.fd = os.open(self.lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                return self
+            except FileExistsError:
+                try:
+                    if time.time() - self.lock.stat().st_mtime > 30:   # left behind by a crashed process
+                        self.lock.unlink(missing_ok=True)
+                        continue
+                except FileNotFoundError:
+                    continue
+                if time.monotonic() > end:
+                    return self
+                time.sleep(0.02)
+
+    def __exit__(self, *exc):
+        if self.fd is not None:
+            os.close(self.fd)
+            self.lock.unlink(missing_ok=True)
+
+
+# ---------------------------------------------------------------- folders agents may read (critique S4)
+
+DEFAULT_MEDIA = ("Movies", "Videos", "Pictures", "Music")
+
+
+def _key(p: Path) -> str:
+    """A path as the file system compares it: macOS and Windows ignore letter case."""
+    s = os.path.normcase(str(p))
+    return s.casefold() if sys.platform in ("darwin", "win32") else s
+
+
+def _inside(p: Path, root: Path) -> bool:
+    kp, kr = _key(p), _key(root).rstrip(os.sep)
+    return kp == kr or kp.startswith(kr + os.sep)
+
+
+def _usable(roots: list[Path]) -> list[Path]:
+    """Drop a file-system root (/ or C:\\): no setting may open a whole disk to agents."""
+    return [r for r in roots if r != Path(r.anchor)]
+
+
+def media_roots() -> list[Path]:
+    """Folders an agent's tool calls may read: $NIVEULER_MEDIA_ROOTS (separated by the system's path
+    separator), else `media_roots` in roots.json here, else Movies, Videos, Pictures and Music in the
+    home folder. The folder the server started in is never added by itself (review finding 1: hosts
+    often start servers in / or the home folder), and a whole disk is never allowed."""
+    env = os.environ.get("NIVEULER_MEDIA_ROOTS")
+    if env:
+        return _usable([Path(p).expanduser().resolve() for p in env.split(os.pathsep) if p])
+    f = root() / "roots.json"
+    if f.exists():
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+            listed = data.get("media_roots", []) if isinstance(data, dict) else None
+            if not isinstance(listed, list) or not all(isinstance(x, str) for x in listed):
+                raise ValueError("media_roots must be a list of folder names")
+        except ValueError as e:
+            raise ValueError(f"{f} (roots.json) is not usable: {e}; fix it or set it again with "
+                             f"nl.config.set_media_roots([...])") from None
+        return _usable([Path(p).expanduser().resolve() for p in listed])
+    home = Path.home()
+    return [(home / d).resolve() for d in DEFAULT_MEDIA]
+
+
+def set_media_roots(folders) -> list[Path]:
+    """Replace the folders agents may read (saved in roots.json). A whole disk (/ or C:\\) is refused."""
+    roots = [Path(p).expanduser().resolve() for p in folders]
+    bad = [str(r) for r in roots if r == Path(r.anchor)]
+    if bad:
+        raise ValueError(f"{', '.join(bad)} is a whole disk; name the media folders inside it instead")
+    f = root() / "roots.json"
+    try:
+        data = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+    except ValueError:
+        data = {}
+    data = data if isinstance(data, dict) else {}
+    data["media_roots"] = [str(r) for r in roots]
+    write_json(f, data)
+    return roots
+
+
+def allowed_for_agents(path) -> tuple[bool, str]:
+    """Whether an agent may read `path`: inside a media root, and not inside a hidden folder or the home
+    folder's Library (keys, mail, browser data live there). Letter case is ignored where the file
+    system ignores it (review finding 2)."""
+    p = Path(path).expanduser().resolve()
+    if any(part.startswith(".") and part not in (".", "..") for part in p.parts):
+        return False, f"{p} is inside a hidden folder"
+    if _inside(p, Path.home() / "Library"):
+        return False, f"{p} is inside ~/Library"
+    roots = media_roots()
+    if any(_inside(p, r) for r in roots):
+        return True, ""
+    return False, (f"{p} is outside the folders agents may read ({', '.join(str(r) for r in roots) or 'none'}); "
+                   f"the person can add it with nl.config.set_media_roots([...]) or NIVEULER_MEDIA_ROOTS")

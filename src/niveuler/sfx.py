@@ -1,0 +1,177 @@
+# SPDX-License-Identifier: MPL-2.0
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+"""Sound effects that land where the picture changes (decision D22).
+
+    >>> lib = register("~/Movies/MyYear/sfx")      # reads LICENCES.txt if the pack has one
+    >>> print(lib)                                  # names, lengths, hit points, licences
+    >>> shutter = lib.find("shutter").iloc[0]
+    >>> place(mix, lib, shutter, at_s=24.0)         # the click lands at 24.0 s, not the file's start
+    >>> on_times(mix, lib, shutter, cut_times, gain_db=-12)
+
+Every sound has two hit points, measured once and cached by content: `attack_s`, the steepest rise
+(the click of a shutter, the start of an impact) and `peak_s`, its loudest moment (the top of a
+whoosh). Placing by the hit is what makes an effect feel synchronised; placing by the file start
+is off by however much silence or swell the file begins with.
+
+The pack folder is only read, and becomes protected like any scanned folder. Licences travel with
+each placement into the mix's events, so a finished film can list what it used and under what terms.
+"""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from . import audio, cache
+from .catalog import absolute, scan
+from .result import Result
+
+LICENCE_FILES = ("LICENCES.txt", "LICENSES.txt", "LICENCE.txt", "LICENSE.txt", "CREDITS.txt", "credits.txt")
+FORMAT = 1
+HSR = 22050
+
+
+def parse_licences(text: str) -> dict[str, dict]:
+    """Lines of `file  credit  licence` (fields separated by two or more spaces or a tab).
+    The first field is the file name, the last the licence, anything between the credit or source."""
+    out = {}
+    for line in text.splitlines():
+        parts = [p.strip() for p in re.split(r"\t+|\s{2,}", line.strip()) if p.strip()]
+        if len(parts) >= 2 and "." in parts[0]:
+            out[parts[0]] = {"licence": parts[-1], "credit": "  ".join(parts[1:-1])}
+    return out
+
+
+def hit_points(x: np.ndarray, sr: int = HSR) -> tuple[float, float]:
+    """(attack_s, peak_s) of a mono sound: the steepest rise and the loudest 20 ms."""
+    step = max(1, sr // 1000)
+    n = len(x) // step
+    if n < 3:
+        return 0.0, 0.0
+    e = np.abs(x[: n * step]).reshape(n, step).max(1)
+    smooth = np.convolve(e, np.ones(20) / 20, mode="same")
+    peak = int(np.argmax(smooth))
+    d = np.diff(np.convolve(e, np.ones(3) / 3, mode="same"), prepend=0)
+    attack = int(np.argmax(d[: peak + 1])) if peak > 0 else 0
+    return attack / 1000.0, peak / 1000.0
+
+
+def _describe(path: Path, fid: str) -> dict:
+    cdir = cache.root() / "sfx"
+    cdir.mkdir(parents=True, exist_ok=True)
+    key = cdir / f"{fid[:32]}.json"
+    if key.exists():
+        d = json.loads(key.read_text(encoding="utf-8"))
+        if d.get("format") == FORMAT:
+            return d
+    x = audio.read(path, sr=HSR, channels=1, dur=30.0)[:, 0]   # hit points come from the first 30 s
+    attack, peak = hit_points(x)
+    d = {"format": FORMAT, "attack_s": round(attack, 3), "peak_s": round(peak, 3),
+         "peak_db": round(audio.peak_db(x), 1)}
+    key.write_text(json.dumps(d), encoding="utf-8")
+    return d
+
+
+def _tags(name: str) -> list[str]:
+    words = re.split(r"[^a-zA-Z]+", Path(name).stem.lower())
+    return [w for w in words if len(w) > 1]
+
+
+class SfxLibrary(Result):
+    """A sound-effects pack: one row per sound with tags, length, hit points, licence and credit."""
+
+    kind = "sfx_library"
+
+    def __init__(self, table: pd.DataFrame, root: str):
+        self.table, self.root = table, root
+
+    def find(self, *words: str) -> pd.DataFrame:
+        """Sounds whose name contains every word (case does not matter)."""
+        t = self.table
+        for w in words:
+            w = w.lower()
+            t = t[t.tags.apply(lambda tags, w=w: any(w in x for x in tags)) | t.path.str.lower().str.contains(w, regex=False)]
+        return t
+
+    def unlicensed(self) -> pd.DataFrame:
+        return self.table[self.table.licence.isna()]
+
+    def _fields(self) -> dict:
+        return {"root": self.root, "sounds": self.table}
+
+    def __str__(self) -> str:
+        lines = [f"sound effects in {Path(self.root).name}: {len(self.table)} sounds, "
+                 f"{len(self.unlicensed())} without a licence"]
+        for r in self.table.itertuples():
+            lic = r.licence if isinstance(r.licence, str) else "NO LICENCE"  # pandas turns None into NaN
+            lines.append(f"  {r.short_id}  {Path(r.path).name:<28} {r.dur_s:5.1f} s  hit {r.attack_s:.2f}/{r.peak_s:.2f} s  {lic}")
+        return "\n".join(lines)
+
+
+def register(folder, *, licences: str | None = None) -> SfxLibrary:
+    """Read a folder of sound effects (and its licence file, if any) into a library."""
+    lib = scan(folder)
+    root = Path(lib.attrs["root"])
+    text = ""
+    if licences:
+        text = Path(licences).expanduser().read_text(errors="replace", encoding="utf-8")
+    else:
+        for name in LICENCE_FILES:
+            if (root / name).is_file():
+                text = (root / name).read_text(errors="replace", encoding="utf-8")
+                break
+    lic = parse_licences(text)
+    rows = []
+    for _, r in lib[lib.kind == "audio"].iterrows():
+        d = _describe(absolute(lib, r), r.id)
+        meta = lic.get(Path(r.path).name, {})
+        rows.append({"id": r.id, "short_id": r.id[:6], "path": r.path, "tags": _tags(r.path), "dur_s": r.dur_s,
+                     "attack_s": d["attack_s"], "peak_s": d["peak_s"], "peak_db": d["peak_db"],
+                     "licence": meta.get("licence"), "credit": meta.get("credit")})
+    cols = ["id", "short_id", "path", "tags", "dur_s", "attack_s", "peak_s", "peak_db", "licence", "credit"]
+    return SfxLibrary(pd.DataFrame(rows, columns=cols), str(root))
+
+
+def place(mix, lib: SfxLibrary, sound, at_s: float, *, align: str = "attack", gain_db: float = -6.0,
+          fade_out: float = 0.05, max_s: float | None = None) -> dict:
+    """Put a sound on the mix so its hit lands at `at_s`.
+
+    align:  "attack" (default; clicks, impacts), "peak" (whooshes, risers) or "start" (the file start).
+    max_s:  keep at most this many seconds after the hit (long ambiences), faded out.
+    """
+    if isinstance(sound, str):
+        hit = lib.table[lib.table.id.str.startswith(sound)]
+        if hit.empty:
+            raise KeyError(f"no sound with id starting '{sound}'")
+        sound = hit.iloc[0]
+    offset = {"attack": sound.attack_s, "peak": sound.peak_s, "start": 0.0}[align]
+    dur = None if max_s is None else offset + max_s
+    x = audio.read(Path(lib.root) / sound.path, sr=mix.sr, dur=dur)
+    lic = sound.licence if isinstance(sound.licence, str) else None
+    return mix.place(x, at_s - offset, gain_db=gain_db, fade_out=fade_out, label=Path(sound.path).stem,
+                     source=sound.path, licence=lic)
+
+
+def on_times(mix, lib: SfxLibrary, sound, times, **kw) -> list[dict]:
+    """Place the same sound at each time (cuts from a manifest, beats or drops from a SongMap)."""
+    return [place(mix, lib, sound, t, **kw) for t in times]
+
+
+def credits(events: pd.DataFrame, lib: SfxLibrary) -> list[str]:
+    """One line per distinct sound used in a mix, with its credit and licence, for the film's description."""
+    used = events.dropna(subset=["source"]).source.unique() if len(events) else []
+    t = lib.table.set_index("path")
+    out = []
+    for s in used:
+        if s in t.index:
+            r = t.loc[s]
+            credit = r.credit if isinstance(r.credit, str) and r.credit else "no credit recorded"
+            lic = r.licence if isinstance(r.licence, str) else "NO LICENCE"
+            out.append(f"{Path(s).name}: {credit} ({lic})")
+    return out

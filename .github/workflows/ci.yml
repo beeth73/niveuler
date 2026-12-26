@@ -1,0 +1,62 @@
+# Tests on Linux, macOS and Windows with FFmpeg installed; a missing FFmpeg fails the run (critique P4, Q2).
+name: ci
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Private-repo minutes: macOS counts 10x and Windows 2x, so those run the newest Python only.
+        os: [ubuntu-latest]
+        python: ["3.10", "3.13"]
+        include:
+          - os: macos-latest
+            python: "3.13"
+          - os: windows-latest
+            python: "3.13"
+    runs-on: ${{ matrix.os }}
+    env:
+      NIVEULER_REQUIRE_FFMPEG: "1"
+      # no PYTHONUTF8: Windows runs in its own encoding (cp1252), so a missing encoding= fails here (D50)
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - name: FFmpeg (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg libfribidi0 fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji
+      - name: FFmpeg (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ffmpeg fribidi
+      - name: FFmpeg (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg -y --no-progress
+      - name: Install
+        run: python -m pip install -c constraints/ci.txt -e ".[dev]"
+      - name: Lint
+        run: python -m ruff check src tests
+      - name: Types
+        run: python -m mypy
+      - name: Doctor
+        run: niveuler doctor
+      - name: Tests
+        run: python -m pytest -q -ra --cov=niveuler --cov-report=term --cov-fail-under=84
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Known vulnerabilities in dependencies
+        run: |
+          python -m pip install -c constraints/ci.txt -e ".[dev]"
+          # CVE-2026-137940 (Pillow 13.0.0) has no fixed release yet; see docs/DECISIONS.md D46. Remove the ignore when one ships.
+          python -m pip_audit --skip-editable --ignore-vuln CVE-2026-137940
+      - name: Docs build
+        run: python -m mkdocs build --strict

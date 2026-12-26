@@ -1,0 +1,587 @@
+# SPDX-License-Identifier: MPL-2.0
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+"""The edit itself: shots in order, a song, titles; cut on the beat and rendered in one encode (decision D30).
+
+    >>> tl = nl.Timeline(like="clip_a.mp4")                    # frame size and rate from a clip (or size=, fps=)
+    >>> tl.add("clip_a.mp4", start=2.0, seconds=3)             # a stretch of a clip
+    >>> tl.add("IMG_0412.RW2")                                 # a still, theme.photo_seconds long
+    >>> tl.song("song.mp3", start=31.0)                        # the soundtrack, from 31 s into the song
+    >>> tl.title("माझं वर्ष", at=0.5)
+    >>> tl.snap("beat")                                        # every cut moved onto the nearest beat
+    >>> print(tl); tl.save("cut.json")                          # readable, and a file you can diff
+    >>> tl.plan("cut.mov").apply()                              # one FFmpeg run, one generation
+
+The timeline is data (Remotion's idea): `to_dict()` / `Timeline.load()` round-trip it as JSON, so an edit
+can be reviewed, versioned and changed by people, scripts or agents. Sound is mixed in numpy by sound.Mix
+at the theme's loudness, so the finished cut has one measured level, never a guess.
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+from . import _probe
+from .plan import Plan
+from .result import Result
+from .theme import get, pick
+
+
+@dataclass
+class Shot:
+    source: str
+    start: float = 0.0          # seconds into the source (0 for a still)
+    seconds: float = 3.0
+    still: bool = False
+    sound: bool = True          # keep this clip's own sound (under the song)
+    voice: bool = False         # its sound is the point (someone speaking): full level, the song ducks under it
+
+
+@dataclass
+class Title:
+    words: str
+    at: float
+    seconds: float
+    options: dict = field(default_factory=dict)
+    shot: int | None = None     # pinned to this shot (1-based): it follows the shot when cuts move
+
+
+@dataclass
+class Song:
+    source: str
+    start: float = 0.0
+    gain_db: float = 0.0
+
+
+
+MAX_SIDE = 8192            # pixels on a frame side (8K); title cards are drawn at this size, so it bounds memory
+MAX_SECONDS = 3600.0       # one shot or title, in seconds
+FPS_RANGE = (1.0, 240.0)
+# Title options a saved or agent-made timeline may carry (review finding 9): what text.card takes, minus `like`
+# (a file to measure) and with `font` limited to a family name, so JSON cannot point niveuler at other files.
+TITLE_OPTIONS = {"position", "size", "color", "bold", "language", "font", "shadow", "background", "margin", "scrim"}
+
+
+def _num(name: str, v, lo: float, hi: float, *, lo_open: bool = False) -> float:
+    """A finite number in range, or a ValueError that says which value and why."""
+    import math
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+        raise ValueError(f"{name} must be a finite number, not {v!r}")
+    v = float(v)
+    if (v <= lo if lo_open else v < lo) or v > hi:
+        raise ValueError(f"{name} must be {'more than' if lo_open else 'at least'} {lo:g} and at most {hi:g}, not {v:g}")
+    return v
+
+
+POSITIONS = ("center", "lower-third", "top")
+MAX_SHOTS = 2000           # shots, and also titles, in one timeline
+MAX_WORDS = 500            # characters in one title
+
+
+def _title_options(options: dict, frame: tuple[int, int] | None = None) -> dict:
+    """Title options checked by name and by value (QA round 2, finding 5): a huge size grows memory with
+    its square, an unknown position crashed, and a margin over a half leaves no room for text."""
+    unknown = sorted(set(options) - TITLE_OPTIONS)
+    if unknown:
+        raise ValueError(f"title option(s) {unknown} are not allowed; use {sorted(TITLE_OPTIONS)}")
+    font = options.get("font")
+    import re
+
+    from .fonts import FONT_SUFFIXES
+    if font is not None and (not isinstance(font, str) or "/" in font or "\\" in font or font.startswith((".", "~"))
+                             or re.match(r"^[A-Za-z]:", font) or font.lower().endswith(FONT_SUFFIXES)):
+        raise ValueError(f"font must be an installed font's family name, such as \"Noto Sans\", not {font!r}")
+    if options.get("position") is not None and options["position"] not in POSITIONS:
+        raise ValueError(f"position must be one of {list(POSITIONS)}, not {options['position']!r}")
+    if options.get("size") is not None:
+        most = min(frame) if frame else MAX_SIDE
+        if isinstance(options["size"], bool) or not isinstance(options["size"], int) or not 8 <= options["size"] <= most:
+            raise ValueError(f"title size must be a whole number of pixels from 8 to {most} (the frame's short side)")
+    if options.get("margin") is not None:
+        _num("title margin", options["margin"], 0.0, 0.45)
+    for k in ("shadow", "scrim"):
+        if options.get(k) is not None:
+            _num(f"title {k}", options[k], 0.0, 1.0)
+    if options.get("bold") is not None and not isinstance(options["bold"], bool):
+        raise ValueError("bold must be true or false")
+    for k in ("color", "background"):
+        v = options.get(k)
+        if v is not None:
+            from .text import _rgba
+            if isinstance(v, bool) or not isinstance(v, (str, list, tuple)):
+                raise ValueError(f"title {k} must be a colour such as \"#ffcc00\", not {v!r}")
+            try:
+                _rgba(tuple(v) if isinstance(v, list) else v)
+            except (ValueError, TypeError) as e:
+                raise ValueError(f"title {k} {v!r} is not a colour: {e}") from None
+    if options.get("language") is not None and not (isinstance(options["language"], str)
+                                                     and len(options["language"]) <= 35):
+        raise ValueError("language must be a language tag such as \"mr\" or \"hi-IN\"")
+    return options
+
+
+class Timeline(Result):
+    """An edit as data: shots, an optional song and titles, with the frame size and rate."""
+
+    kind = "timeline"
+
+    def __init__(self, *, like=None, size: tuple[int, int] | None = None, fps: float | None = None):
+        size, fps = tuple(pick(size, "frame")), pick(fps, "fps")
+        if like is not None:
+            from .effects import _video_info, shape_of
+            size = shape_of(like, long_side=max(size))
+            if _probe.kind_of(Path(like)) == "video":
+                fps = _video_info(Path(like).expanduser().resolve())["fps"]
+        w = _num("frame width", size[0], 16, MAX_SIDE)
+        h = _num("frame height", size[1], 16, MAX_SIDE)
+        self.size, self.fps = (int(w) // 2 * 2, int(h) // 2 * 2), _num("fps", fps, *FPS_RANGE)
+        self.shots: list[Shot] = []
+        self.titles: list[Title] = []
+        self.music: Song | None = None
+        self.snapped: str | None = None
+        self.notes: list[str] = []   # what the last render had to compromise on, in words
+        self.dissolves: dict[int, float] = {}   # cut number (1 = between shots 1 and 2) -> seconds
+
+    # ------------------------------------------------------------ building
+
+    def add(self, source, *, start: float = 0.0, seconds: float | None = None, sound: bool = True,
+            voice: bool | str = False) -> Timeline:
+        """Append a shot: a stretch of a clip, or a still (shown theme.photo_seconds unless told).
+        `voice=True` marks a clip whose own sound is the point (someone speaking): it plays at full level
+        and the song dips under it by theme.duck_db, easing down and back over theme.duck_ramp.
+        `voice="auto"` decides from the clip's local transcript (Whisper on this machine, cached after the
+        first time): a voice if anyone speaks for at least half a second within the shot."""
+        src = Path(source).expanduser().resolve()
+        if not src.is_file():
+            raise FileNotFoundError(f"{src} is not a file")
+        if seconds is not None:
+            seconds = _num("seconds", seconds, 0.0, MAX_SECONDS, lo_open=True)
+        start = _num("start", start, 0.0, 10 * 24 * 3600.0)
+        kind = _probe.kind_of(src, probe=True)
+        if kind == "photo":
+            self._check_still(src)
+            self.shots.append(Shot(str(src), 0.0, pick(seconds, "photo_seconds"), still=True, sound=False))
+        elif kind == "video":
+            from .effects import _video_info
+            info = _video_info(src)
+            left = info["dur"] - start
+            if left <= 0.05:
+                raise ValueError(f"{src.name} is {info['dur']:.2f} s long; it has nothing after {start:.2f} s")
+            secs = left if seconds is None else min(seconds, left)
+            has = info["acodec"] is not None
+            if voice == "auto":
+                voice = has and self._speaks(src, float(start), float(secs))
+            if voice and not has:
+                raise ValueError(f"{src.name} has no sound, so it cannot carry a voice")
+            self.shots.append(Shot(str(src), float(start), float(secs), sound=bool((sound or voice) and has), voice=bool(voice and has)))
+        else:
+            raise ValueError(f"{src.name} is {kind}, not a picture; use song() for sound")
+        return self
+
+    @staticmethod
+    def _speaks(src: Path, start: float, seconds: float) -> bool:
+        from . import speech
+        segs = speech.transcribe(src, words=True).segments   # word timings: segments run across pauses
+        said = 0.0
+        for r in segs.itertuples():
+            # Whisper sometimes stretches one word over seconds of music or crowd noise; no word lasts
+            # that long, so such timings are not taken as speech
+            if str(r.text).strip() and r.end_s - r.start_s <= 1.5:
+                said += max(0.0, min(r.end_s, start + seconds) - max(r.start_s, start))
+        return said >= 0.5
+
+    def song(self, source, *, start: float = 0.0, gain_db: float = 0.0) -> Timeline:
+        """The soundtrack, from `start` seconds into it."""
+        src = Path(source).expanduser().resolve()
+        if not src.is_file():
+            raise FileNotFoundError(f"{src} is not a file")
+        self.music = Song(str(src), _num("song start", start, 0.0, 10 * 24 * 3600.0), _num("gain_db", gain_db, -60.0, 24.0))
+        return self
+
+    def title(self, words: str, *, at: float = 0.5, seconds: float | None = None, shot: int | None = None,
+              **options) -> Timeline:
+        """A title at `at` seconds into the cut, in the house style; options go to text.card. With
+        `shot=n` it sits on shot n alone, in from its start and out before its end, and follows the shot
+        if snapping or edits move the cuts (a title that runs across a cut reads as a mistake)."""
+        if shot is not None and not 1 <= shot <= len(self.shots):
+            raise ValueError(f"there is no shot {shot}: shots are 1 to {len(self.shots)}")
+        if not isinstance(words, str):
+            raise ValueError(f"title words must be text, not {type(words).__name__}")
+        at = _num("title at", at, 0.0, 10 * 24 * 3600.0)
+        secs = _num("title seconds", pick(seconds, "title_seconds"), 0.0, MAX_SECONDS, lo_open=True)
+        opts = _title_options(dict(options), self.size)
+        from .text import check_fits
+        check_fits(words, frame=self.size, **opts)          # refused now, not at render time
+        self.titles.append(Title(words, at, secs, opts, shot))
+        return self
+
+    @property
+    def duration(self) -> float:
+        return float(sum(s.seconds for s in self.shots))
+
+    def cuts(self) -> list[float]:
+        """Times in the cut where one shot ends and the next begins."""
+        return list(np.cumsum([s.seconds for s in self.shots])[:-1])
+
+    def snap(self, to: str = "beat") -> Timeline:
+        """Move every cut to the nearest beat, bar or phrase of the song, never making a shot shorter than
+        theme.shortest_shot or longer than its clip allows. Needs a song."""
+        if self.music is None:
+            raise ValueError("snap needs a song: call song() first")
+        from . import sound
+        m = sound.analyze(self.music.source)
+        grid = np.array({"beat": m.beats, "bar": m.bars, "phrase": m.phrases}[to]) - self.music.start
+        grid = grid[grid > 0]
+        if len(grid) == 0:
+            why = "no steady beat was found in it" if not m.beats else f"it has no {to}s after {self.music.start:.1f} s"
+            self.notes.append(f"cuts left where they were: {why}")
+            return self
+        shortest = get().shortest_shot
+        t = 0.0
+        for s in self.shots[:-1]:
+            room = self._room(s)
+            want = t + s.seconds
+            ok = grid[(grid >= t + shortest) & (grid <= t + s.seconds + room)]
+            if len(ok):
+                s.seconds = float(ok[np.argmin(np.abs(ok - want))] - t)
+            t += s.seconds
+        # the last shot ends on a beat too, so the song can resolve with the picture
+        last = self.shots[-1]
+        ok = grid[(grid >= t + shortest) & (grid <= t + last.seconds + self._room(last))]
+        if len(ok):
+            last.seconds = float(ok[np.argmin(np.abs(ok - (t + last.seconds)))] - t)
+        self.snapped = to
+        return self
+
+    def pace(self, base: float = 2.0, *, spread: float = 0.45, busy_weight: float = 0.5) -> Timeline:
+        """Let shot lengths breathe with the song: longer holds where it is quiet and sparse, quicker cuts
+        where it is loud and busy (many hits), around `base` seconds (from base/1.8 to base*1.8). `spread`
+        sets how strongly the song counts; `busy_weight` how much busyness counts against loudness (0 to 1).
+        Call before snap(). Needs a song; clips never run past their end."""
+        if self.music is None:
+            raise ValueError("pace needs a song: call song() first")
+        from . import sound
+        m = sound.analyze(self.music.source)
+        tc, db = m.curve.t_s.to_numpy(), m.curve.db.to_numpy()
+        ok = np.isfinite(db) & (db > db.max() - 40)       # ignore silence when finding the song's middle
+
+        def zscore(x):
+            mid = float(np.median(x[ok])) if ok.any() else 0.0
+            q = np.percentile(x[ok], [25, 75]) if ok.any() else np.array([mid - 1, mid + 1])
+            return (x - mid) / max(float(q[1] - q[0]), 1e-6 if x is not db else 1.0)
+        z = zscore(db)
+        if "busy" in m.curve and busy_weight > 0:
+            z = (1 - busy_weight) * z + busy_weight * np.clip(zscore(m.curve.busy.to_numpy(float)), -3, 3)
+        t = 0.0
+        for s in self.shots:
+            here = float(np.interp(self.music.start + t + base / 2, tc, z))
+            want = base * float(np.clip(np.exp(-spread * here), 1 / 1.8, 1.8))
+            if not s.still:
+                want = min(want, s.seconds + self._room(s))
+            s.seconds = round(want, 3)
+            t += s.seconds
+        return self
+
+    def best_moments(self, *, faces: bool = False) -> Timeline:
+        """Start each clip at its best stretch for its length (nl.scoring: sharp, well exposed, steady,
+        and with faces=True, faces in view), away from the wobble at a clip's start and end. Shot lengths
+        and cuts do not change."""
+        from . import scoring
+        for s in self.shots:
+            if not s.still:
+                t0, _ = scoring.best_moment(s.source, s.seconds, faces=faces)
+                s.start = t0
+        return self
+
+    def dissolve(self, cuts=None, *, on: str | None = None, seconds: float = 0.6) -> Timeline:
+        """Soften chosen cuts into cross-dissolves centred on the cut, so the cut's beat and the length
+        of the film stay the same. `cuts` are cut numbers (1 = between shots 1 and 2); `on="phrase"`
+        picks the cuts that fall on the song's phrase changes, where an editor would let one image melt
+        into the next; every other cut stays hard. A dissolve is never longer than 40% of either shot."""
+        chosen = set(cuts or [])
+        if on is not None:
+            if self.music is None:
+                raise ValueError("dissolve(on=...) needs a song")
+            from . import sound
+            m = sound.analyze(self.music.source)
+            marks = np.array({"phrase": m.phrases, "drop": m.drops, "bar": m.bars}[on]) - self.music.start
+            for i, c in enumerate(self.cuts(), 1):
+                if len(marks) and np.min(np.abs(marks - c)) < 0.15:
+                    chosen.add(i)
+        for i in sorted(chosen):
+            if not 1 <= i < len(self.shots):
+                raise ValueError(f"there is no cut {i}: cuts are 1 to {len(self.shots) - 1}")
+            a, b = self.shots[i - 1], self.shots[i]
+            self.dissolves[i] = round(min(seconds, 0.4 * a.seconds, 0.4 * b.seconds), 3)
+        return self
+
+    def _room(self, s: Shot) -> float:
+        """How much longer this shot could run."""
+        if s.still:
+            return 10.0
+        from .effects import _video_info
+        return max(0.0, _video_info(Path(s.source))["dur"] - s.start - s.seconds)
+
+    def repeats(self, threshold: float = 0.035) -> list[tuple[int, int]]:
+        """Pairs of shots (1-based) that show the same picture: the same file over overlapping time, or two
+        files that look alike at the middle of each shot (an original and its copy). An accidental repeat
+        is the first thing a viewer notices."""
+        from . import _decode
+        from .effects import _frame_at
+        prints: list = []
+        for s in self.shots:
+            try:
+                if s.still:
+                    with Image.open(_decode.as_png(s.source)) as _im:
+                        img = _im.convert("L").resize((32, 18), Image.Resampling.BOX)
+                    prints.append(np.asarray(img, np.float32) / 255.0)
+                else:
+                    prints.append(_frame_at(Path(s.source), s.start + s.seconds / 2, 32, 18).mean(2))
+            except Exception:
+                prints.append(None)
+        out = []
+        for j in range(len(self.shots)):
+            for i in range(j):
+                a, b = self.shots[i], self.shots[j]
+                same_span = a.source == b.source and (a.still or (a.start < b.start + b.seconds and b.start < a.start + a.seconds))
+                alike = prints[i] is not None and prints[j] is not None and \
+                    float(np.abs(prints[i] - prints[j]).mean()) < threshold
+                if same_span or alike:
+                    out.append((i + 1, j + 1))
+                    break
+        return out
+
+    def review(self):
+        """What a careful editor would point out before rendering: flash shots, jump cuts (the same clip
+        twice in a row, close in time), repeated pictures, and shots that would fill little of the frame.
+        Returns a critique.Review (issues with severity "problem" or "look"), without rendering anything."""
+        import pandas as pd
+        from . import _decode
+        from .critique import COLS, Review, Rules
+        from .effects import _video_info
+        rules, rows = Rules(), []
+        W, H = self.size
+        starts = [0.0] + self.cuts()
+        for i, s in enumerate(self.shots):
+            a, b = starts[i], starts[i] + s.seconds
+            if s.seconds < rules.min_shot_s:
+                rows.append((a, b, "problem", "flash", f"shot {i + 1} is {s.seconds:.2f} s; under {rules.min_shot_s} s reads as a flash"))
+            if i and self.shots[i - 1].source == s.source:
+                prev = self.shots[i - 1]
+                gap = s.start - (prev.start + prev.seconds)
+                if s.still or abs(gap) < 3.0:
+                    rows.append((a, a, "look", "jump cut", f"shots {i} and {i + 1} are the same "
+                                 f"{'still' if s.still else f'clip {gap:+.1f} s apart'}; a jump cut unless meant"))
+            try:
+                if s.still:
+                    with Image.open(_decode.as_png(s.source)) as _im:
+                        w, h = _im.size
+                else:
+                    info = _video_info(Path(s.source))
+                    w, h = info["w"], info["h"]
+                k = min(W / w, H / h) if get().fit == "contain" else max(W / w, H / h)
+                fill = min(1.0, w * k * h * k / (W * H))
+                if get().fit == "contain" and fill < 0.6:
+                    rows.append((a, b, "look", "small", f"shot {i + 1} fills {fill:.0%} of the frame "
+                                 f"({w}x{h} in {W}x{H}); theme fit='cover' would crop it to fill"))
+            except Exception:
+                pass
+        for i, j in self.repeats():
+            rows.append((starts[j - 1], starts[j - 1], "look", "repeat", f"shot {j} shows the same picture as shot {i}"))
+        for ti in self._fitted_titles()[0]:
+            crossed = [c for c in self.cuts() if ti.at + 0.15 < c < ti.at + ti.seconds - 0.15]
+            if crossed:
+                rows.append((ti.at, ti.at + ti.seconds, "look", "title over a cut",
+                             f"a title runs across the cut at {crossed[0]:.2f} s; title(..., shot=n) keeps it on one shot"))
+        issues = pd.DataFrame(rows, columns=COLS).sort_values("start_s", kind="stable").reset_index(drop=True)
+        return Review("(timeline, not rendered)", round(self.duration, 3), [round(c, 3) for c in self.cuts()], {}, issues)
+
+    def check(self, path):
+        """critique.review of a rendered cut, told where the real cuts are: a "flash" found inside one
+        shot is the scene detector reading fast movement (a handheld run, a whip pan) as cuts, so it is
+        reported as "motion" to look at, not as a problem."""
+        from . import critique
+        r = critique.review(path)
+        cuts = self.cuts()
+        edges = [(0.0, 0.1)] + [(c, 0.1 + self.dissolves.get(i, 0.0) / 2) for i, c in enumerate(cuts, 1)] + \
+                [(self.duration, 0.1)]
+
+        def real(t):   # one of niveuler's own cuts (or the start or end), allowing for that cut's dissolve
+            return any(abs(t - e) <= tol for e, tol in edges)
+
+        def inside_one_shot(a, b):
+            return not (real(a) and real(b))   # a true flash runs from one real cut to the next
+        iss = r.issues.copy()
+        for k, row in iss.iterrows():
+            if row.kind == "flash" and inside_one_shot(row.start_s, row.end_s):
+                iss.at[k, "severity"], iss.at[k, "kind"] = "look", "motion"
+                iss.at[k, "detail"] = "fast movement inside a shot (read as cuts by the scene detector); check it plays well"
+        r.issues = iss
+        r.cuts = [round(c, 3) for c in self.cuts()]   # the cuts niveuler made, not the detector's guesses
+        return r
+
+    # ------------------------------------------------------------ data
+
+    def _fields(self) -> dict:
+        return {"size": list(self.size), "fps": self.fps, "snapped": self.snapped,
+                "shots": [asdict(s) for s in self.shots], "titles": [asdict(t) for t in self.titles],
+                "song": asdict(self.music) if self.music else None, "duration_s": round(self.duration, 3), "notes": self.notes,
+                "dissolves": {str(k): v for k, v in sorted(self.dissolves.items())}}
+
+    @staticmethod
+    def _check_still(src: Path) -> None:
+        """A photo must really decode, or FFmpeg would loop on it until the time limit (review finding 7).
+        Pillow's header check is cheap; formats Pillow cannot open go to the full decoder."""
+        from PIL import Image, UnidentifiedImageError
+        try:
+            with Image.open(src) as im:
+                im.verify()
+            return
+        except (UnidentifiedImageError, OSError, SyntaxError, ValueError):
+            pass
+        except Image.DecompressionBombError as e:
+            raise ValueError(f"{src.name} cannot be read safely: {e}") from None
+        from . import _decode
+        try:
+            _decode.image_with(src)
+        except Exception as e:
+            raise ValueError(f"{src.name} cannot be read as a picture: {str(e)[:160]}") from None
+
+    def save(self, path, *, overwrite: bool = False) -> Path:
+        """Write the timeline as JSON. Never inside a folder of originals; replaces an earlier timeline file,
+        but any other existing file only with overwrite=True."""
+        from . import config
+        from .plan import check_write, json_with
+        p = check_write(path, overwrite=overwrite, ours=json_with("shots"))
+        config.write_text_atomic(p, json.dumps(self.to_dict(), indent=2, ensure_ascii=False, default=str))
+        return p
+
+    @classmethod
+    def load(cls, path_or_dict, *, from_agent: bool = False) -> Timeline:
+        """A timeline from save()'s JSON: a path, the JSON text, or a dict. Every value is checked as add() and
+        title() check them (review finding 9). `from_agent=True`, for JSON an agent proposed, also requires
+        every shot and the song to be inside the folders agents may read (nl.config.media_roots)."""
+        if isinstance(path_or_dict, dict):
+            d = path_or_dict
+        elif isinstance(path_or_dict, str) and path_or_dict.lstrip().startswith("{"):
+            d = json.loads(path_or_dict)                  # the JSON itself, as propose_cut hands it back
+        else:
+            d = json.loads(Path(path_or_dict).expanduser().read_text(encoding="utf-8"))
+        if not isinstance(d, dict):
+            raise ValueError("a timeline must be a JSON object")
+
+        def fields(cls_, raw, what):
+            import dataclasses
+            if not isinstance(raw, dict):
+                raise ValueError(f"each {what} must be an object")
+            unknown = sorted(set(raw) - {f.name for f in dataclasses.fields(cls_)})
+            if unknown:
+                raise ValueError(f"{what} has unknown field(s) {unknown}")
+            return cls_(**raw)
+
+        size = d.get("size")
+        if not (isinstance(size, list | tuple) and len(size) == 2):
+            raise ValueError("size must be [width, height]")
+        tl = cls(size=tuple(size), fps=d.get("fps"))
+        for what in ("shots", "titles"):
+            if not isinstance(d.get(what, []), list) or len(d.get(what, [])) > MAX_SHOTS:
+                raise ValueError(f"{what} must be a list of at most {MAX_SHOTS}")
+        shots = [fields(Shot, s, "shot") for s in d.get("shots", [])]
+        for i, s in enumerate(shots, 1):
+            if not isinstance(s.source, str):
+                raise ValueError(f"shot {i}: source must be a path")
+            s.start = _num(f"shot {i} start", s.start, 0.0, 10 * 24 * 3600.0)
+            s.seconds = _num(f"shot {i} seconds", s.seconds, 0.0, MAX_SECONDS, lo_open=True)
+            s.still, s.sound, s.voice = bool(s.still), bool(s.sound), bool(s.voice)
+        titles = [fields(Title, t, "title") for t in d.get("titles", [])]
+        for i, t in enumerate(titles, 1):
+            if not isinstance(t.words, str) or len(t.words) > MAX_WORDS:
+                raise ValueError(f"title {i}: words must be text of at most {MAX_WORDS} characters")
+            t.at = _num(f"title {i} at", t.at, 0.0, 10 * 24 * 3600.0)
+            t.seconds = _num(f"title {i} seconds", t.seconds, 0.0, MAX_SECONDS, lo_open=True)
+            t.options = _title_options(dict(t.options or {}), tl.size)
+            from .text import check_fits
+            check_fits(t.words, frame=tl.size, **t.options)
+            if t.shot is not None and not (isinstance(t.shot, int) and 1 <= t.shot <= len(shots)):
+                raise ValueError(f"title {i}: there is no shot {t.shot}")
+        music = fields(Song, d["song"], "song") if d.get("song") else None
+        if music is not None:
+            music.start = _num("song start", music.start, 0.0, 10 * 24 * 3600.0)
+            music.gain_db = _num("song gain_db", music.gain_db, -60.0, 24.0)
+        if from_agent:
+            from . import config
+            for src in [s.source for s in shots] + ([music.source] if music else []):
+                ok, why = config.allowed_for_agents(src)
+                if not ok:
+                    raise ValueError(f"refused: {why}")
+        tl.shots, tl.titles, tl.music = shots, titles, music
+        tl.snapped = d.get("snapped") if isinstance(d.get("snapped"), str) else None
+        tl.notes = [str(n) for n in d.get("notes", [])][:100]
+        dis = d.get("dissolves", {})
+        if not isinstance(dis, dict):
+            raise ValueError("dissolves must be an object")
+        tl.dissolves = {int(k): _num(f"dissolve {k}", v, 0.0, 10.0, lo_open=True) for k, v in dis.items()}
+        return tl
+
+    def __str__(self) -> str:
+        W, H = self.size
+        head = f"timeline: {len(self.shots)} shots, {self.duration:.2f} s, {W}x{H} at {self.fps:g} fps"
+        if self.music:
+            head += f", song {Path(self.music.source).name} from {self.music.start:.1f} s"
+        if self.snapped:
+            head += f", cuts on the {self.snapped}"
+        rows, t = [], 0.0
+        for i, s in enumerate(self.shots, 1):
+            what = "still" if s.still else f"from {s.start:.2f} s" + (", voice" if s.voice else "")
+            rows.append(f"  {i:2d}. {t:7.2f}  {s.seconds:5.2f} s  {Path(s.source).name} ({what})")
+            t += s.seconds
+        rows += [f"  title at {x.at:.2f} s for {x.seconds:.1f} s{f' (on shot {x.shot})' if x.shot else ''}: "
+                 f"{len(x.words)} characters" for x in self._fitted_titles()[0]]
+        rows += [f"  dissolve at cut {c} ({v:.2f} s)" for c, v in sorted(self.dissolves.items())]
+        rows += [f"  note: {n}" for n in self.notes]
+        return "\n".join([head] + rows)
+
+    # ------------------------------------------------------------ to other editors
+
+    def _fitted_titles(self) -> tuple[list[Title], list[str]]:
+        """Titles trimmed to the cut: one running past the end is shortened, one starting after it is left out."""
+        out, notes, D = [], [], self.duration
+        starts = [0.0] + self.cuts()
+        for t in self.titles:
+            if t.shot is not None and t.shot <= len(self.shots):
+                a = starts[t.shot - 1]
+                length = self.shots[t.shot - 1].seconds
+                pad = min(0.25, length * 0.1)
+                t = Title(t.words, a + pad, max(0.3, length - 2 * pad), t.options, t.shot)
+            if t.at >= D - 0.2:
+                notes.append(f"a title at {t.at:.2f} s starts after the cut ends ({D:.2f} s); left out")
+                continue
+            secs = min(t.seconds, D - t.at)
+            if secs < t.seconds - 1e-6:
+                notes.append(f"the title at {t.at:.2f} s was shortened to {secs:.2f} s to end with the cut")
+            out.append(Title(t.words, t.at, secs, t.options, t.shot))
+        return out, notes
+
+    def to_otio(self, path, *, name: str = "niveuler cut", overwrite: bool = False) -> Path:
+        """Write the cut as an OpenTimelineIO file (.otio) for DaVinci Resolve and other editors (see _otio).
+        Same rules as save(): never among originals; replaces an earlier .otio, other files only with overwrite."""
+        from ._otio import export
+        from .plan import check_write, json_with
+        p = check_write(path, overwrite=overwrite, ours=json_with("OTIO_SCHEMA"))
+        return export(self, p, name=name)
+
+    def _mix(self, path: Path, ceiling_db: float | None = None) -> None:
+        from ._render import mix
+        mix(self, path, ceiling_db)
+
+    def plan(self, output, *, overwrite: bool = False) -> Plan:
+        """Plan rendering the cut: every shot fitted to the frame (theme.fit), titles faded in and out,
+        sound mixed at the theme loudness, all encoded once into .mov (ProRes), .mp4 or .mkv (see _render)."""
+        from ._render import plan
+        return plan(self, output, overwrite=overwrite)

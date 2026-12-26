@@ -1,0 +1,219 @@
+# SPDX-License-Identifier: MPL-2.0
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+"""Which outside tools this machine has, and what niveuler can do with each (decision D17).
+
+    >>> print(nl.integrations.available())
+    tools on this machine:
+      ffmpeg      found   7.1      decode, encode, filters, critique
+      whisper     found   large-v3 local speech-to-text with timestamps
+      blender     found   4.x      effect scenes rendered headless
+      ...
+
+Tools are detected, never assumed, and never installed by niveuler. Each entry says whether the
+tool sends anything off the machine (`network`) and whether it is enabled. Source plugins such as
+yt-dlp are found but stay disabled until the user lists them in NIVEULER_ENABLE.
+"""
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import subprocess
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+import pandas as pd
+
+from .result import Result
+
+
+@dataclass
+class Tool:
+    name: str
+    role: str
+    found: bool
+    path: str | None = None
+    version: str | None = None
+    network: bool = False          # True if using it sends data off this machine
+    enabled: bool = True           # source plugins are off until the user enables them
+    note: str = ""
+
+
+def _version(cmd: list[str], pattern: str = r"(\d+\.\d+(?:\.\d+)?)") -> str | None:
+    try:
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=10, encoding="utf-8", errors="replace")
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    m = re.search(pattern, out.stdout + out.stderr)
+    return m.group(1) if m else None
+
+
+def _enabled_plugins() -> set[str]:
+    return {x.strip().lower() for x in os.environ.get("NIVEULER_ENABLE", "").split(",") if x.strip()}
+
+
+def whisper_model() -> Path | None:
+    """The whisper.cpp model to use: $NIVEULER_WHISPER_MODEL, else the largest ggml model in
+    ~/.cache/whisper-cpp or ~/.cache/whisper."""
+    env = os.environ.get("NIVEULER_WHISPER_MODEL")
+    if env:
+        p = Path(env).expanduser()
+        return p if p.is_file() else None
+    found = []
+    for d in (Path.home() / ".cache" / "whisper-cpp", Path.home() / ".cache" / "whisper"):
+        if d.is_dir():
+            found += [p for p in d.glob("ggml-*.bin") if p.is_file()]
+    return max(found, key=lambda p: p.stat().st_size) if found else None
+
+
+def whisper_cli() -> str | None:
+    return shutil.which(os.environ.get("NIVEULER_WHISPER_CLI", "whisper-cli"))
+
+
+def _blender_candidates() -> list[str]:
+    """Where Blender usually lives on macOS, Windows and Linux (Steam, Snap and Flatpak included)."""
+    home = Path.home()
+    c = ["/Applications/Blender.app/Contents/MacOS/Blender", str(home / "Applications/Blender.app/Contents/MacOS/Blender"),
+         "/snap/bin/blender", "/var/lib/flatpak/exports/bin/org.blender.Blender",
+         str(home / ".local/share/flatpak/exports/bin/org.blender.Blender"),
+         str(home / ".steam/steam/steamapps/common/Blender/blender")]
+    for root in {os.environ.get("ProgramFiles", "C:/Program Files"), os.environ.get("ProgramFiles(x86)", "")} - {""}:
+        found = sorted(Path(root, "Blender Foundation").glob("Blender*/blender.exe"), reverse=True)  # newest first
+        c += [str(p) for p in found]
+    c += [str(p) for p in sorted(Path("/opt").glob("blender*/blender"), reverse=True)]
+    return c
+
+
+def blender_path() -> str | None:
+    """$NIVEULER_BLENDER, then `blender` on PATH, then the usual install places for each system."""
+    for c in (os.environ.get("NIVEULER_BLENDER"), shutil.which("blender"), *_blender_candidates()):
+        if c and Path(c).is_file():
+            return c
+    return None
+
+
+def blender_version(path: str | None = None) -> str | None:
+    bl = path or blender_path()
+    return _version([bl, "--version"], r"Blender (\d+\.\d+(?:\.\d+)?)") if bl else None
+
+
+RESOLVE_MODULES = [
+    Path("/Library/Application Support/Blackmagic Design/DaVinci Resolve/Developer/Scripting/Modules"),  # macOS
+    Path(os.environ.get("PROGRAMDATA", "C:/ProgramData")) / "Blackmagic Design/DaVinci Resolve/Support/Developer/Scripting/Modules",
+    Path("/opt/resolve/Developer/Scripting/Modules"),  # Linux
+]
+
+
+def _detect() -> list[Tool]:
+    tools = []
+    ff = shutil.which("ffmpeg")
+    from PIL import features
+    shaping = bool(features.check("raqm"))
+    tools.append(Tool("shaping", "joined and stacked letters: Devanagari, Arabic, Tamil, Thai ...", shaping,
+                      None, features.version("fribidi") if shaping else None,
+                      note="" if shaping else "FriBiDi not found: titles in Indic, Arabic and similar scripts are refused "
+                           "rather than drawn wrongly; install fribidi"))
+    from . import scoring
+    faces_ok, faces_why = scoring.faces_status()
+    tools.append(Tool("faces", "faces in shot scoring (optional: OpenCV YuNet)", faces_ok,
+                      str(scoring._face_model_path()) if faces_ok else None, None, note=faces_why))
+    tools.append(Tool("ffmpeg", "decode, encode, filters, critique", bool(ff), ff,
+                      _version([ff, "-version"], r"ffmpeg version (\S+)") if ff else None,
+                      note=_ffmpeg_note() if ff else "required for video and audio; install it with your package manager"))
+    cli, model = whisper_cli(), whisper_model()
+    tools.append(Tool("whisper", "local speech-to-text with timestamps", bool(cli and model), cli,
+                      model.stem.removeprefix("ggml-") if model else None,
+                      note="" if cli and model else
+                      ("whisper-cli found, but no ggml model in ~/.cache/whisper-cpp" if cli else "whisper.cpp not found")))
+    bl = blender_path()
+    tools.append(Tool("blender", "effect scenes rendered headless", bool(bl), bl,
+                      _version([bl, "--version"], r"Blender (\d+\.\d+(?:\.\d+)?)") if bl else None))
+    mod = next((d for d in RESOLVE_MODULES if (d / "DaVinciResolveScript.py").is_file()), None)
+    tools.append(Tool("resolve", "conform, grade and render through DaVinci Resolve's scripting API", bool(mod),
+                      str(mod) if mod else None,
+                      note="scripting module found; external scripting reportedly needs Resolve Studio and Resolve running"
+                      if mod else "DaVinci Resolve scripting module not found"))
+    yt = shutil.which("yt-dlp")
+    tools.append(Tool("yt-dlp", "detected only: a planned source plugin (downloads into incoming/); niveuler does not download yet",
+                      bool(yt), yt, _version([yt, "--version"], r"(\d{4}\.\d{2}\.\d{2}\S*)") if yt else None,
+                      network=True, enabled="yt-dlp" in _enabled_plugins(),
+                      note="off until NIVEULER_ENABLE includes yt-dlp"))
+    return tools
+
+
+NEEDED_ENCODERS = {"prores_ks": ".mov masters", "aac": "sound in .mp4", "png": "title cards"}
+NEEDED_FILTERS = {"xfade": "dissolves", "ebur128": "loudness checks", "overlay": "titles", "showinfo": "cut checks"}
+OPTIONAL_FILTERS = {"zscale": "HDR to SDR conversion", "tonemap": "HDR to SDR conversion", "vidstab": "stabilising"}
+
+
+def _ffmpeg_note() -> str:
+    """What this FFmpeg build lacks, and whether it is old enough to worry about (critique P2, S7)."""
+    from . import _ff
+    notes = []
+    v = _ff.version()
+    if v and v < (6, 0):
+        notes.append(f"FFmpeg {v[0]}.{v[1]} is old: newer releases fix many file-parsing security bugs; please upgrade")
+    if not _ff.scale_converts_colour():
+        notes.append("this FFmpeg's scale cannot convert colour primaries: HDR clips will not be brought to SDR "
+                     "(FFmpeg 8 or later can)")
+    enc, flt = _ff.encoders(), _ff.filters()
+    if enc:
+        try:
+            h = _ff.h264()[1]
+            if h != "libx264":
+                notes.append(f".mp4 will use {h} (no libx264 in this build)")
+        except RuntimeError as e:
+            notes.append(str(e))
+        notes += [f"no {n} encoder: {why} will fail" for n, why in NEEDED_ENCODERS.items() if n not in enc]
+    if flt:
+        notes += [f"no {n} filter: {why} will fail" for n, why in NEEDED_FILTERS.items() if n not in flt]
+        missing = sorted({why for n, why in OPTIONAL_FILTERS.items() if n not in flt})
+        if missing:
+            notes.append("optional, missing: " + ", ".join(missing))
+    return "; ".join(notes)
+
+
+class Toolbox(Result):
+    """The outside tools niveuler found on this machine, with roles, versions and whether each is enabled."""
+
+    kind = "toolbox"
+
+    def __init__(self, tools: list[Tool]):
+        self.tools = tools
+
+    def __getitem__(self, name: str) -> Tool:
+        return next(t for t in self.tools if t.name == name)
+
+    def usable(self, name: str) -> bool:
+        t = self[name]
+        return t.found and t.enabled
+
+    @property
+    def table(self) -> pd.DataFrame:
+        return pd.DataFrame([asdict(t) for t in self.tools])
+
+    def _fields(self) -> dict:
+        return {"tools": [asdict(t) for t in self.tools]}
+
+    def __str__(self) -> str:
+        lines = ["tools on this machine:"]
+        for t in self.tools:
+            state = "found" if t.found else "missing"
+            if t.found and not t.enabled:
+                state = "off"
+            net = "  (uses network)" if t.network else ""
+            lines.append(f"  {t.name:<9} {state:<8} {t.version or '':<12} {t.role}{net}")
+            if t.path:
+                lines.append(f"  {'':<9} at {t.path}")
+            if t.note:
+                lines.append(f"  {'':<9} {t.note}")
+        return "\n".join(lines)
+
+
+def available() -> Toolbox:
+    """Detect the outside tools niveuler can use. Nothing is installed or enabled by this call.
+    Paths can be pinned with NIVEULER_WHISPER_CLI, NIVEULER_WHISPER_MODEL and NIVEULER_BLENDER."""
+    return Toolbox(_detect())

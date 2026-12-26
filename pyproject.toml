@@ -1,0 +1,95 @@
+[build-system]
+requires = ["setuptools>=84.1"]  # older releases carry known vulnerabilities (pip-audit)
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "niveuler"
+version = "0.1.0"
+description = "Personal films as data: a media table, timelines cut on the beat, titles in any script, measured sound and a critic, for people and AI agents."
+readme = "README.md"
+license = "MPL-2.0"
+license-files = ["LICENSE", "NOTICE"]
+requires-python = ">=3.10"
+dependencies = ["pandas>=2.2", "numpy>=1.26", "pillow>=10", "fonttools>=4.40"]
+authors = [{ name = "The niveuler contributors" }]
+keywords = ["video", "film", "editing", "ffmpeg", "photos", "music", "beat detection", "subtitles",
+            "colour management", "ai agents", "mcp", "opentimelineio"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Multimedia :: Video :: Non-Linear Editor",
+    "Topic :: Multimedia :: Sound/Audio :: Analysis",
+    "Topic :: Multimedia :: Graphics",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://github.com/beeth73/niveuler"
+Documentation = "https://github.com/beeth73/niveuler/tree/main/docs"
+Source = "https://github.com/beeth73/niveuler"
+Issues = "https://github.com/beeth73/niveuler/issues"
+Changelog = "https://github.com/beeth73/niveuler/blob/main/CHANGELOG.md"
+
+[project.scripts]
+niveuler = "niveuler.__main__:main"
+
+[project.optional-dependencies]
+progress = ["tqdm>=4.66"]
+raw = ["rawpy>=0.21"]
+faces = ["opencv-python-headless>=4.8"]
+all = ["tqdm>=4.66", "rawpy>=0.21", "opencv-python-headless>=4.8"]
+dev = ["pytest>=8", "pytest-cov>=5", "tqdm>=4.66", "rawpy>=0.21", "opentimelineio>=0.17", "ruff>=0.8", "pip-audit>=2.7", "mkdocs>=1.6", "mypy>=1.13"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+niveuler = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+# pyflakes, pycodestyle, bugbear, pyupgrade, simplify, and bandit's security checks
+select = ["E", "F", "W", "B", "UP", "SIM", "S"]
+ignore = [
+    "E501",    # long lines are allowed where a sentence or a filter graph reads better whole
+    "E702",    # several short statements on one line, used in Blender node set-up and tests
+    "E731",    # small named lambdas
+    "E741",    # `l` for a line in short comprehensions
+    "B905",    # zip() strict= is noise where lengths are equal by construction
+    "S101",    # assert in tests
+    "S110", "S112",   # deliberate try/except/pass around optional readers
+    "S603", "S607",   # subprocess with argument lists (never a shell); programs found on PATH by design
+    "SIM105", "SIM108", "SIM112", "SIM117",   # style preferences; ProgramFiles is Windows' own spelling
+    "UP007",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"src/niveuler/__init__.py" = ["F401"]   # modules imported so `nl.<module>` works
+
+[tool.coverage.run]
+# Runs inside Blender's own Python, started by niveuler.effects; tested only where Blender is installed.
+omit = ["src/niveuler/_blender_effects.py"]
+
+[tool.mypy]
+python_version = "3.10"
+files = ["src/niveuler"]
+ignore_missing_imports = true   # FFmpeg-side libraries (librosa, opentimelineio, ...) ship no types
+warn_unused_ignores = true
+warn_redundant_casts = true
+no_implicit_optional = true
