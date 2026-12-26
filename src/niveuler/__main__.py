@@ -10,26 +10,43 @@
               [--title WORDS] [--for instagram|youtube|broadcast|master] [--size WxH] [--fps F] -o OUT
       a cut of every photo and clip in FOLDER (by date taken), on the song's beat, one encode;
       --dry-run prints the timeline and the plan without writing; --otio also writes an .otio for Resolve;
+      --manifest also writes a record of the files used and the film's checksum (for `verify`);
       `niveuler cut --help` explains every option
   niveuler mcp       serve niveuler's tools over MCP (stdio)
   niveuler tools     list the tools
   niveuler doctor    which outside tools this machine has
-  niveuler protected [--release FOLDER]   folders holding originals (plans never write there)"""
+  niveuler protected [--release FOLDER]   folders holding originals (plans never write there)
+  niveuler --version"""
 from __future__ import annotations
 
 import re
-
+import typing
 import sys
+from pathlib import Path
+
+
+def _fail(prog: str, msg: str, code: int = 2) -> int:
+    """One line on stderr instead of a traceback (newcomer test 3); the CLI's own flags, not Python's."""
+    msg = msg.replace("pass overwrite=True to replace it", "pass --overwrite to replace it")
+    print(f"{prog}: error: {msg}", file=sys.stderr)
+    return code
 
 
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     cmd = args[0] if args else "help"
+    if cmd in ("--version", "-V", "version"):
+        from . import __version__
+        print(f"niveuler {__version__}")
+        return 0
     if cmd == "mcp":
         from . import mcp
         mcp.serve()
         return 0
     if cmd == "tools":
+        if any(a in ("-h", "--help") for a in args[1:]):
+            print("usage: niveuler tools\n\nlist the tools agents can call (the same as the MCP server offers)")
+            return 0
         from . import tools
         for t in tools.describe():
             print(f"{t['name']:<12} {t['description'].splitlines()[0]}")
@@ -38,23 +55,45 @@ def main(argv: list[str] | None = None) -> int:
         return _cut(args[1:])
     if cmd == "protected":
         from . import plan
-        if len(args) >= 3 and args[1] == "--release":
-            plan.unprotect(args[2])
-            print(f"released {args[2]}")
-        for p in sorted(plan.protected()):
+        if any(a in ("-h", "--help") for a in args[1:]):
+            print("usage: niveuler protected [--release FOLDER]\n\nfolders holding originals, where plans never "
+                  "write; scanning a folder adds it. --release lets plans write there again.")
+            return 0
+        if len(args) >= 2 and args[1] == "--release":
+            if len(args) < 3:
+                return _fail("niveuler protected", "--release needs a folder")
+            target = Path(args[2]).expanduser().resolve()
+            if target not in plan.protected():
+                return _fail("niveuler protected", f"{target} is not protected, so there is nothing to release", 1)
+            plan.unprotect(target)
+            print(f"released {target}: plans may write there again")
+            return 0
+        folders = sorted(plan.protected())
+        for p in folders:
             print(p)
+        if not folders:
+            print("no folders are protected yet (scanning a folder protects it)")
         return 0
     if cmd == "doctor":
         from . import integrations
         print(integrations.available())
         return 0
-    print(__doc__)
-    return 0 if cmd in ("help", "-h", "--help") else 2
+    if cmd in ("help", "-h", "--help"):
+        print(__doc__)
+        return 0
+    print(f"niveuler: unknown command {cmd!r}\n", file=sys.stderr)
+    print(__doc__, file=sys.stderr)
+    return 2
 
 
 def _cut(argv: list[str]) -> int:
     import argparse
-    ap = argparse.ArgumentParser(prog="niveuler cut", description="a beat-cut of a folder of photos and clips")
+    class _Parser(argparse.ArgumentParser):
+        def error(self, message: str) -> typing.NoReturn:   # one line and a pointer, not the whole usage block (newcomer re-test 5)
+            print(f"{self.prog}: error: {message}\n  (`{self.prog} --help` explains every option)", file=sys.stderr)
+            raise SystemExit(2)
+
+    ap = _Parser(prog="niveuler cut", description="a beat-cut of a folder of photos and clips")
     ap.add_argument("folder")
     ap.add_argument("--song")
     ap.add_argument("--from", dest="song_start", type=float, default=0.0, help="seconds into the song")
@@ -65,7 +104,7 @@ def _cut(argv: list[str]) -> int:
     ap.add_argument("--pace", action="store_true", help="shot lengths follow the song: longer when quiet, quicker when loud")
     ap.add_argument("--day-breaks", action="store_true", help="dissolve where the date taken changes")
     ap.add_argument("--best", action="store_true", help="start each clip at its best stretch (sharp, exposed, steady)")
-    ap.add_argument("--pick", type=int, help="use only the N best-scoring photos and clips")
+    ap.add_argument("--pick", type=int, metavar="N", help="use only the N best-scoring photos and clips (1 or more)")
     ap.add_argument("--faces", action="store_true", help="with --best/--pick, prefer moments with faces (needs niveuler[faces] and the YuNet model)")
     ap.add_argument("--mix", action="store_true", help="alternate stills and clips instead of plain date order")
     ap.add_argument("--title", action="append", default=[], help="a title at the start (repeatable)")
@@ -75,8 +114,10 @@ def _cut(argv: list[str]) -> int:
     ap.add_argument("--fps", type=float)
     ap.add_argument("-o", "--output", required=True)
     ap.add_argument("--otio", action="store_true", help="also write OUTPUT.otio for DaVinci Resolve")
-    ap.add_argument("--dry-run", action="store_true")
-    ap.add_argument("--overwrite", action="store_true")
+    ap.add_argument("--manifest", action="store_true",
+                    help="also write OUTPUT.manifest.json: the files used and the film's checksum, for verify")
+    ap.add_argument("--dry-run", action="store_true", help="print the timeline and the plan; write nothing")
+    ap.add_argument("--overwrite", action="store_true", help="replace OUTPUT if it already exists")
     a = ap.parse_args(argv)
     size = None
     if a.size:                                            # QA round 3, finding 9: no traceback for a typo
@@ -84,6 +125,8 @@ def _cut(argv: list[str]) -> int:
         if not m:
             ap.error(f"--size must look like 1920x1080, not {a.size!r}")
         size = (int(m.group(1)), int(m.group(2)))
+    if a.pick is not None and a.pick < 1:
+        ap.error(f"--pick must be 1 or more, not {a.pick}")
     if a.dissolve and not a.song:
         ap.error("--dissolve follows the song's phrases, drops or bars, so it needs --song")
     if (a.pace) and not a.song:
@@ -92,7 +135,12 @@ def _cut(argv: list[str]) -> int:
     from .theme import set_theme
     if a.preset:
         set_theme(a.preset)
-    lib = catalog.scan(a.folder)
+    folder = Path(a.folder).expanduser()
+    if not folder.is_dir():
+        ap.error(f"{a.folder} is not a folder" + (" (it is a file: give the folder that holds it)" if folder.is_file() else ""))
+    if a.song and not Path(a.song).expanduser().is_file():
+        ap.error(f"--song {a.song}: no such file")
+    lib = catalog.scan(folder)
     if "taken_at" in lib.columns:
         lib = lib.sort_values(["taken_at", "path"], na_position="last")
     try:
@@ -103,20 +151,30 @@ def _cut(argv: list[str]) -> int:
         if a.dissolve:
             tl.dissolve(on=a.dissolve)
         plan = tl.plan(a.output, overwrite=a.overwrite)
-    except ValueError as e:                            # a usage error, not a traceback (final QA)
-        ap.error(str(e))
+    except (ValueError, FileNotFoundError) as e:       # a usage error, not a traceback (final QA)
+        return _fail("niveuler cut", str(e))
     print(tl)
-    from pathlib import Path
-    print(str(plan).replace("ready: call apply()", "dry run: nothing written" if a.dry_run else "starting"))
+    print(str(plan).replace("ready: call apply()", "dry run: nothing written" if a.dry_run else "starting")
+          .replace("pass overwrite=True to replace it", "pass --overwrite to replace it"))
     otio = Path(a.output).with_suffix(".otio")
+    manifest = Path(a.output).with_suffix(".manifest.json")
     if a.dry_run:
         if a.otio:
             print("would write", otio)                    # --dry-run writes nothing (review finding 6)
-        return 0
-    plan.apply()                                          # a refused render leaves no .otio behind (QA round 2)
+        if a.manifest:
+            print("would write", manifest)
+        return 1 if plan.problems() else 0
+    from .plan import PlanRefused
+    try:
+        plan.apply()                                      # a refused render leaves no .otio behind (QA round 2)
+    except PlanRefused as e:
+        return _fail("niveuler cut", "; ".join(e.problems) + "; nothing was written", 1)
     print("wrote", a.output)
     if a.otio:
         print("wrote", tl.to_otio(otio, overwrite=a.overwrite))
+    if a.manifest:
+        tl.manifest(a.output, name=Path(a.output).stem, preset=a.preset or "").save(manifest, overwrite=a.overwrite)
+        print("wrote", manifest)
     return 0
 
 

@@ -16,11 +16,13 @@ same file is never transcribed twice. The source file is only read.
 from __future__ import annotations
 
 import json
+import re
 import os
 import subprocess
 import tempfile
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from . import _ff
@@ -28,7 +30,14 @@ from . import cache, integrations
 from .catalog import sha256
 from .result import Result
 
-FORMAT = 1
+FORMAT = 2   # 2: segments checked for speech, notes kept (0.1.1)
+
+# Whisper writes these over silence, music or hum: caption credits from its training data, not speech
+# (the newcomer test got "\u00a9 transcript" and a stranger's name over a steady tone). Matched case-blind.
+HALLUCINATIONS = re.compile(
+    r"\u00a9|\(c\) ?transcript|^\W*transcript(ion)? by|subtitles? (by|made by|created by)|captions? by|"
+    r"amara\.org|thanks? (you )?for watching|please subscribe|like and subscribe|www\.\w+\.(com|org)",
+    re.IGNORECASE)
 
 
 class Transcript(Result):
@@ -37,9 +46,10 @@ class Transcript(Result):
     kind = "transcript"
 
     def __init__(self, path: str, file_id: str, language: str | None, model: str, words: bool,
-                 segments: pd.DataFrame, cached: bool = False):
+                 segments: pd.DataFrame, cached: bool = False, notes: list[str] | None = None):
         self.path, self.file_id, self.language, self.model = path, file_id, language, model
         self.words, self.segments, self.cached = words, segments, cached
+        self.notes = list(notes or [])
 
     @property
     def text(self) -> str:
@@ -47,17 +57,19 @@ class Transcript(Result):
 
     def _fields(self) -> dict:
         return {"path": self.path, "file_id": self.file_id, "language": self.language, "model": self.model,
-                "words": self.words, "cached": self.cached, "segments": self.segments}
+                "words": self.words, "cached": self.cached, "segments": self.segments, "notes": self.notes}
 
     def __str__(self) -> str:
         n = len(self.segments)
         end = float(self.segments.end_s.max()) if n else 0.0
         unit = "words" if self.words else "segments"
-        head = f"{Path(self.path).name}: {n} {unit}, {end:.1f} s of speech, language {self.language or 'unknown'}, " \
-               f"model {self.model}{' (from cache)' if self.cached else ''}"
+        head = f"{Path(self.path).name}: {n} {unit}, {end:.1f} s of speech," if n else \
+            f"{Path(self.path).name}: no speech found,"
+        head += f" language {self.language or 'unknown'}, " \
+            f"model {self.model}{' (from cache)' if self.cached else ''}"
         preview = [f"  {r.start_s:7.2f}  {r.text.strip()}" for r in self.segments.head(3).itertuples()]
         more = [f"  ... {n - 3} more"] if n > 3 else []
-        return "\n".join([head, *preview, *more])
+        return "\n".join([head, *preview, *more, *(f"  note: {x}" for x in self.notes)])
 
 
 def parse_whisper_json(data: dict) -> tuple[pd.DataFrame, str | None]:
@@ -70,6 +82,48 @@ def parse_whisper_json(data: dict) -> tuple[pd.DataFrame, str | None]:
             rows.append({"start_s": off["from"] / 1000.0, "end_s": off["to"] / 1000.0, "text": text})
     lang = (data.get("result") or {}).get("language")
     return pd.DataFrame(rows, columns=["start_s", "end_s", "text"]), lang
+
+
+def _has_speech(x: np.ndarray, sr: int) -> tuple[bool, str]:
+    """Whether a stretch of mono audio could hold speech: loud enough, and rising and falling with syllables.
+    A steady tone, hum or silence stays flat, and Whisper invents captions over it (newcomer test, 0.1.1).
+    Music passes; it may hold sung words."""
+    if len(x) < sr // 10:
+        return False, "shorter than 0.1 s"
+    rms = float(np.sqrt(np.mean(x.astype(np.float64) ** 2)))
+    if 20 * np.log10(max(rms, 1e-9)) < -55:
+        return False, "silent"
+    hop = sr // 50                                         # 20 ms frames
+    n = len(x) // hop
+    env = np.sqrt(np.mean(x[: n * hop].astype(np.float64).reshape(n, hop) ** 2, axis=1))
+    loud = env[env > env.max() * 0.01]
+    cv = float(loud.std() / max(loud.mean(), 1e-12)) if len(loud) > 4 else 0.0
+    if cv < 0.15:                                          # speech is far above this; a held tone is near 0
+        return False, "a steady sound with no syllables"
+    return True, ""
+
+
+def _check_segments(segs: pd.DataFrame, wav: Path) -> tuple[pd.DataFrame, list[str]]:
+    """Drop segments with no speech under them or that are Whisper's caption credits, saying why."""
+    from . import audio
+    if segs.empty:
+        return segs, []
+    sr = 16000
+    x = audio.read(wav, sr=sr, channels=1)
+    x = x.mean(axis=1) if x.ndim == 2 else x
+    keep, notes = [], []
+    for r in segs.itertuples():
+        a, b = int(r.start_s * sr), max(int(r.end_s * sr), int(r.start_s * sr) + 1)
+        ok, why = _has_speech(x[a:b], sr)
+        if ok and HALLUCINATIONS.search(r.text):
+            ok, why = False, "a caption credit Whisper writes over non-speech"
+        if ok:
+            keep.append(r.Index)
+        else:
+            notes.append(f"dropped {r.start_s:.2f}-{r.end_s:.2f} s \"{r.text.strip()[:60]}\": {why}")
+    if len(notes) > 10:
+        notes = notes[:10] + [f"... and {len(notes) - 10} more dropped"]
+    return segs.loc[keep].reset_index(drop=True), notes
 
 
 def transcribe(path: str | os.PathLike, *, language: str = "auto", words: bool = False,
@@ -102,7 +156,7 @@ def transcribe(path: str | os.PathLike, *, language: str = "auto", words: bool =
         d = json.loads(key.read_text(encoding="utf-8"))
         if d.get("format") == FORMAT:
             return Transcript(str(src), fid, d["language"], mname, words, pd.DataFrame(d["segments"],
-                              columns=["start_s", "end_s", "text"]), cached=True)
+                              columns=["start_s", "end_s", "text"]), cached=True, notes=d.get("notes", []))
 
     with tempfile.TemporaryDirectory(dir=out_dir) as tmp:
         wav = Path(tmp) / "audio.wav"
@@ -121,8 +175,10 @@ def transcribe(path: str | os.PathLike, *, language: str = "auto", words: bool =
         if run.returncode != 0 or not js.exists():
             raise RuntimeError(f"whisper.cpp failed: {(run.stderr or run.stdout).strip()[-300:]}")
         segs, lang = parse_whisper_json(json.loads(js.read_text(encoding="utf-8", errors="replace")))
+        segs, notes = _check_segments(segs, wav)
     lang = lang or (None if language == "auto" else language)
     from . import config
     config.write_text_atomic(key, json.dumps({"format": FORMAT, "file_id": fid, "language": lang, "model": mname,
-                                              "segments": segs.to_dict(orient="records")}, ensure_ascii=False))
-    return Transcript(str(src), fid, lang, mname, words, segs)
+                                              "segments": segs.to_dict(orient="records"), "notes": notes},
+                                             ensure_ascii=False))
+    return Transcript(str(src), fid, lang, mname, words, segs, notes=notes)

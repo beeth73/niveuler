@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import hashlib
 import inspect
+import json
 import re
 import types
 import typing
@@ -90,9 +91,11 @@ def _cap(out: dict) -> dict:
 # What each argument may hold beyond its type (QA round 2, findings 9 and 10): array items, fixed choices
 # and patterns, shown in the schema and checked on every call. Keyed by argument name.
 ITEMS = {"ids": {"type": "string", "minLength": 6},
-         "titles": {"type": "array", "prefixItems": [{"type": "string"}, {"type": "number", "minimum": 0}],
-                    "minItems": 2, "maxItems": 2}}
-CHOICES = {"snap": ["beat", "bar", "phrase"], "dissolve": ["", "phrase", "drop", "bar"]}
+         "titles": {"type": "array", "prefixItems": [{"type": "string"}, {"type": "number", "minimum": 0},
+                                                     {"type": "integer", "minimum": 1}],
+                    "minItems": 2, "maxItems": 3}}
+CHOICES = {"snap": ["beat", "bar", "phrase"], "dissolve": ["", "phrase", "drop", "bar"],
+           "preset": ["", "instagram", "youtube", "broadcast", "master"]}
 PATTERNS = {"language": r"^(auto|[a-z]{2,3}(-[A-Za-z0-9]{2,8})?)$"}
 NONEMPTY = {"ids"}
 
@@ -228,7 +231,8 @@ def review(film: str) -> dict:
 def verify(manifest: str) -> dict:
     """Check that every output recorded in a cut's manifest is still exactly the file that was made.
 
-    Use when: before posting or sharing a render, or to see if anything was re-exported.
+    Use when: before posting or sharing a render, or to see if anything was re-exported. A manifest is written
+    after rendering with `tl.manifest(film).save(path)` in Python, or `niveuler cut ... --manifest`.
     Args:
         manifest: path to the manifest JSON file.
     """
@@ -276,7 +280,7 @@ def song(folder: str, id: str) -> dict:
 
 @tool
 def propose_cut(folder: str, ids: list, song: str = "", song_start: float = 0.0, seconds: float = 2.0,
-                snap: str = "beat", dissolve: str = "", titles: list | None = None) -> dict:
+                snap: str = "beat", dissolve: str = "", titles: list | None = None, preset: str = "") -> dict:
     """Propose an edit: shots in the given order cut to a song, with titles, plus an editor's review of it.
 
     Use when: you are asked to make or suggest a cut; this writes no media. Show the person the timeline and
@@ -290,7 +294,10 @@ def propose_cut(folder: str, ids: list, song: str = "", song_start: float = 0.0,
         seconds: length of each shot before snapping (clips start at their beginning).
         snap: beat, bar or phrase.
         dissolve: optional: phrase, drop or bar, to soften the cuts that fall on those points.
-        titles: optional list of [words, at_seconds] pairs.
+        titles: optional list of [words, at_seconds] or [words, at_seconds, shot_number]; with a shot number the
+            title stays on that shot (1 = the first), in after its start and out before its end.
+        preset: optional: where the film is going, which sets frame, rate, fit and loudness: instagram (1080x1920
+            reel, cropped to fill), youtube (1920x1080), broadcast (EBU R128), master (ProRes). Default 1920x1080.
     """
     from .timeline import Timeline
     lib = scan(folder)
@@ -300,13 +307,22 @@ def propose_cut(folder: str, ids: list, song: str = "", song_start: float = 0.0,
     if song_start < 0:
         raise ToolError(f"song_start must be 0 or more, not {song_start:g}")
     pairs = []
+    num = (int, float)
     for t in titles or []:
-        if not (isinstance(t, list) and len(t) == 2 and isinstance(t[0], str) and isinstance(t[1], (int, float))
-                and not isinstance(t[1], bool)):
-            raise ToolError(f"titles must be [words, at_seconds] pairs, like [[\"My Year\", 0.5]]; got {t!r}")
-        pairs.append((t[0], float(t[1])))
+        if not (isinstance(t, list) and len(t) in (2, 3) and isinstance(t[0], str) and isinstance(t[1], num)
+                and not isinstance(t[1], bool) and (len(t) == 2 or (isinstance(t[2], int) and not isinstance(t[2], bool)))):
+            raise ToolError(f"titles must be [words, at_seconds] or [words, at_seconds, shot_number], like "
+                            f"[[\"My Year\", 0.5, 1]]; got {t!r}")
+        pairs.append((t[0], float(t[1]), t[2] if len(t) == 3 else None))
     rows = _rows(lib, ids)            # in the order given
-    tl = Timeline(size=(1920, 1080))
+    from .theme import theme as _theme
+    import contextlib
+    with _theme(preset) if preset else contextlib.nullcontext():
+        tl = Timeline()               # the preset's frame and rate, else the house default
+        return _propose(tl, lib, root, rows, song, song_start, seconds, snap, dissolve, pairs, preset)
+
+
+def _propose(tl, lib, root, rows, song, song_start, seconds, snap, dissolve, pairs, preset) -> dict:
     for r in rows.itertuples():
         if r.kind not in ("photo", "video"):
             raise ToolError(f"{r.path} is {r.kind}; only photos and clips can be shots.")
@@ -320,10 +336,16 @@ def propose_cut(folder: str, ids: list, song: str = "", song_start: float = 0.0,
             tl.snap(snap)
         if dissolve:
             tl.dissolve(on=dissolve)
-    for words, at in pairs:
-        tl.title(words, at=at)
-    review = tl.review()
-    return {"timeline": tl.to_dict(), "summary": str(tl), "review": review.to_dict(),
+    for words, at, shot in pairs:
+        tl.title(words, at=at, shot=shot)
+    review = json.loads(json.dumps(plain(tl.review().to_dict()), default=str)
+                        .replace("theme fit='cover' would crop it to fill", "preset instagram crops it to fill")
+                        .replace("title(..., shot=n) keeps it on one shot",
+                                 "a shot number as the third title item keeps it on one shot"))
+    load = "nl.Timeline.load(timeline, from_agent=True).plan(path).apply()"
+    return {"timeline": tl.to_dict(), "summary": str(tl), "review": review,
+            "notes": list(tl.notes) + tl._fitted_titles()[1],
+            "render_with": f"with nl.theme({preset!r}): {load}" if preset else load,
             "load_with": "nl.Timeline.load(timeline, from_agent=True)  # checks every value and file again"}
 
 
@@ -334,7 +356,18 @@ def _parse_doc(doc: str) -> tuple[str, str, dict[str, str]]:
     first = doc.splitlines()[0] if doc else ""
     # the whole "Use when" paragraph, up to a blank line or Args (QA round 3: only its first line reached agents)
     use = re.search(r"^Use when:\s*(.+?)(?=\n\s*\n|\nArgs:|\Z)", doc, re.M | re.S)
-    args = dict(re.findall(r"^\s{4}(\w+):\s*(.+)$", doc.split("Args:", 1)[1], re.M)) if "Args:" in doc else {}
+    args: dict[str, str] = {}
+    if "Args:" in doc:   # an argument's description may run over several lines (newcomer re-test: cut at one line)
+        name = None
+        for line in doc.split("Args:", 1)[1].splitlines():
+            m = re.match(r"^\s{4}(\w+):\s*(.*)$", line)
+            if m:
+                name = m.group(1)
+                args[name] = m.group(2).strip()
+            elif name and line.startswith(" " * 6) and line.strip():
+                args[name] += " " + line.strip()
+            elif not line.strip():
+                name = None
     return first, " ".join(use.group(1).split()) if use else "", args
 
 
@@ -414,10 +447,12 @@ def _check_args(fn, args: dict) -> dict:
     return out
 
 
-def _error(message: str, hint: str) -> dict:
+def _error(message: str, hint: str, *, quotes_files: bool = True) -> dict:
     notes: list = []
-    return {"kind": "error", "message": _clip(str(message), notes), "hint": _clip(str(hint), notes),
-            "note": UNTRUSTED}             # error messages can quote file names too
+    out = {"kind": "error", "message": _clip(str(message), notes), "hint": _clip(str(hint), notes)}
+    if quotes_files:                       # error messages can quote file names too
+        out["note"] = UNTRUSTED
+    return out
 
 
 def call(name: str, args: dict | None = None) -> dict:
@@ -426,15 +461,17 @@ def call(name: str, args: dict | None = None) -> dict:
     and capped like results, since it can quote file names."""
     try:
         if args is not None and not isinstance(args, dict):
-            return _error("arguments must be an object (a JSON dictionary)", "pass {\"name\": value, ...}")
+            return _error("arguments must be an object (a JSON dictionary)", "pass {\"name\": value, ...}",
+                          quotes_files=False)
         args = dict(args or {})
         fn = _TOOLS.get(name)
         if fn is None:
-            return _error(f"no tool named '{name}'", f"tools: {', '.join(_TOOLS)}")
+            return _error(f"no tool named '{name}'", f"tools: {', '.join(_TOOLS)}", quotes_files=False)
         allowed = set(inspect.signature(fn).parameters)
         extra = set(args) - allowed
         if extra:
-            return _error(f"unknown argument(s) {sorted(extra)} for '{name}'", f"'{name}' takes: {', '.join(sorted(allowed))}")
+            return _error(f"unknown argument(s) {sorted(extra)} for '{name}'", f"'{name}' takes: {', '.join(sorted(allowed))}",
+                          quotes_files=False)
         args = _check_args(fn, args)
         for key in PATH_ARGS & set(args):
             ok, why = config.allowed_for_agents(str(args[key]))

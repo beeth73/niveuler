@@ -339,7 +339,7 @@ def overlay_plan(source, layer: Layer, output, *, at_s: float = 0.0, opacity: fl
     secs = dur if not still_out else 1
     est = int(w * h * secs * fps * (0.9 if out.suffix.lower() == ".mov" else 0.08)) if not still_out else w * h * 6
     plan.steps.append(Step(f"screen-blend {layer.recipe['effect']} ({layer.seconds:.2f} s) onto {w}x{h}, "
-                           f"encode once to {out.suffix} ", [str(out)], est_bytes=est, est_seconds=secs * 0.6, run=run))
+                           f"encode once to {out.suffix}", [str(out)], est_bytes=est, est_seconds=secs * 0.6, run=run))
     plan.check = None
     plan.command = cmd + [str(out)]
     return plan

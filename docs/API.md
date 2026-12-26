@@ -1,6 +1,6 @@
 # Public API and stability
 
-niveuler is at 0.1.0, its first release: an alpha. This page says which names are meant to last, so code and agents can rely on them, and how they will change.
+niveuler is at 0.1.1: an alpha. This page says which names are meant to last, so code and agents can rely on them, and how they will change.
 
 ## Levels
 
@@ -31,14 +31,16 @@ niveuler is at 0.1.0, its first release: an alpha. This page says which names ar
 
 ### What "experimental" means for models and connectors
 
-Tests run these against fake servers that niveuler starts for itself. Those tests prove what niveuler sends and refuses: both wire formats, pictures shrunk to 1024 px, keys read only from the environment and never sent over plain http or to another host, media refused to remote endpoints without `allow_media=True`, and clear errors. Before 0.1.0 they had **not** been run against:
+Tests run these against fake servers that niveuler starts for itself. Those tests prove what niveuler sends and refuses: both wire formats, pictures shrunk to 1024 px, keys read only from the environment and never sent over plain http or to another host, media refused to remote endpoints without `allow_media=True`, and clear errors. In 0.1.1 `nl.models` was also run against a real local vision model, Qwen2.5-VL-3B through llama.cpp's server (D60): text questions, describing a photo and a video's middle frame, two pictures at once, the answer cache, the privacy fields and the error when the server is down all worked, and colours reached the model faithfully. They have still **not** been run against:
 
-- a real model, local (Ollama, LM Studio, llama.cpp) or in the cloud (OpenAI, Anthropic and the rest), so answer quality and each provider's quirks are untested;
+- a cloud model (OpenAI, Anthropic and the rest), so the Anthropic wire format and each provider's quirks are untested against the real services;
 - a real outside MCP server, including Canva through `mcp-remote`.
+
+Answer quality is the model's: the 3B model described scenes well but misjudged which picture was taller, which niveuler had sent correctly.
 
 Reports from people who try them are welcome (see CONTRIBUTING). The MCP *server*, which gives agents niveuler's own tools, is tested end to end and is not experimental.
 
-A naming note: `nl.theme` is the context manager (`with nl.theme("instagram"): ...`); the module holding it is `niveuler.theme`, reached with `from niveuler.theme import ...`. The short name went to the call people use most, as `seaborn.axes_style` does.
+A naming note: `nl.theme` is the context manager (`with nl.theme("instagram"): ...`); the module holding it is `niveuler.theme`, reached with `from niveuler.theme import ...` or `sys.modules["niveuler.theme"]` (`import niveuler.theme as T` gives the function too, since Python takes the attribute). The short name went to the call people use most, as `seaborn.axes_style` does.
 
 ## How names change
 

@@ -4,6 +4,30 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-26
+
+### Security
+- Every GitHub Action is pinned to a full commit; Dependabot proposes updates. Checkouts keep no credentials, and each job has only the permissions it needs (D59).
+- The released files are built with pinned build tools and setuptools 84.1 or later, and the release fails if the wheel was built with anything older (D59).
+
+### Fixed
+- The first example came out 5.5 dB too quiet, so its review opened with a problem: the example song was unrealistically spiky. It now lands on -14 LUFS (D59).
+- `Timeline.load` crashed with `TypeError` on three kinds of malformed JSON (found by fuzzing); it now refuses them with a `ValueError` that says what is wrong (D59).
+- A hands-on newcomer test found 14 problems no review had caught (D61). A song start past the song's end is refused at once, not at render time. Whisper's invented captions over silence or a steady sound (it wrote a stranger's name over a tone) are dropped with a note, and subtitles are refused when no speech is left. The CLI answers ordinary mistakes in one line with its own flags, not a traceback; adds `--version` and `--manifest`; refuses unknown output types when planning; and leaves no temporary file after a failed render. Outputs get normal file permissions (they were readable by their owner alone). Agents can propose a cut for a preset (an Instagram reel), keep a title on one shot, and get review hints in the tool's own terms. `pick`, `best`, dissolves that find nothing, and the ProRes master all say what they did, and notes from building a timeline now survive planning. The README opens with an example that runs on the built-in media. A re-test of the fixes found four more, also fixed: a song that runs out long before the cut ends is reported before rendering; a title on a shot says when it fills the shot instead of its own time; `dissolve("phrase")` explains itself; argument descriptions reach agents whole, and the schema allows titles with a shot number.
+- `niveuler doctor` gives the right reason when text shaping is missing: a Pillow built without text layout, as conda-forge's is, rather than always blaming FriBiDi (D59).
+
+### Added
+- A conda-forge recipe (`packaging/conda-forge/`), built and tested; conda installs bring FFmpeg along (D59).
+- The release workflow also creates the GitHub Release page, with the files and this changelog's section (D59).
+- A badge table in the README; GitHub Discussions (D59).
+- `Timeline.manifest(film)` and `niveuler cut --manifest`: a record of the files used and the film's checksum, for `verify` (D61).
+- `nl.models` tried against a real local vision model (Qwen2.5-VL-3B on llama.cpp): it held, and stays experimental until a cloud model is tried (D60).
+
+### Changed
+- pyproject's build floor is setuptools 77, the lowest that builds correctly, so conda-forge and Python 3.10 can build from source (D59).
+- The README's flow is a numbered list instead of a Mermaid diagram, which PyPI showed as raw code.
+- Examples are cache version 5, so everyone gets the new song.
+
 ## [0.1.0] - 2026-12-26
 
 The first release, an alpha. Models and outside connectors are experimental: tested against fake servers, not yet against real models or services (D55).

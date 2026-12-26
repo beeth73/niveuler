@@ -105,7 +105,7 @@ flowchart LR
 
 ## Models and the network (experimental)
 
-Tested against fake servers, not yet against a real model (D55).
+Tested against fake servers and one real local vision model (Qwen2.5-VL-3B on llama.cpp, D60); not yet against a cloud model (D55).
 
 ```mermaid
 flowchart LR

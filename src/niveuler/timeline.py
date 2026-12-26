@@ -126,6 +126,18 @@ def _title_options(options: dict, frame: tuple[int, int] | None = None) -> dict:
     return options
 
 
+def _check_song_start(music) -> None:
+    """Refuse a song start at or past the song's end now, not at render time (newcomer test, 0.1.1)."""
+    from . import _probe
+    try:
+        dur = _probe.av_fields(Path(music.source)).get("dur_s")
+    except Exception:  # an unreadable song is reported by the render with its own message
+        return
+    if dur and music.start >= dur:
+        raise ValueError(f"the song starts at {music.start:g} s, but {Path(music.source).name} is only "
+                         f"{dur:.1f} s long: choose a start before {dur:.1f} s")
+
+
 class Timeline(Result):
     """An edit as data: shots, an optional song and titles, with the frame size and rate."""
 
@@ -146,6 +158,7 @@ class Timeline(Result):
         self.music: Song | None = None
         self.snapped: str | None = None
         self.notes: list[str] = []   # what the last render had to compromise on, in words
+        self._kept: list[str] = []   # notes from building the timeline, carried into every plan (0.1.1)
         self.dissolves: dict[int, float] = {}   # cut number (1 = between shots 1 and 2) -> seconds
 
     # ------------------------------------------------------------ building
@@ -202,6 +215,7 @@ class Timeline(Result):
         if not src.is_file():
             raise FileNotFoundError(f"{src} is not a file")
         self.music = Song(str(src), _num("song start", start, 0.0, 10 * 24 * 3600.0), _num("gain_db", gain_db, -60.0, 24.0))
+        _check_song_start(self.music)
         return self
 
     def title(self, words: str, *, at: float = 0.5, seconds: float | None = None, shot: int | None = None,
@@ -240,7 +254,7 @@ class Timeline(Result):
         grid = grid[grid > 0]
         if len(grid) == 0:
             why = "no steady beat was found in it" if not m.beats else f"it has no {to}s after {self.music.start:.1f} s"
-            self.notes.append(f"cuts left where they were: {why}")
+            self._note(f"cuts left where they were: {why}")
             return self
         shortest = get().shortest_shot
         t = 0.0
@@ -293,11 +307,57 @@ class Timeline(Result):
         and with faces=True, faces in view), away from the wobble at a clip's start and end. Shot lengths
         and cuts do not change."""
         from . import scoring
+        moved = []
         for s in self.shots:
             if not s.still:
                 t0, _ = scoring.best_moment(s.source, s.seconds, faces=faces)
+                if abs(t0 - s.start) > 0.01:
+                    moved.append(f"{Path(s.source).name} at {t0:.2f} s")
                 s.start = t0
+        if moved:
+            self._note("best moments: started " + ", ".join(moved[:5]) + (f" and {len(moved) - 5} more" if len(moved) > 5 else "")
+                       + " (sharpest, best exposed, steadiest stretch)")
         return self
+
+    def _song_runs_out(self) -> tuple[float, str] | None:
+        """Where the song ends inside the cut, with a sentence, when it ends more than a second before the cut
+        does: the rest would be near silent (newcomer re-test 2)."""
+        if self.music is None:
+            return None
+        from . import _probe
+        try:
+            song_len = _probe.av_fields(Path(self.music.source)).get("dur_s") or 0.0
+        except Exception:
+            return None
+        left = song_len - self.music.start
+        if not song_len or left >= self.duration - 1.0:
+            return None
+        return max(0.0, left), (f"the song ends {left:.1f} s into the {self.duration:.1f} s cut (it starts at "
+                                f"{self.music.start:g} s of {song_len:.1f} s); start it earlier or shorten the cut")
+
+    def _note(self, words: str) -> None:
+        """A note from building the timeline: shown now and kept in every later plan."""
+        self._kept.append(words)
+        self.notes.append(words)
+
+    def manifest(self, film=None, *, name: str = "cut", preset: str = ""):
+        """The cut's written record: every shot and the song by content fingerprint, and the rendered `film`
+        with its checksum, so `nl.Manifest.load(path).verify()` (or the agents' `verify` tool) can later tell
+        whether the film was changed or re-exported. Save it with `.save(path)`."""
+        from .catalog import sha256
+        from .manifest import Manifest
+        m = Manifest(name)
+        at = 0.0
+        for s in self.shots:
+            m.add_shot({"id": sha256(Path(s.source)), "path": s.source}, at_s=at, in_s=0.0 if s.still else s.start,
+                       out_s=s.seconds if s.still else s.start + s.seconds)
+            at += s.seconds
+        if self.music is not None:
+            m.add_shot({"id": sha256(Path(self.music.source)), "path": self.music.source}, at_s=0.0,
+                       in_s=self.music.start, out_s=self.music.start + self.duration, track="sound")
+        if film is not None:
+            m.add_output(Path(film).expanduser(), preset=preset)
+        return m
 
     def dissolve(self, cuts=None, *, on: str | None = None, seconds: float = 0.6) -> Timeline:
         """Soften chosen cuts into cross-dissolves centred on the cut, so the cut's beat and the length
@@ -305,6 +365,9 @@ class Timeline(Result):
         picks the cuts that fall on the song's phrase changes, where an editor would let one image melt
         into the next; every other cut stays hard. A dissolve is never longer than 40% of either shot."""
         chosen = set(cuts or [])
+        if isinstance(cuts, str):   # dissolve("phrase") is an easy guess (newcomer re-test 4)
+            raise ValueError(f"dissolve({cuts!r}): pass on={cuts!r} to pick cuts from the song, or cut numbers "
+                             f"such as dissolve([1, 3])")
         if on is not None:
             if self.music is None:
                 raise ValueError("dissolve(on=...) needs a song")
@@ -314,6 +377,11 @@ class Timeline(Result):
             for i, c in enumerate(self.cuts(), 1):
                 if len(marks) and np.min(np.abs(marks - c)) < 0.15:
                     chosen.add(i)
+            if not chosen:   # say so rather than return quietly unchanged (newcomer test 4)
+                inside = [float(x) for x in marks if 0 < x < self.duration]
+                self._note(f"no dissolves: no cut falls on a {on} change" + (
+                    f" (the song's {on} changes in this cut are at {', '.join(f'{x:.1f}' for x in inside[:5])} s)"
+                    if inside else f" (the song has none inside this {self.duration:.1f} s cut)"))
         for i in sorted(chosen):
             if not 1 <= i < len(self.shots):
                 raise ValueError(f"there is no cut {i}: cuts are 1 to {len(self.shots) - 1}")
@@ -399,6 +467,9 @@ class Timeline(Result):
             if crossed:
                 rows.append((ti.at, ti.at + ti.seconds, "look", "title over a cut",
                              f"a title runs across the cut at {crossed[0]:.2f} s; title(..., shot=n) keeps it on one shot"))
+        ends = self._song_runs_out()
+        if ends:
+            rows.append((ends[0], self.duration, "problem", "song ends", ends[1]))
         issues = pd.DataFrame(rows, columns=COLS).sort_values("start_s", kind="stable").reset_index(drop=True)
         return Review("(timeline, not rendered)", round(self.duration, 3), [round(c, 3) for c in self.cuts()], {}, issues)
 
@@ -480,9 +551,14 @@ class Timeline(Result):
             import dataclasses
             if not isinstance(raw, dict):
                 raise ValueError(f"each {what} must be an object")
-            unknown = sorted(set(raw) - {f.name for f in dataclasses.fields(cls_)})
+            known = dataclasses.fields(cls_)
+            unknown = sorted(set(raw) - {f.name for f in known})
             if unknown:
                 raise ValueError(f"{what} has unknown field(s) {unknown}")
+            missing = [f.name for f in known if f.name not in raw and f.default is dataclasses.MISSING
+                       and f.default_factory is dataclasses.MISSING]
+            if missing:
+                raise ValueError(f"{what} is missing {missing}")   # found by fuzzing (0.1.1)
             return cls_(**raw)
 
         size = d.get("size")
@@ -505,6 +581,8 @@ class Timeline(Result):
                 raise ValueError(f"title {i}: words must be text of at most {MAX_WORDS} characters")
             t.at = _num(f"title {i} at", t.at, 0.0, 10 * 24 * 3600.0)
             t.seconds = _num(f"title {i} seconds", t.seconds, 0.0, MAX_SECONDS, lo_open=True)
+            if t.options is not None and not isinstance(t.options, dict):
+                raise ValueError(f"title {i}: options must be an object")   # found by fuzzing (0.1.1)
             t.options = _title_options(dict(t.options or {}), tl.size)
             from .text import check_fits
             check_fits(t.words, frame=tl.size, **t.options)
@@ -514,6 +592,8 @@ class Timeline(Result):
         if music is not None:
             music.start = _num("song start", music.start, 0.0, 10 * 24 * 3600.0)
             music.gain_db = _num("song gain_db", music.gain_db, -60.0, 24.0)
+            if Path(music.source).is_file():
+                _check_song_start(music)
         if from_agent:
             from . import config
             for src in [s.source for s in shots] + ([music.source] if music else []):
@@ -522,7 +602,11 @@ class Timeline(Result):
                     raise ValueError(f"refused: {why}")
         tl.shots, tl.titles, tl.music = shots, titles, music
         tl.snapped = d.get("snapped") if isinstance(d.get("snapped"), str) else None
-        tl.notes = [str(n) for n in d.get("notes", [])][:100]
+        notes = d.get("notes", [])
+        if not isinstance(notes, list):
+            raise ValueError("notes must be a list")   # found by fuzzing (0.1.1)
+        tl.notes = [str(n) for n in notes][:100]
+        tl._kept = list(tl.notes)
         dis = d.get("dissolves", {})
         if not isinstance(dis, dict):
             raise ValueError("dissolves must be an object")
@@ -558,7 +642,11 @@ class Timeline(Result):
                 a = starts[t.shot - 1]
                 length = self.shots[t.shot - 1].seconds
                 pad = min(0.25, length * 0.1)
-                t = Title(t.words, a + pad, max(0.3, length - 2 * pad), t.options, t.shot)
+                fitted = Title(t.words, a + pad, max(0.3, length - 2 * pad), t.options, t.shot)
+                if abs(fitted.at - t.at) > 0.05 or abs(fitted.seconds - t.seconds) > 0.05:   # newcomer re-test 3
+                    notes.append(f"the title on shot {t.shot} runs {fitted.at:.2f}-{fitted.at + fitted.seconds:.2f} s, "
+                                 f"filling its shot (asked: {t.at:.2f} s for {t.seconds:.2f} s)")
+                t = fitted
             if t.at >= D - 0.2:
                 notes.append(f"a title at {t.at:.2f} s starts after the cut ends ({D:.2f} s); left out")
                 continue

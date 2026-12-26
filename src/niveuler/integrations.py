@@ -107,6 +107,20 @@ RESOLVE_MODULES = [
 ]
 
 
+def _shaping_note() -> str:
+    """Why titles cannot be shaped here: a Pillow built without text layout (conda-forge's), or no FriBiDi."""
+    refused = "titles in Indic, Arabic and similar scripts are refused rather than drawn wrongly"
+    try:
+        from PIL import _imagingft
+        built_with = bool(getattr(_imagingft, "HAVE_RAQM", False))
+    except ImportError:
+        built_with = False
+    if not built_with:
+        return (f"this Pillow was built without text layout (as conda-forge's is): {refused}; "
+                "the Pillow from pip has it")
+    return f"FriBiDi not found: {refused}; install fribidi"
+
+
 def _detect() -> list[Tool]:
     tools = []
     ff = shutil.which("ffmpeg")
@@ -114,8 +128,7 @@ def _detect() -> list[Tool]:
     shaping = bool(features.check("raqm"))
     tools.append(Tool("shaping", "joined and stacked letters: Devanagari, Arabic, Tamil, Thai ...", shaping,
                       None, features.version("fribidi") if shaping else None,
-                      note="" if shaping else "FriBiDi not found: titles in Indic, Arabic and similar scripts are refused "
-                           "rather than drawn wrongly; install fribidi"))
+                      note="" if shaping else _shaping_note()))
     from . import scoring
     faces_ok, faces_why = scoring.faces_status()
     tools.append(Tool("faces", "faces in shot scoring (optional: OpenCV YuNet)", faces_ok,

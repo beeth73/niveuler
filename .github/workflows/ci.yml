@@ -23,8 +23,10 @@ jobs:
       NIVEULER_REQUIRE_FFMPEG: "1"
       # no PYTHONUTF8: Windows runs in its own encoding (cp1252), so a missing encoding= fails here (D50)
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: ${{ matrix.python }}
       - name: FFmpeg (Linux)
@@ -37,6 +39,8 @@ jobs:
         if: runner.os == 'Windows'
         run: choco install ffmpeg -y --no-progress
       - name: Install
+        env:
+          PIP_CONSTRAINT: constraints/build.txt
         run: python -m pip install -c constraints/ci.txt -e ".[dev]"
       - name: Lint
         run: python -m ruff check src tests
@@ -49,11 +53,15 @@ jobs:
   audit:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.13"
       - name: Known vulnerabilities in dependencies
+        env:
+          PIP_CONSTRAINT: constraints/build.txt
         run: |
           python -m pip install -c constraints/ci.txt -e ".[dev]"
           # CVE-2026-137940 (Pillow 13.0.0) has no fixed release yet; see docs/DECISIONS.md D46. Remove the ignore when one ships.

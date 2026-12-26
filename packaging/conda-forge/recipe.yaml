@@ -1,0 +1,69 @@
+# conda-forge recipe for niveuler (rattler-build, recipe format v1). This copy is the one submitted to
+# conda-forge/staged-recipes; once accepted, the niveuler-feedstock repository holds the live one. It names the
+# newest release it was built and tested with; the submission names the release being submitted.
+# Unlike pip, conda brings FFmpeg along. conda-forge's Pillow is built without text layout (raqm), so titles in
+# Indic, Arabic and similar scripts are refused there, as on any machine without shaping (D59).
+context:
+  name: niveuler
+  version: "0.1.0"
+
+package:
+  name: ${{ name }}
+  version: ${{ version }}
+
+source:
+  url: https://pypi.org/packages/source/${{ name[0] }}/${{ name }}/${{ name }}-${{ version }}.tar.gz
+  sha256: 4d55d9283a24ff7da1e6e8662616e4a13beef6768ba57de5dda05a9295c20729
+
+build:
+  number: 0
+  noarch: python
+  script: ${{ PYTHON }} -m pip install . -vv --no-deps --no-build-isolation
+  python:
+    entry_points:
+      - niveuler = niveuler.__main__:main
+
+requirements:
+  host:
+    - python ${{ python_min }}.*
+    - pip
+    # 77 is the first with the PEP 639 licence fields (pyproject's floor, D59)
+    - setuptools >=77
+  run:
+    - python >=${{ python_min }}
+    - pandas >=2.2
+    - numpy >=1.26
+    - pillow >=10
+    - fonttools >=4.40
+    - ffmpeg >=6
+  run_constraints:
+    - rawpy >=0.21
+    - tqdm >=4.66
+
+tests:
+  - python:
+      imports:
+        - niveuler
+      pip_check: true
+      python_version: ${{ python_min }}.*
+  - requirements:
+      run:
+        - python ${{ python_min }}.*
+    script:
+      - niveuler doctor
+      - niveuler tools
+      - python -c "import niveuler as nl; lib = nl.scan(nl.example('folder')); tl = lib.nl.timeline(song=nl.example('song'), seconds=2); p = tl.plan('cut.mp4'); p.apply(); print(nl.critique.review('cut.mp4'))"
+
+about:
+  homepage: https://github.com/beeth73/niveuler
+  repository: https://github.com/beeth73/niveuler
+  documentation: https://github.com/beeth73/niveuler/tree/main/docs
+  summary: "Personal films as data: a media table, timelines cut on the beat, titles in any script, measured sound and a critic, for people and AI agents."
+  license: MPL-2.0
+  license_file:
+    - LICENSE
+    - NOTICE
+
+extra:
+  recipe-maintainers:
+    - beeth73

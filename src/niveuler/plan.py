@@ -144,6 +144,7 @@ class Plan(Result):
     check: object = field(default=None, repr=False)        # a check run after apply(), when an action has one
     command: list | None = field(default=None, repr=False)  # the FFmpeg command, for actions that run one
     notes: list[str] = field(default_factory=list)          # what the result will differ from what was asked
+    refusals: list[str] = field(default_factory=list)       # reasons known when planning (problems() adds them)
     kind = "plan"
 
     @property
@@ -152,12 +153,12 @@ class Plan(Result):
 
     def problems(self) -> list[str]:
         """Reasons this plan would be refused, as sentences. Empty means it may run."""
-        out = []
+        out = list(self.refusals)
         roots = protected()
         for o in self.outputs:
             hit = next((r for r in roots if cache.inside(o, r)), None)
             if hit:
-                out.append(f"{o} is inside {hit}, which holds originals (protected)")
+                out.append(f"{o} is inside {hit}, which holds originals (protected): write it somewhere else")
             if o.exists() and not self.overwrite:
                 out.append(f"{o} already exists (pass overwrite=True to replace it)")
         need = sum(s.est_bytes or 0 for s in self.steps)

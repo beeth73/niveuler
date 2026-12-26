@@ -195,9 +195,15 @@ class MediaAccessor:
         from .timeline import Timeline
         df = self.unique() if unique else self._df
         rows = df[df["kind"].isin(["photo", "video"])]
+        notes = []
         if pick is not None and len(rows) > pick:
             keep = set(self.scores(rows, faces=faces).nlargest(pick).index)
+            left = rows.loc[~rows.index.isin(keep), "path"].astype(str).tolist()
             rows = rows[rows.index.isin(keep)]           # the best N, still in table order
+            notes.append(f"pick={pick} kept the {pick} best-scoring of {len(keep) + len(left)} and left out "
+                         + ", ".join(Path(x).name for x in left[:5]) + (f" and {len(left) - 5} more" if len(left) > 5 else ""))
+        elif pick is not None and len(rows) < pick:
+            notes.append(f"pick={pick}, but there are only {len(rows)} photos and clips, so all are used")
         if order == "mix":
             ph, vi = rows[rows.kind == "photo"], rows[rows.kind == "video"]
             # spread each kind evenly over the cut: item i of n sits at (i + 0.5) / n, then sort by place
@@ -222,6 +228,8 @@ class MediaAccessor:
                 tl.pace(seconds or get().photo_seconds)
             if snap:
                 tl.snap(snap)
+        for n in notes:
+            tl._note(n)
         if best:
             tl.best_moments(faces=faces)
         if day_breaks and "taken_at" in rows.columns:

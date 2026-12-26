@@ -27,11 +27,18 @@ Everything below is in the first release; DECISIONS.md has the reason and eviden
 - [x] Public repository from `scripts/public_snapshot.sh` (D58)
 - [x] On PyPI: `pip install niveuler` (0.1.0, published by `release.yml` with trusted publishing and a provenance attestation, D58)
 
-## Next (0.1.1)
+## 0.1.1
 
-- [ ] Try `nl.models` against a real local vision model (llama.cpp) and one cloud model; move it out of Experimental when it holds (D55)
+- [x] Supply-chain hardening: actions pinned to commits, Dependabot, pinned build tools (D59)
+- [x] conda-forge recipe, built and tested (D59)
+- [x] A badge table, the GitHub Release page made by the release workflow, Discussions (D59)
+- [x] The first example lands on -14 LUFS (D59)
+- [x] A hands-on newcomer run before tagging: 14 findings fixed (D61)
+
+- [x] Try `nl.models` against a real local vision model: Qwen2.5-VL-3B on llama.cpp, everything held (D60)
+- [ ] Try `nl.models` against one cloud model; move it out of Experimental when it holds (D55)
 - [ ] Try the Canva connector against the real service
-- [ ] Fuzz the MCP server and timeline loader with generated input (a property-based test pass)
+- [x] Fuzz the MCP server and timeline loader with generated input: three loader crashes found and fixed (D59)
 
 ## Later
 

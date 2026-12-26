@@ -17,17 +17,24 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.13"
       - name: Build the sdist and wheel
+        env:
+          PIP_CONSTRAINT: constraints/build.txt   # pinned build tools; the isolated build gets setuptools >=84.1
         run: |
-          python -m pip install --upgrade build twine
+          python -m pip install build twine
           python -m build
           python -m twine check --strict dist/*
+      - name: The wheel was built by the patched setuptools
+        run: |
+          gen=$(unzip -p dist/*.whl '*.dist-info/WHEEL' | sed -n 's/^Generator: setuptools (\(.*\))/\1/p')
+          python -c "import sys; v=tuple(int(x) for x in '$gen'.split('.')[:2]); sys.exit(0 if v >= (84, 1) else 'built with setuptools $gen, older than 84.1')"
+          echo "built with setuptools $gen"
       - name: The tag matches the version in pyproject.toml
         if: startsWith(github.ref, 'refs/tags/')
         run: |
@@ -37,7 +44,7 @@ jobs:
         run: |
           python -m venv /tmp/check && /tmp/check/bin/pip install dist/*.whl
           /tmp/check/bin/python -c "import niveuler as nl; print(nl.__version__)"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: dist
           path: dist/
@@ -52,11 +59,11 @@ jobs:
     permissions:
       id-token: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: dist
           path: dist/
-      - uses: pypa/gh-action-pypi-publish@release/v1
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           repository-url: https://test.pypi.org/legacy/
 
@@ -70,8 +77,31 @@ jobs:
     permissions:
       id-token: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: dist
           path: dist/
-      - uses: pypa/gh-action-pypi-publish@release/v1
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+  github-release:
+    needs: pypi
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: dist
+          path: dist/
+      - name: Release notes from this version's CHANGELOG section
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          awk -v v="$v" '$0 ~ "^## \\[" v "\\]" {on=1; next} on && /^## \[/ {exit} on' CHANGELOG.md > notes.md
+          test -s notes.md || { echo "CHANGELOG.md has no section for $v"; exit 1; }
+          printf '\n\nInstall: `pip install niveuler==%s`. The files below are the ones on PyPI, with provenance attestations there.\n' "$v" >> notes.md
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "niveuler ${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag

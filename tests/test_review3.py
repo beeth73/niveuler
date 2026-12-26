@@ -261,9 +261,11 @@ def test_cli_reports_invalid_values_without_a_traceback(tmp_path):
     from niveuler.__main__ import main
     folder = nl.example("folder")
     for extra in (["--size", "99999x99999"], ["--title", "word " * 150]):
-        with pytest.raises(SystemExit) as e:
-            main(["cut", str(folder), *extra, "--dry-run", "-o", str(tmp_path / "c.mp4")])
-        assert e.value.code == 2
+        try:                                   # argparse exits; niveuler's own one-line errors return (0.1.1)
+            code = main(["cut", str(folder), *extra, "--dry-run", "-o", str(tmp_path / "c.mp4")])
+        except SystemExit as e:
+            code = e.code
+        assert code == 2
 
 
 def test_lower_third_and_top_titles_stay_inside_the_frame():

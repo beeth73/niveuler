@@ -109,7 +109,12 @@ def mix(tl, path: Path, ceiling_db: float | None = None) -> None:
         mix.place(x, 0.0, gain_db=tl.music.gain_db, fade_out=min(th.song_fade, tl.duration / 4), curve=curve,
                   label=Path(tl.music.source).name)
     done = mix.render(ceiling_db=ceiling_db)
-    tl.notes += list(done.notes)
+    if ceiling_db is not None and ceiling_db < th.ceiling_db:   # the lossy margin, explained (newcomer test 13)
+        why = f" ({th.ceiling_db:.0f} dB, less 1 dB because AAC can push peaks up that much)"
+        tl.notes += [n.replace(f"to stay under {ceiling_db:.0f} dBFS", f"to stay under {ceiling_db:.0f} dBFS{why}")
+                     for n in done.notes]
+    else:
+        tl.notes += list(done.notes)
     done.write_plan(path, overwrite=True).apply()
 
 
@@ -120,6 +125,8 @@ def plan(tl, output, *, overwrite: bool = False) -> Plan:
         raise ValueError("the timeline has no shots: add() some first")
     from .effects import _encoder
     out = Path(output).expanduser().resolve()
+    if out.suffix.lower() not in (".mov", ".mp4", ".m4v", ".mkv"):   # refused when planning, not mid-encode (0.1.1)
+        raise ValueError(f"a cut is written to .mp4, .mov (ProRes master) or .mkv (lossless), not {out.suffix or 'a name without an extension'!r}")
     W, H = tl.size
     F = tl.fps
     fit = get().fit
@@ -200,7 +207,8 @@ def plan(tl, output, *, overwrite: bool = False) -> Plan:
         graph.append(f"[{last}][t{j}]overlay=0:0:enable='between(t,{ti.at},{end})':format=auto[o{j}]")
         last, k = f"o{j}", k + 1
     has_sound = tl.music is not None or any(s.sound for s in tl.shots)
-    tl.notes = [f"shot {j} shows the same picture as shot {i} ({Path(tl.shots[j - 1].source).name} and "
+    ends = tl._song_runs_out()
+    tl.notes = list(getattr(tl, "_kept", [])) + ([ends[1]] if ends else []) + [f"shot {j} shows the same picture as shot {i} ({Path(tl.shots[j - 1].source).name} and "
                   f"{Path(tl.shots[i - 1].source).name})" for i, j in tl.repeats()] + title_notes
     plan = Plan(f"render a {tl.duration:.1f} s cut of {n} shots to {out.name}", overwrite=overwrite)
 
@@ -235,10 +243,10 @@ def plan(tl, output, *, overwrite: bool = False) -> Plan:
                 acodec = ["-c:a", "pcm_s24le"] if out.suffix.lower() in (".mov", ".mkv") else ["-c:a", "aac", "-b:a", "320k"]
             else:
                 acodec = ["-an"]
-            fd, part_name = tempfile.mkstemp(dir=out.parent, prefix=f".{out.stem}.", suffix=".part" + out.suffix)
-            os.close(fd)                                   # a name no other render or file uses (review finding 16)
-            part = Path(part_name)
-            cmd += ["-filter_complex", ";".join(graph), *maps, *_encoder(out), *acodec, "-r", R,
+            venc = _encoder(out)                           # before the temporary file exists (newcomer test 6)
+            from .config import new_temp                   # a name no other render or file uses (review finding 16)
+            part = new_temp(out.parent, f".{out.stem}.", ".part" + out.suffix)
+            cmd += ["-filter_complex", ";".join(graph), *maps, *venc, *acodec, "-r", R,
                     "-t", f"{tl.duration:.4f}", str(part)]
             try:
                 r = _ff.run(cmd, capture_output=True, text=True, timeout=time_limit(tl.duration))

@@ -53,11 +53,10 @@ def load_entries(path: Path, cls, what: str) -> dict:
 def write_text_atomic(path: Path, text: str) -> None:
     """Write a file in one step: a uniquely named temporary file beside it, then a rename, so readers never see
     half a file and two writers never share a temporary name (review finding 16)."""
-    import tempfile
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".part")
+    tmp = new_temp(path.parent, f".{path.name}.", ".part")
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
+        with open(tmp, "w", encoding="utf-8") as f:
             f.write(text)
         os.replace(tmp, path)
     except BaseException:
@@ -68,11 +67,23 @@ def write_text_atomic(path: Path, text: str) -> None:
 def temp_beside(path: Path) -> Path:
     """A new, unique, empty file next to `path` that keeps its extension (FFmpeg picks the format from it),
     for writing a result before renaming it into place. Two runs never share one (QA round 2, finding 16)."""
-    import tempfile
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.stem}.", suffix=".part" + path.suffix)
-    os.close(fd)
-    return Path(tmp)
+    return new_temp(path.parent, f".{path.stem}.", ".part" + path.suffix)
+
+
+def new_temp(folder: Path, prefix: str, suffix: str) -> Path:
+    """Create a new, empty, uniquely named file. Like tempfile.mkstemp (exclusive create, so no other run can
+    share it), but with the permissions any new file gets: mode 0666 with the system applying the umask.
+    mkstemp's 0600 survived the rename, so finished films were readable by their owner alone (0.1.1)."""
+    import secrets
+    for _ in range(100):
+        p = Path(folder) / f"{prefix}{secrets.token_hex(4)}{suffix}"
+        try:
+            os.close(os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o666))
+            return p
+        except FileExistsError:
+            continue
+    raise FileExistsError(f"could not make a temporary file in {folder}")
 
 
 def write_json(path: Path, data) -> None:
@@ -184,5 +195,7 @@ def allowed_for_agents(path) -> tuple[bool, str]:
     roots = media_roots()
     if any(_inside(p, r) for r in roots):
         return True, ""
-    return False, (f"{p} is outside the folders agents may read ({', '.join(str(r) for r in roots) or 'none'}); "
+    none = "none: a whole disk is never allowed, so a root such as / was dropped" \
+        if os.environ.get("NIVEULER_MEDIA_ROOTS") and not roots else "none"
+    return False, (f"{p} is outside the folders agents may read ({', '.join(str(r) for r in roots) or none}); "
                    f"the person can add it with nl.config.set_media_roots([...]) or NIVEULER_MEDIA_ROOTS")

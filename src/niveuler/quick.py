@@ -32,8 +32,19 @@ def title(source, words: str, output=None, *, at_s: float = 0.5, seconds: float 
           language: str | None = None, overwrite: bool = False, **card) -> Plan:
     """A title over a clip, in any language, in the house style. Extra arguments go to text.card."""
     img = text.card(words, like=source, language=language, **card)
-    return text.overlay_plan(source, img, _out(source, "title", output), at_s=at_s, seconds=seconds,
+    plan = text.overlay_plan(source, img, _out(source, "title", output), at_s=at_s, seconds=seconds,
                              overwrite=overwrite)
+    _say_master(plan, source, output)
+    return plan
+
+
+def _say_master(plan: Plan, source, output) -> None:
+    """Name the house master when it differs from the source: an .mp4 in becomes a ProRes .mov, by design (no
+    quality lost before further editing), and much larger (newcomer test 7)."""
+    master = get().master
+    if output is None and master == ".mov" and Path(source).suffix.lower() != ".mov":
+        plan.notes.append("written as a ProRes .mov, the house master: no quality lost for further editing, but "
+                          "several times larger; pass output='name.mp4' or set_theme('youtube') for a smaller .mp4")
 
 
 def subtitle(source, output=None, *, language: str = "auto", model: str | None = None, burn: bool = False,
@@ -49,7 +60,12 @@ def subtitle(source, output=None, *, language: str = "auto", model: str | None =
     out = _out(source, "subs", output, ext=".mp4" if burn or not keep else src.suffix)
     srt = out.with_suffix(".srt")
     plan = Plan(f"subtitles for {src.name} ({tr.language or 'unknown language'}, {len(tr.segments)} lines)",
-                overwrite=overwrite)
+                overwrite=overwrite, notes=list(getattr(tr, "notes", [])))
+    dropped = len(plan.notes)
+    if tr.segments.empty:   # never burn or write invented words (newcomer test, 0.1.1)
+        plan.refusals.append(f"no speech found in {src.name}, so there are no subtitles to write"
+                             + (f" ({dropped} line(s) Whisper wrote were not speech; see notes)" if dropped else ""))
+        return plan
     plan.steps.append(Step(f"write {srt.name}", [str(srt)], est_seconds=0.1,
                            run=lambda: text.write_subtitles(tr, srt, overwrite=overwrite)))   # the plan checked it
     if burn:
@@ -69,4 +85,7 @@ def light(source, effect: str = "leak", output=None, *, at_s: float = 0.0, secon
     layer = effects.render(effect, secs, like=source, **params)
     ext = Path(source).suffix if still and Path(source).suffix.lower() in (".png", ".tif", ".tiff") else None
     out = _out(source, effect, output, ext=(ext or ".png") if still else None)
-    return effects.overlay_plan(source, layer, out, at_s=at_s, overwrite=overwrite)
+    plan = effects.overlay_plan(source, layer, out, at_s=at_s, overwrite=overwrite)
+    if not still:
+        _say_master(plan, source, output)
+    return plan

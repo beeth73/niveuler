@@ -2,22 +2,41 @@
 
 **Personal films as data, for people and AI agents.** Your media folder becomes a pandas table. A cut becomes a timeline you can print, diff and open in DaVinci Resolve. Titles work in any language and script, the sound lands at a measured loudness, and a critic reviews the result. Everything runs on your own machine.
 
-[![CI](https://github.com/beeth73/niveuler/actions/workflows/ci.yml/badge.svg)](https://github.com/beeth73/niveuler/actions/workflows/ci.yml)
-[![Licence: MPL-2.0](https://img.shields.io/badge/licence-MPL--2.0-blue.svg)](https://github.com/beeth73/niveuler/blob/main/LICENSE)
-![Python 3.10 to 3.13](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-blue.svg)
+<table>
+<tr><td>Testing</td><td>
+<a href="https://github.com/beeth73/niveuler/actions/workflows/ci.yml"><img alt="CI on Linux, macOS and Windows" src="https://github.com/beeth73/niveuler/actions/workflows/ci.yml/badge.svg"></a>
+</td></tr>
+<tr><td>Package</td><td>
+<a href="https://pypi.org/project/niveuler/"><img alt="PyPI version" src="https://img.shields.io/pypi/v/niveuler"></a>
+<a href="https://pypi.org/project/niveuler/"><img alt="Python versions" src="https://img.shields.io/pypi/pyversions/niveuler"></a>
+<a href="https://pepy.tech/projects/niveuler"><img alt="PyPI downloads per month" src="https://static.pepy.tech/badge/niveuler/month"></a>
+</td></tr>
+<tr><td>Meta</td><td>
+<a href="https://github.com/beeth73/niveuler/blob/main/LICENSE"><img alt="Licence: MPL-2.0" src="https://img.shields.io/badge/licence-MPL--2.0-blue"></a>
+<a href="https://github.com/beeth73/niveuler/discussions"><img alt="GitHub Discussions" src="https://img.shields.io/github/discussions/beeth73/niveuler?label=discussions"></a>
+</td></tr>
+</table>
 
 ![What niveuler does: a media folder becomes a table, then a timeline cut on the beat, then a finished film](https://raw.githubusercontent.com/beeth73/niveuler/main/docs/overview.png)
 
 *niveuler* is said "nee-vu-ler". It comes from the French *niveler*, "to level", with its middle e turned into "eu" (niv·eu·ler). It is written in code as `import niveuler as nl`.
 
-Status: alpha (0.1.0, the first release). Names marked stable in the [public API](https://github.com/beeth73/niveuler/blob/main/docs/API.md) are meant to last; models and connectors are experimental; everything else may still change.
+Status: alpha (0.1.1). Names marked stable in the [public API](https://github.com/beeth73/niveuler/blob/main/docs/API.md) are meant to last; models and connectors are experimental; everything else may still change.
 
 ## Install
 
 ```bash
 pip install niveuler                 # the library and the `niveuler` command
-pip install "niveuler[all]"          # plus progress bars, camera RAW and face scoring
+pip install "niveuler[all]"          # plus progress bars, camera RAW and OpenCV for face scoring
 ```
+
+Or, once the conda-forge package is accepted, with conda, which brings FFmpeg along:
+
+```bash
+conda install -c conda-forge niveuler
+```
+
+conda-forge's Pillow is built without text layout, so under conda, titles in Indic, Arabic and similar scripts are refused (`niveuler doctor` says so); the pip install has it.
 
 niveuler needs **FFmpeg** (version 6 or later) for video and sound:
 
@@ -27,7 +46,7 @@ niveuler needs **FFmpeg** (version 6 or later) for video and sound:
 | Ubuntu, Debian | `sudo apt install ffmpeg` | `sudo apt install libfribidi0` |
 | Windows | `winget install Gyan.FFmpeg` | the FriBiDi library on the PATH (see Pillow's installation notes) |
 
-Without FriBiDi, titles in those scripts are refused rather than drawn wrongly. `niveuler doctor` lists what this machine has and what each missing piece would add. Optional extras: `progress` (tqdm bars), `raw` (camera RAW via LibRaw), `faces` (face-aware shot scoring with OpenCV). Transcripts use [whisper.cpp](https://github.com/ggml-org/whisper.cpp), and light effects use Blender, both found automatically if installed.
+Without FriBiDi, titles in those scripts are refused rather than drawn wrongly. `niveuler doctor` lists what this machine has and what each missing piece would add. Optional extras: `progress` (tqdm bars), `raw` (camera RAW via LibRaw), `faces` (face-aware shot scoring with OpenCV; it also needs OpenCV's small YuNet face model, downloaded once by hand: `niveuler doctor` says where from and where to put it). Transcripts use [whisper.cpp](https://github.com/ggml-org/whisper.cpp), and light effects use Blender, both found automatically if installed.
 
 ## A first look
 
@@ -40,9 +59,24 @@ nl.picture.drift("fort.jpg", "fort_graded.png")   # did the grade go too far?
 print(nl.critique.review("film.mp4"))             # what a careful viewer would object to
 ```
 
-Every result prints in words for people (`str()`) and turns into JSON for code (`to_dict()`). No examples need your own footage: `nl.example("clip" | "song" | "photo" | "portrait" | "folder")` makes sample media on your machine.
+Results print in words for people (`str()`) and turn into JSON for code (`to_dict()`); measurements such as `nl.picture.measure` are plain dictionaries. No examples need your own footage: `nl.example("clip" | "song" | "photo" | "portrait" | "folder")` makes sample media on your machine.
 
 ## Make a cut
+
+Try it now, on sample media niveuler makes for you:
+
+```python
+import niveuler as nl
+
+lib = nl.scan(nl.example("folder"))                      # two photos, a clip and a song, made on your machine
+tl = lib.nl.timeline(song=nl.example("song"), seconds=2) # cut on the song's beat
+tl.title("My Year", at=0.5)
+print(tl.review())                                       # an editor's notes before rendering
+tl.plan("cut.mp4").apply()                               # one encode
+print(tl.check("cut.mp4"))                               # the finished file, measured
+```
+
+On your own folder, the same with your house style and pandas filters:
 
 ```python
 import niveuler as nl
@@ -56,7 +90,7 @@ tl.title("माझं वर्ष ✨", at=0.5)                           # an
 print(tl)                                                # shots, times, notes, in words
 print(tl.review())                                       # an editor's notes before rendering
 tl.save("cut.json"); tl.to_otio("cut.otio")              # diffable; opens in DaVinci Resolve
-tl.plan("cut.mp4").apply()                               # one encode, aiming at -14 LUFS, peaks under -1 dB
+tl.plan("cut.mp4").apply()                               # one encode, aiming at -14 LUFS, true peaks under -1 dB
 ```
 
 The same from a terminal:
@@ -75,16 +109,11 @@ nl.light("IMG_0412.RW2", "glint").apply()                # real light from Blend
 
 ## How it works
 
-```mermaid
-flowchart LR
-    A["Media folder"] -->|"nl.scan"| B["Media table<br/>(pandas)"]
-    B -->|"filter, score, pick"| C["Timeline<br/>shots, song, titles"]
-    C -->|"review()"| R["Editor's notes"]
-    C -->|"plan(path)"| P["Plan: what will be written"]
-    P -->|"apply()"| F["Film, encoded once"]
-    F -->|"check()"| K["Loudness, flashes, black, freezes checked"]
-    C -->|"to_otio"| J["DaVinci Resolve"]
-```
+1. **`nl.scan(folder)`** reads the media folder into a table (pandas), one row per file. The folder is only read.
+2. **Filter, score, pick** with pandas, then **`lib.nl.timeline(...)`** builds a timeline: shots, a song, titles.
+3. **`tl.review()`** gives an editor's notes before anything is rendered.
+4. **`tl.plan(path)`** says what will be written; **`apply()`** renders it with one encode.
+5. **`tl.check(path)`** measures the finished file (loudness, flashes, black, freezes); **`tl.to_otio()`** opens the cut in DaVinci Resolve.
 
 Pictures are joined in FFmpeg and sound is mixed in numpy, so loudness is measured, not guessed. Long cuts render in lossless pieces, and the film is encoded lossily once. Colour is managed: ICC profiles are read, HDR is brought to SDR where FFmpeg can, and output is tagged BT.709. When the result falls short of a target (a quiet song that cannot reach -14 LUFS without clipping, say), a note says so. [How it works](https://github.com/beeth73/niveuler/blob/main/docs/HOW_IT_WORKS.md) has the parts, the render, the write rules and the agent safety boundary, with diagrams.
 
@@ -106,7 +135,7 @@ The tools find, look, measure, review, transcribe, map songs and propose cuts. T
 
 ## Models and connectors (experimental)
 
-> **Experimental.** Asking models about your media, and connecting to outside MCP servers such as Canva, work against test servers but have not yet been tried against real models or services. They may change in any release. Nothing else in niveuler depends on them. [What is and isn't tested](https://github.com/beeth73/niveuler/blob/main/docs/API.md#what-experimental-means-for-models-and-connectors).
+> **Experimental.** Asking models about your media, and connecting to outside MCP servers such as Canva, work against test servers, and asking models has worked against a real local vision model (llama.cpp); neither has been tried against cloud models or the real Canva service yet. They may change in any release. Nothing else in niveuler depends on them. [What is and isn't tested](https://github.com/beeth73/niveuler/blob/main/docs/API.md#what-experimental-means-for-models-and-connectors).
 
 ```python
 nl.models.add("local", "http://localhost:11434/v1", model="qwen2.5vl")   # Ollama, LM Studio, vLLM...

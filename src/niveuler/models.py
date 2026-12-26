@@ -5,8 +5,8 @@
 
 """Ask a language or vision model about your media, through any endpoint (decision D26).
 
-EXPERIMENTAL (D55): tested against fake servers only, not yet against a real model; it may change in any
-release. Nothing else in niveuler imports this module.
+EXPERIMENTAL (D55): tested against fake servers and one real local model (Qwen2.5-VL-3B on llama.cpp,
+D60), not yet against a cloud model; it may change in any release. Nothing else in niveuler imports this module.
 
     >>> nl.models.add("local", "http://localhost:11434/v1", model="qwen2.5vl")       # Ollama, LM Studio, vLLM, llama.cpp ...
     >>> nl.models.add("claude", "https://api.anthropic.com", model="claude-sonnet-5-6",

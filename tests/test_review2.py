@@ -273,7 +273,7 @@ def test_package_metadata_is_complete():
 def test_no_shared_part_names_remain():
     hits = [f"{f.name}:{i}" for f in SRC.glob("*.py")
             for i, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1)
-            if '".part"' in line and "mkstemp" not in line and "mkdtemp" not in line]
+            if '".part"' in line and not any(ok in line for ok in ("mkstemp", "mkdtemp", "new_temp("))]  # unique names only
     assert not hits, hits
 
 

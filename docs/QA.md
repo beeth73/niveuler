@@ -76,6 +76,8 @@ What niveuler promises about what it makes. The review (`nl.critique.review`) an
 | 4.5 | The published tree passes `scripts/public_snapshot.sh` (no personal words) | release |
 | 4.6 | Built in CI and uploaded with PyPI trusted publishing, not from a laptop | `.github/workflows/release.yml`: a `v*` tag builds, checks with `twine check --strict`, installs the wheel in a clean environment, and publishes only after the maintainer approves the `pypi` environment (D58) |
 | 4.7 | `pip install niveuler` in a fresh environment, then `niveuler doctor` and the README example, works on all three systems | release |
+| 4.8 | A hands-on newcomer run before tagging: someone (or an agent) with no knowledge of the changes installs the built wheel in an empty environment and follows README and docs word for word, the CLI and the MCP server included; every mismatch between docs and behaviour is fixed or written down (D61) | release |
+| 4.9 | Malformed input is fuzzed: the timeline loader refuses with `ValueError`, the MCP server always answers (D59) | CI (`tests/test_release011.py`) |
 
 Before a release, also build the wheel and sdist and list their files: the wheel holds only `niveuler/`, LICENSE and NOTICE; the sdist adds the tests (D50).
 
