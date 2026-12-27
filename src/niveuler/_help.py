@@ -23,9 +23,11 @@ TOPICS: dict[str, tuple[str, str, list[str]]] = {
     "titles": ("Titles and subtitles in any script, kept inside one shot, refused rather than drawn wrong.",
                'tl.title("मेरा साल", shot=1)   # or nl.title("clip.mp4", "Day one")',
                ["Timeline.title", "title", "subtitle", "text.card", "fonts"]),
-    "sound": ("The song analysed for beats and drops, the mix at a measured loudness with its peaks held.",
-              'nl.sound.analyze("song.mp3")',
-              ["sound.analyze", "sound.Mix", "sfx", "speech.transcribe"]),
+    "sound": ("The song analysed for beats and drops, the mix at a measured loudness with its peaks held, in any "
+              "layout from mono to 7.1.",
+              'nl.sound.analyze("song.mp3"); nl.set_theme("cinema")      # 5.1',
+              ["sound.analyze", "sound.Mix", "layouts.get", "layouts.convert", "layouts.fold_down", "sfx",
+               "speech.transcribe"]),
     "shapes": ("One word sets a destination: frame, frame rate, fit and loudness.",
                'with nl.theme("instagram"): tl.plan("reel.mp4").apply()',
                ["set_theme", "theme", "Theme"]),
@@ -47,7 +49,7 @@ TOPICS: dict[str, tuple[str, str, list[str]]] = {
 }
 ALIASES = {"scan": "folder", "table": "folder", "timeline": "cut", "edit": "cut", "text": "titles",
            "subtitles": "titles", "audio": "sound", "music": "sound", "presets": "shapes", "theme": "shapes",
-           "aspect": "shapes", "critic": "check", "review": "check", "plan": "safety", "mcp": "agents",
+           "aspect": "shapes", "surround": "sound", "channels": "sound", "5.1": "sound", "critic": "check", "review": "check", "plan": "safety", "mcp": "agents",
            "tools": "agents", "ai": "models", "light": "effects"}
 
 

@@ -67,12 +67,52 @@ Made while cutting a real film with niveuler (the Moonlight notebook, T14), and 
       the MCP server, and the Moonlight notebook fetched from GitHub and run from scratch (done by Claude, who knew
       the changes, so not fully fresh eyes)
 
-## 0.1.3 (planned)
+## 0.1.3 (planned): sound
 
-Made with itself: a 60-second explainer cut with niveuler, and every gap it shows fixed in the library.
+The sound release, decided on 2026-12-27. niveuler's sound has been stereo only, with no pan, effects or tracks.
+0.1.3 makes it a mixer that people, scripts and agents drive in code, in any channel layout, and that checks its
+own result.
+
+- [x] Channel layouts end to end: mono, stereo, quad (4.0), 5.1 and 7.1, carried through reading, mixing, metering,
+      limiting and writing; `set_theme(channels="5.1")` and a `"cinema"` preset
+- [ ] Surround delivery: AAC 5.1 in MP4 and multichannel WAV and FLAC done (D63); still to do: AC-3, a destination that takes only stereo
+      (Instagram, phones) gets a fold-down and a note saying so
+- [ ] Tracks with volume, pan, mute, solo and fades; automation (volume and pan keyframes over time); buses for
+      dialogue, music, SFX and the master; each bus exported as a stem
+- [ ] Surround panning by angle round the listener, and sources that move; SFX placed in space ("a door, rear
+      left, at 12.4 s")
+- [ ] Effects on any track or bus: EQ (high and low cuts, shelves, bands), compressor, gate, reverb, delay, each with
+      named settings for people who do not know the knobs ("voice clarity", "small room")
+- [ ] The critic for multichannel sound: loudness over every channel (ITU BS.1770 weights, LFE left out), the
+      stereo fold-down (does a TV's downmix cancel anything), phase, silent channels, the LFE level
+- [ ] SFX made by models, opt-in through `nl.models`: text to sound (Stable Audio Open / 3.0 Small-SFX) and Foley
+      generated from a shot's own video (MMAudio, ThinkSound and others); never bundled; each generated sound placed
+      like any SFX, its model and licence written into the mix's events and credits; non-commercial weights said so
+      before anything is generated (docs/LANDSCAPE.md)
+- [ ] Spatial (stretch): first-order Ambisonics (AmbiX) for 360-degree video, and a binaural render for headphones
+- [ ] A showcase notebook, as Moonlight was for 0.1.2: a short film with SFX placed round the room in 5.1, and the
+      same mix for headphones
+- Not in 0.1.3: Dolby Atmos (proprietary, licensed tools; the open spatial formats above instead) and a visual
+  mixer (the API comes first; an HTML mixer view in a notebook may follow)
+- Verified by measurement (layouts, per-channel loudness, fold-down, phase), not by listening on a surround system
+
+Also in 0.1.3:
 
 - [ ] The README's first cut prints two "look" items (its title crosses a cut; the portrait fills 38% of the
       frame): show a first cut that comes out with nothing to look at
+- [ ] Every common audio format, as output: WAV, FLAC, ALAC, AIFF, MP3, AAC / M4A and Opus, for mixes and
+      sound-only exports (reading already covers about 35 audio formats)
+- [ ] Narration as a first-class track: a voice file over any shots, the song ducked under it, subtitles from it,
+      and J/L cuts (sound leading or trailing the picture)
+- [ ] A longer example song (or `nl.example("song", seconds=...)`): the 16 s one cannot score a 60 s film
+- [ ] The critic counts shots by the cuts it can see: slow dissolves between dark pictures go uncounted (T14: 7 of 12)
+- [ ] conda-forge accepted; the conda badges and recipe in the repo follow
+- [ ] A newcomer run before tagging (QA 4.8)
+
+## 0.1.4 (planned)
+
+Made with itself: a 60-second explainer cut with niveuler, and every gap it shows fixed in the library.
+
 - [ ] The explainer: 16:9 for GitHub and YouTube, 9:16 for Instagram and Shorts, from one timeline; built only from
       `nl.example` media and real commands with their real output, so anyone can rebuild it (`promo/explainer/`)
 - [ ] Terminals that type and scroll in a film (photos now push in: see below)
@@ -90,19 +130,11 @@ Made with itself: a 60-second explainer cut with niveuler, and every gap it show
 - [ ] Export settings as a choice, so no one has to finish in another editor: shape (aspect ratio or exact
       pixels), frame rate, video format and codec, audio format and quality, each with the destination's
       recommended default so beginners answer nothing; the same choices in Python, the CLI and the agent tools
-- [ ] Every common audio format, as output: WAV, FLAC, ALAC, AIFF, MP3, AAC / M4A and Opus, for mixes and
-      sound-only exports (reading already covers about 35 audio formats)
-- [ ] Narration as a first-class track: a voice file over any shots, the song ducked under it, subtitles from it,
-      and J/L cuts (sound leading or trailing the picture)
-- [ ] A longer example song (or `nl.example("song", seconds=...)`): the 16 s one cannot score a 60 s film
 - [ ] Try `nl.models` against one cloud model; move it out of Experimental when it holds (D55)
 - [ ] Try the Canva connector against the real service
 - [ ] Publish the docs as a site (GitHub Pages)
-- [ ] The critic counts shots by the cuts it can see: slow dissolves between dark pictures go uncounted (T14: 7 of 12)
 - [ ] `nl.help(open=True)`: the guide shipped inside the package, one offline HTML file with inline CSS and JS,
       every feature with what it does, an example and its options, generated from the code (text help is done)
-- [ ] conda-forge accepted; the conda badges and recipe in the repo follow
-- [ ] A newcomer run before tagging (QA 4.8)
 
 ## Later
 

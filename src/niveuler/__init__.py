@@ -16,7 +16,7 @@
 """
 __version__ = "0.1.2"  # set first: modules read it while the package loads
 
-from . import accessor, audio, catalog, config, critique, effects, examples, fonts, integrations, look as _look_module, manifest, mcp, picture, plan, models, scoring, sfx, sound, speech, text, theme as _theme_module, timeline, tools, quick
+from . import accessor, audio, layouts, catalog, config, critique, effects, examples, fonts, integrations, look as _look_module, manifest, mcp, picture, plan, models, scoring, sfx, sound, speech, text, theme as _theme_module, timeline, tools, quick
 from .catalog import scan
 from .look import look, strip
 from .manifest import Manifest
@@ -32,4 +32,4 @@ def help(topic=None):  # noqa: A001 - nl.help, as the roadmap promised; Python's
     from ._help import text
     return text(topic)
 
-__all__ = ["help", "scan", "look", "strip", "Manifest", "title", "subtitle", "light", "example", "set_theme", "theme", "Theme", "examples", "quick", "Timeline", "timeline", "plan", "tools", "integrations", "speech", "audio", "sound", "sfx", "effects", "fonts", "text", "models", "mcp", "config", "catalog", "picture", "critique", "manifest", "scoring", "__version__"]
+__all__ = ["help", "scan", "look", "strip", "Manifest", "title", "subtitle", "light", "example", "set_theme", "theme", "Theme", "examples", "quick", "Timeline", "timeline", "plan", "tools", "integrations", "speech", "audio", "sound", "sfx", "effects", "fonts", "layouts", "text", "models", "mcp", "config", "catalog", "picture", "critique", "manifest", "scoring", "__version__"]

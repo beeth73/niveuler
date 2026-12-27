@@ -113,7 +113,9 @@ def mix(tl, path: Path, ceiling_db: float | None = None) -> None:
     for s in tl.shots:
         if s.sound and not s.still and (tl.music is None or th.clip_sound_db is not None or s.voice):
             try:
-                x = audio.read(s.source, start=s.start, dur=s.seconds)
+                # a voice in a layout with a centre speaker goes there, as dialogue does in film (0.1.3)
+                centre = s.voice and mix.layout.index("FC") is not None
+                x = audio.read(s.source, start=s.start, dur=s.seconds, channels=1 if centre else 2)
             except Exception:
                 x = None
             if x is not None and len(x):
@@ -291,7 +293,7 @@ def plan(tl, output, *, overwrite: bool = False) -> Plan:
                 tl._mix(wav, get().ceiling_db - 1.0 if lossy else None)
                 cmd += ["-i", str(wav)]
                 maps += ["-map", f"{k}:a"]
-                acodec = ["-c:a", "pcm_s24le"] if out.suffix.lower() in (".mov", ".mkv") else ["-c:a", "aac", "-b:a", "320k"]
+                acodec = ["-c:a", "pcm_s24le"] if out.suffix.lower() in (".mov", ".mkv") else ["-c:a", "aac", "-b:a", aac_rate()]
             else:
                 acodec = ["-an"]
             venc = _encoder(out)                           # before the temporary file exists (newcomer test 6)
@@ -323,6 +325,13 @@ def plan(tl, output, *, overwrite: bool = False) -> Plan:
                            f"encode once to {out.suffix}", [str(out)], est_seconds=tl.duration * 1.2, run=run))
     plan.notes = tl.notes            # the same list: notes the check adds after apply() show too
     return plan
+
+
+def aac_rate() -> str:
+    """AAC bit rate for the theme's layout: 320k for stereo (as before), about 96k for each further channel."""
+    from . import layouts
+    n = layouts.get(get().channels).n
+    return {1: "192k", 2: "320k", 4: "448k", 6: "512k", 8: "640k"}[n]
 
 
 def _aac_true_peak(path: Path) -> float | None:
@@ -359,7 +368,7 @@ def _hold_aac_peaks(tl, part: Path, wav: Path, *, venc_copy: list[str], remix=No
         fixed = part.with_name(part.name + ".peaks" + part.suffix)
         r = _ff.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", str(part), "-i", str(wav),
                      "-map", "0:v:0", "-map", "1:a:0", *venc_copy, *af,
-                     "-c:a", "aac", "-b:a", "320k", "-movflags", "+faststart", str(fixed)],
+                     "-c:a", "aac", "-b:a", aac_rate(), "-movflags", "+faststart", str(fixed)],
                     capture_output=True, text=True)
         if r.returncode != 0:
             fixed.unlink(missing_ok=True)

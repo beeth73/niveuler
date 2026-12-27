@@ -43,6 +43,7 @@ class Theme:
     clip_sound_db: float = -12.0       # clips' own sound under a song, dB (None in a timeline = leave it out)
     song_fade: float = 1.5             # the song fades out over this many seconds at the end of a cut
     picture_fade: float = 0.0          # seconds the picture fades up from black at the start and down at the end (0.1.2)
+    channels: str = "stereo"           # the mix's channel layout: mono, stereo, quad, 5.1 or 7.1 (0.1.3)
     duck_db: float = -12.0             # how far the song dips under a shot marked voice=True
     duck_ramp: float = 0.35            # seconds the dip takes to go down and come back
     # pictures
@@ -70,6 +71,10 @@ PRESETS: dict[str, dict[str, Any]] = {
     "youtube": dict(frame=(1920, 1080), fps=25.0, fit="blur", master=".mp4", loudness=-14.0),
     "broadcast": dict(frame=(1920, 1080), fps=25.0, fit="contain", master=".mov", loudness=-23.0, ceiling_db=-1.0),
     "master": dict(frame=(1920, 1080), fps=25.0, fit="contain", master=".mov", loudness=None),
+    # 5.1 for home cinema and streaming: -24 LUFS and -2 dBTP as ATSC A/85 and the streaming services' 5.1 specs ask;
+    # a theatre is calibrated by sound pressure, not LUFS, so this is the level for screens at home (D63)
+    "cinema": dict(frame=(1920, 1080), fps=24.0, fit="contain", master=".mov", loudness=-24.0, ceiling_db=-2.0,
+                   channels="5.1"),
 }
 
 _current = Theme()
@@ -87,7 +92,7 @@ def set_theme(theme: Theme | str | None = None, **changes) -> Theme:
     """Change the house style for the rest of the session. With no arguments, back to the defaults.
     A preset name sets what a destination needs, on top of the defaults: "instagram" (1080x1920, 30 fps,
     other shapes whole over a blurred fill, .mp4), "youtube" (1920x1080 .mp4, the same fill), "broadcast" (ProRes at EBU R128's -23 LUFS),
-    "master" (ProRes, level left alone). Further keyword changes apply on top of the preset."""
+    "master" (ProRes, level left alone), "cinema" (5.1 sound at -24 LUFS, 24 fps, ProRes). Further keyword changes apply on top of the preset."""
     global _current
     if isinstance(theme, str):
         if theme not in PRESETS:
@@ -108,6 +113,10 @@ def set_theme(theme: Theme | str | None = None, **changes) -> Theme:
             raise ValueError(f"fit must be one of {', '.join(FITS)}, not {new.fit!r}")
         if new.still_motion not in MOTIONS:
             raise ValueError(f"still_motion must be one of {', '.join(MOTIONS)}, not {new.still_motion!r}")
+        from . import layouts
+        if str(new.channels).lower() not in layouts.LAYOUTS:
+            raise ValueError(f"channels must be one of {', '.join(layouts.LAYOUTS)}, not {new.channels!r}")
+        new = replace(new, channels=str(new.channels).lower())
         _current = new
     return _current
 

@@ -4,6 +4,16 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+### Added
+- Channel layouts from mono to 7.1 (`nl.layouts`): mono, stereo, quad, 5.1 and 7.1, in FFmpeg's speaker order. `set_theme(channels="5.1")` carries a layout through reading, mixing, metering, limiting and writing; WAV and FLAC files say which speaker each channel is, and a 5.1 .mp4 carries six AAC channels. Moving between layouts invents nothing: stereo stays in the front pair, mono goes to the centre speaker, and folding down to stereo is the ITU one (centre and surrounds -3 dB, LFE left out).
+- A `cinema` preset: 5.1 at -24 LUFS and -2 dBTP, 24 fps, ProRes.
+- In a layout with a centre speaker, a clip marked `voice=True` plays from the centre, as dialogue does in film.
+- `audio.write_plan` writes FLAC for a `.flac` name.
+
+### Fixed
+- The critic judged every film against -14 LUFS and -1 dBTP, so a `broadcast` film at its own -23 LUFS was reported as a loudness problem; it now uses the theme's loudness and ceiling unless `Rules` says otherwise, and skips loudness when the theme leaves the level alone.
+- The critic failed on a sound-only file (it always asked for a picture); a WAV or FLAC mix now gets the sound checks.
+
 ## [0.1.2] - 2026-12-27
 
 ### Added

@@ -117,7 +117,7 @@ def _cut(argv: list[str]) -> int:
     ap.add_argument("--faces", action="store_true", help="with --best/--pick, prefer moments with faces (needs niveuler[faces] and the YuNet model)")
     ap.add_argument("--mix", action="store_true", help="alternate stills and clips instead of plain date order")
     ap.add_argument("--title", action="append", default=[], help="a title at the start (repeatable)")
-    ap.add_argument("--for", dest="preset", choices=["instagram", "youtube", "broadcast", "master"],
+    ap.add_argument("--for", dest="preset", choices=["instagram", "youtube", "broadcast", "master", "cinema"],
                     help="where it is going: frame, rate, fit, container and loudness to suit")
     ap.add_argument("--size", help="WxH, e.g. 1920x1080 (default: the preset's or 1920x1080)")
     ap.add_argument("--fps", type=float)

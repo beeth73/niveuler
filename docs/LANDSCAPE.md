@@ -29,3 +29,45 @@ The user asked to go through what other tools do and the approach that made seab
 
 - D29: theme, examples, one-line calls.
 - The example song found that a synthetic kick with no attack misleads beat tracking; the example now has a realistic attack, and its known tempo and drop are a test.
+
+## Sound and SFX (2026-12-27, for the 0.1.3 sound release)
+
+Surveyed from each project's own pages and model cards, plus a few third-party guides where marked; nothing was
+benchmarked yet. niveuler is MPL-2.0, so GPL code is something to learn from, never something to bundle, and a
+model's weights licence matters more than its code licence.
+
+| Tool | Licence | Best idea | niveuler |
+|---|---|---|---|
+| FFmpeg's own filters (equalizer, firequalizer, acompressor, agate, aecho, afir, dialoguenhance, adynamicequalizer, speechnorm, afftdn, arnndn, surround, virtualbass, stereowiden, headphone) | LGPL, already a dependency | Every effect a mixer needs, no new install | The 0.1.3 effects are built on these. `sofalizer` (binaural from SOFA files) is missing from Homebrew's build, `headphone` (binaural from HRIR files) is present |
+| FFmpeg ebur128 | LGPL | BS.1770 loudness | Measured 2026-12-27: surrounds weighted +1.5 dB, LFE left out, exactly per BS.1770, so it stays the meter for every layout |
+| pyloudnorm | MIT | BS.1770 in Python | A cross-check in tests, not a dependency |
+| Spotify pedalboard | GPL-3.0 (JUCE, VST3 SDK, Rubber Band) | Effects as objects in a chain: `Pedalboard([Compressor(), Reverb()])` | Learn the API shape only; not used |
+| spaudiopy | MIT | Ambisonics, VBAP panning, binaural decoding in Python | Candidate optional extra (`niveuler[spatial]`) for the spatial stretch goal |
+| EBU ADM Renderer (EAR, Python) and libear (C++) | EAR BSD-style (to confirm), libear Apache-2.0 | Open object-based audio (ITU-R BS.2127), the standards route to "Atmos-like" mixes | Learn from now; ADM export is a later possibility |
+| IAMF (AOMedia), muxer and demuxer in FFmpeg | open spec; FFmpeg LGPL | Open immersive audio format | Watch; which platforms play it was not checked |
+| Steam Audio | Apache-2.0 | HRTF binaural, SOFA support, ambisonics, room acoustics | Learn from; a C SDK built for games, too heavy to embed |
+| pyroomacoustics | permissive (licence file to confirm) | Room impulse responses from geometry | Candidate to make "small room" and "hall" reverbs for `afir` |
+| Demucs | code MIT; weights licence unclear; no longer actively maintained | Split a song into stems | Not shipped; at most an optional user-installed step, with the weights question stated |
+| Soundtrap, Audacity, Ardour | closed; GPL; GPL | Track controls: volume, pan, mute, solo, effects, automation lanes | The control set copied as an API, no code taken |
+
+### New since 2025: SFX made by models
+
+The real news in SFX is generation, not new effect libraries: sound from a text prompt, and Foley generated from
+the video itself. Licences are the catch (third-party guides; check each model card before use):
+
+| Model | Does | Licence (as reported) |
+|---|---|---|
+| Stable Audio Open 1.0, Stable Audio 3.0 Small-SFX (May 2026) | Text to SFX, local, about 2 GB of GPU memory for the small model | Stability AI Community License: commercial use under a revenue threshold |
+| MMAudio | Video (and text) to synchronised audio | Code MIT, weights CC BY-NC 4.0 (non-commercial) |
+| ThinkSound, PrismAudio | Video to audio with reasoning | Apache-2.0 reported, but the bundled Stable Audio VAE has its own licence |
+| HunyuanVideo-Foley (Tencent) | Video to Foley | Tencent Hunyuan Community License; excludes the EU, UK and South Korea |
+
+How these fit niveuler: through `nl.models` (opt-in, never bundled), with every generated sound placed in the mix
+like any SFX and its model and licence written into the mix's events, so the credits and licence log stay honest.
+
+### SFX collections
+
+- Sonniss GameAudioGDC bundles, 2015 to 2026 (the 2026 one is about 7.5 GB of WAV), royalty-free; earlier
+  bundles need no attribution. Read each year's licence file. A good library for `nl.sfx.register`.
+- Freesound: sounds are CC0, CC BY or non-commercial per sound; the API is free for non-commercial use only and
+  needs a licence for commercial apps. A connector would use the person's own key and record each sound's licence.

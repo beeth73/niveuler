@@ -523,3 +523,48 @@ An agent with no knowledge of the work installed the built 0.1.1 wheel in an emp
 The same agent then re-tested the rebuilt wheel: 13 of the 14 were fixed, and the shot-number titles worked but the schema agents receive still allowed two items only. It found four more, all fixed with tests: a song start just before the end (0.1 s of song in a 6 s cut) passed every check and rendered near silent, so the review now reports "song ends" as a problem and the plan carries the same note; a title given a shot number filled its shot and ignored its own time without saying so, so the fitter notes it and `propose_cut` returns those notes; `dissolve("phrase")` gave a TypeError and now says to pass `on="phrase"`; and argparse printed its whole usage block before each CLI error, now one line and a pointer to `--help`. The schema allows `[words, at, shot]`, and argument descriptions that run over several lines reach agents whole (they were cut at the first line).
 
 QA 4.8 makes such a run part of every release.
+
+## D62. 0.1.2: what a real film asked of niveuler (2026-12-27)
+
+**Decided:** the changes listed in CHANGELOG 0.1.2, each found by cutting the Moonlight film (T14) or by review:
+harmony changes as phrases when music has no beat; theme `still_motion`, `fit="blur"`, `trim_borders` and
+`picture_fade`; fonts by kind (`serif`, `sans`, `display`, `mono`); `nl.help` and `niveuler help`; `nl.strip`; drawn
+example scenes; the AAC true-peak correction, measured after every pass; titles on a shot keeping their own `at=`
+and `seconds=`.
+
+**Why:** a no-beat recording left `snap("phrase")` with nothing to cut on; museum photographs kept their black
+cards; gradients sold nothing; the AAC encoder pushed transient peaks past the ceiling, by more on Linux than on
+macOS, which CI caught. The title change alters a stable call: a title given a time ignored it, so it is recorded
+as a fix, not a change of meaning.
+
+**Evidence:** T14; tests in `tests/test_release012.py`, including two that replay Linux's AAC numbers and fail on
+the earlier loop.
+
+## D63. Channel layouts, mono to 7.1 (2026-12-27)
+
+**Decided:** `nl.layouts` names five layouts in FFmpeg's speaker order (the WAV and SMPTE order): mono (FC),
+stereo (FL FR), quad (FL FR BL BR), 5.1 (FL FR FC LFE BL BR) and 7.1 (FL FR FC LFE BL BR SL SR), with each
+speaker's angle (ITU-R BS.775 and BS.2051). Arrays of 1, 2, 4, 6 and 8 channels are those layouts. Theme `channels`
+(stereo by default) sets the mix's layout; reading, mixing, metering, limiting and writing follow it. Moving sound
+between layouts: a speaker both have keeps its sound; going down, a missing speaker goes to the nearest one by angle,
+-3 dB at 60 degrees or more, and the LFE is dropped (so 5.1 and 7.1 to stereo are the ITU fold-down); going up,
+nothing is invented (stereo stays in front, mono goes to the centre, surrounds and LFE stay silent), and a speaker
+whose namesake stands more than 30 degrees away goes to the nearest angle instead (5.1 surrounds at 110 degrees go to
+the 7.1 sides, not the 150-degree rears). Mono and stereo arrays are still measured and written as stereo, so
+nothing a stereo user sees changes. A `voice=True` clip plays from the centre speaker when the layout has one.
+The `cinema` preset is 5.1 at -24 LUFS and -2 dBTP (ATSC A/85 and the streaming services' 5.1 delivery level); a
+theatre is calibrated by sound pressure, not LUFS, so this is the level for screens at home. The critic now takes
+its loudness target and ceiling from the theme unless `Rules` sets them, and reviews sound-only files.
+
+**Why:** 0.1.3 is the sound release (ROADMAP). Every later part (tracks, panning, effects, the multichannel critic,
+spatial sound) needs the layout carried end to end first. Inventing surround from stereo would put sound where the
+maker never put it; that belongs to an explicit upmix, not a default.
+
+**Evidence:** measured 2026-12-27 with FFmpeg 9.0.2: the same noise reads -22.9 LUFS in FL or FC, -21.4 LUFS in a
+surround (BL, SL), and nothing in the LFE, exactly BS.1770's weights, so FFmpeg's ebur128 stays the meter. A 5.1
+WAV and FLAC round trip is exact to 24 bits and tagged "5.1"; FFmpeg's own 5.1-to-stereo downmix matches
+`layouts.fold_down` within 1e-6. The README's example cut rendered as a 5.1 .mov (-24.0 LUFS) and a 5.1 .mp4
+(six AAC channels, -14.0 LUFS, -2.2 dBTP, no problems). Writing it found two older faults, both fixed: the critic
+called a -24 LUFS cinema film (and so any `broadcast` film) a loudness problem, and it could not review a WAV.
+Tests: `tests/test_release013.py`. Not verified by listening on a surround system.
+

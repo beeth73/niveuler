@@ -95,7 +95,7 @@ ITEMS = {"ids": {"type": "string", "minLength": 6},
                                                      {"type": "integer", "minimum": 1}],
                     "minItems": 2, "maxItems": 3}}
 CHOICES = {"snap": ["beat", "bar", "phrase"], "dissolve": ["", "phrase", "drop", "bar"],
-           "preset": ["", "instagram", "youtube", "broadcast", "master"]}
+           "preset": ["", "instagram", "youtube", "broadcast", "master", "cinema"]}
 PATTERNS = {"language": r"^(auto|[a-z]{2,3}(-[A-Za-z0-9]{2,8})?)$"}
 NONEMPTY = {"ids"}
 

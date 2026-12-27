@@ -35,9 +35,9 @@ class Rules:
     black_min_s: float = 0.08      # black runs shorter than this are ignored
     black_pixel: float = 0.10      # luma below this counts as black
     max_freeze_s: float = 8.0      # holds on stills are normal; a longer freeze is suspicious
-    target_lufs: float = -14.0     # Instagram, YouTube and most streaming normalise near here
+    target_lufs: float | None = None       # None: the theme's loudness (-14 unless changed; a preset sets its own)
     lufs_tolerance: float = 1.0
-    max_true_peak_db: float = -1.0
+    max_true_peak_db: float | None = None  # None: the theme's ceiling (-1 dB unless changed)
 
 
 COLS = ["start_s", "end_s", "severity", "kind", "detail"]
@@ -98,7 +98,7 @@ SEVERITY = {"black": "look", "flash": "problem", "freeze": "problem", "loudness"
             "colour": "look"}
 
 
-def _run_ffmpeg(path: str, rules: Rules, has_audio: bool) -> str:
+def _run_ffmpeg(path: str, rules: Rules, has_audio: bool, has_video: bool = True) -> str:
     """FFmpeg's log for the picture checks, then (in a separate run) the loudness check. One run with both
     lets the two filter threads interleave their log lines (FFmpeg 7 and later), which garbled cut lines
     on CI now and then; separate runs keep every line whole. Sound decodes fast, so the cost is small."""
@@ -106,7 +106,7 @@ def _run_ffmpeg(path: str, rules: Rules, has_audio: bool) -> str:
           f"freezedetect=n=-60dB:d={rules.max_freeze_s},"
           f"select='gt(scene\\,{rules.scene_threshold})',showinfo")
     logs = []
-    runs = [["-map", "0:v:0", "-vf", vf]]
+    runs = [["-map", "0:v:0", "-vf", vf]] if has_video else []   # a sound file gets the sound checks only (0.1.3)
     if has_audio:
         runs.append(["-map", "0:a:0", "-af", "ebur128=peak=true"])
     for spec in runs:
@@ -145,7 +145,9 @@ def review(path: str | os.PathLike, rules: Rules = Rules()) -> Review:
         raise FileNotFoundError(f"{path} is not a file")   # not FFmpeg's "file:...: No such file" (0.1.2)
     info = av_fields(path)
     dur = info["dur_s"]
-    p = _parse(_run_ffmpeg(path, rules, has_audio=info["acodec"] is not None))
+    from ._probe import AUDIO
+    sound_only = info.get("vcodec") is None or os.path.splitext(path)[1].lower() in AUDIO   # cover art is no picture
+    p = _parse(_run_ffmpeg(path, rules, has_audio=info["acodec"] is not None, has_video=not sound_only))
     # The scene score misses cuts between black and a dark shot (little luma change), so the
     # edges of every black run count as cuts too. Edges within 0.1 s of a found cut are merged.
     cuts = list(p["cuts"])
@@ -172,11 +174,14 @@ def review(path: str | os.PathLike, rules: Rules = Rules()) -> Review:
         if not overlaps_black(fs, fe_ if fe_ is not None else fs):
             rows.append((fs, fe_, "freeze", f"picture frozen for over {rules.max_freeze_s:.0f} s"))
     L = p["loudness"]
-    if L["integrated_lufs"] is not None and abs(L["integrated_lufs"] - rules.target_lufs) > rules.lufs_tolerance:
-        rows.append((0.0, dur, "loudness", f"{L['integrated_lufs']:.1f} LUFS, target {rules.target_lufs:.0f} "
+    from .theme import get as _theme
+    target = rules.target_lufs if rules.target_lufs is not None else _theme().loudness   # None: level left alone
+    ceiling = rules.max_true_peak_db if rules.max_true_peak_db is not None else _theme().ceiling_db
+    if target is not None and L["integrated_lufs"] is not None and abs(L["integrated_lufs"] - target) > rules.lufs_tolerance:
+        rows.append((0.0, dur, "loudness", f"{L['integrated_lufs']:.1f} LUFS, target {target:.0f} "
                                            f"± {rules.lufs_tolerance:.0f}"))
-    if L["true_peak_db"] is not None and L["true_peak_db"] > rules.max_true_peak_db:
-        rows.append((0.0, dur, "peak", f"true peak {L['true_peak_db']:.1f} dB, limit {rules.max_true_peak_db:.0f} dB"))
+    if L["true_peak_db"] is not None and L["true_peak_db"] > ceiling:
+        rows.append((0.0, dur, "peak", f"true peak {L['true_peak_db']:.1f} dB, limit {ceiling:.0f} dB"))
     colour = info.get("color")
     if colour and colour.startswith(("HDR", "wide gamut")):   # untagged is common and plays as Rec.709; these do not
         rows.append((0.0, dur, "colour", f"picture is {colour}: on ordinary screens and Instagram it looks washed out or "

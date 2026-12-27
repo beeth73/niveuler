@@ -401,17 +401,23 @@ def env(n: int, fade_in: int = 0, fade_out: int = 0) -> np.ndarray:
 
 
 class Mix:
-    """A stereo bus of fixed length. Place clips on it; render at a target loudness.
+    """A bus of fixed length in a channel layout: the theme's (`channels`, stereo unless changed) or the one given.
+    Place clips on it; render at a target loudness.
 
-    Every placement is recorded in `events` (what, where, how loud, source, licence) so a mix can be
-    written into a manifest and rebuilt.
+    A clip in another layout is moved into the mix's by `niveuler.layouts`: stereo stays in the front pair, mono
+    goes to the centre speaker when there is one, surround folds down to stereo with the ITU gains. Every
+    placement is recorded in `events` (what, where, how loud, source, licence) so a mix can be written into a
+    manifest and rebuilt.
     """
 
-    def __init__(self, duration_s: float, sr: int = audio.SR):
+    def __init__(self, duration_s: float, sr: int = audio.SR, *, layout: str | None = None):
+        from . import layouts
+        from .theme import get
+        self.layout = layouts.get(layout if layout is not None else get().channels)
         n = int(round(duration_s * sr))
-        audio.check_size(n, 2, f"a {duration_s:.0f} s mix")
+        audio.check_size(n, self.layout.n, f"a {duration_s:.0f} s mix")
         self.sr, self.duration_s = sr, duration_s
-        self.bus = np.zeros((n, 2), np.float32)
+        self.bus = np.zeros((n, self.layout.n), np.float32)
         self.events: list[dict] = []
 
     def place(self, x, at_s: float, *, gain_db: float = 0.0, fade_in: float = 0.0, fade_out: float = 0.0,
@@ -419,7 +425,8 @@ class Mix:
               licence: str | None = None) -> dict:
         """Add a clip at `at_s` seconds. `curve` = (times in seconds from the clip's start, gains in dB),
         joined linearly, for rises and dips. A clip starting before 0 or running past the end is trimmed."""
-        x = audio.as_stereo(x)
+        from . import layouts
+        x = layouts.convert(x, self.layout)
         a = int(round(at_s * self.sr))
         lo, hi = max(0, -a), min(len(x), len(self.bus) - a)
         if hi <= lo:
@@ -431,7 +438,7 @@ class Mix:
             g = g * (10 ** (np.interp(t, ts, dbs) / 20)).astype(np.float32)[:, None]
         assert g.shape == (len(x), 1), g.shape  # a wrong shape here once broadcast a mix to 31 GB
         self.bus[a + lo:a + hi] += x[lo:hi] * g[lo:hi]
-        ev = {"label": label, "source": source, "at_s": round(at_s, 4), "length_s": round(len(x) / self.sr, 4),
+        ev = {"label": label, "source": source, "at_s": round(at_s, 4), "layout": self.layout.name, "length_s": round(len(x) / self.sr, 4),
               "gain_db": gain_db, "fade_in_s": fade_in, "fade_out_s": fade_out, "curve": bool(curve), "licence": licence}
         self.events.append(ev)
         return ev
@@ -475,7 +482,7 @@ class Mix:
             notes = [n for n in notes if not n.startswith("held ")]
             notes.append(f"{got:.1f} LUFS, {goal - got:.1f} dB below the target of {goal:.0f} LUFS: "
                          f"the peaks allow no more (QA 3.1 expects within 1 dB, or this note)")
-        return MixResult(x, self.sr, L, gain, notes, pd.DataFrame(self.events))
+        return MixResult(x, self.sr, L, gain, notes, pd.DataFrame(self.events), layout=self.layout.name)
 
 
 def _max_filter(r: np.ndarray, width: int) -> np.ndarray:
@@ -534,20 +541,21 @@ class MixResult(Result):
     kind = "mix"
 
     def __init__(self, audio_: np.ndarray, sr: int, loudness: dict, gain_db: float, notes: list[str],
-                 events: pd.DataFrame):
+                 events: pd.DataFrame, layout: str = "stereo"):
         self.audio, self.sr, self.loudness, self.gain_db, self.notes, self.events = audio_, sr, loudness, gain_db, notes, events
+        self.layout = layout
 
     def write_plan(self, path, *, bits: int = 24, overwrite: bool = False):
         return audio.write_plan(self.audio, path, sr=self.sr, bits=bits, overwrite=overwrite)
 
     def _fields(self) -> dict:
-        return {"duration_s": len(self.audio) / self.sr, "sr": self.sr, "loudness": self.loudness,
+        return {"duration_s": len(self.audio) / self.sr, "sr": self.sr, "layout": self.layout, "loudness": self.loudness,
                 "gain_db": self.gain_db, "peak_db": audio.peak_db(self.audio), "notes": self.notes, "events": self.events}
 
     def __str__(self) -> str:
         L = self.loudness
         lufs = f"{L['integrated_lufs']:.1f} LUFS" if L["integrated_lufs"] is not None else "silent"
-        lines = [f"mix: {len(self.audio) / self.sr:.1f} s, {lufs}, peak {audio.peak_db(self.audio):.1f} dBFS, "
+        lines = [f"mix: {len(self.audio) / self.sr:.1f} s, {self.layout}, {lufs}, peak {audio.peak_db(self.audio):.1f} dBFS, "
                  f"{len(self.events)} placements, gain {self.gain_db:+.1f} dB"]
         lines += [f"  note: {n}" for n in self.notes]
         unl = self.events[self.events.licence.isna() & self.events.source.notna()] if len(self.events) else []

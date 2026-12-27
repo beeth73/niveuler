@@ -20,7 +20,7 @@ niveuler is at 0.1.2: an alpha. This page says which names are meant to last, so
 | One-liners | `nl.title`, `nl.subtitle`, `nl.light`, `nl.example` | Stable |
 | Judging | `nl.critique.review`, `nl.picture.measure`, `nl.picture.drift`, `nl.look` | Stable |
 | Text | `nl.text.card`, `render`, `write_subtitles`, `read_subtitles`, `burn_plan`, `mux_subtitles_plan`; `nl.fonts` | Provisional |
-| Sound | `nl.sound.analyze`, `nl.sound.Mix`, `nl.sfx` | Provisional |
+| Sound | `nl.sound.analyze`, `nl.sound.Mix`, `nl.sfx`, `nl.layouts` (`get`, `convert`, `matrix`, `fold_down`), theme `channels` and the `cinema` preset | Provisional |
 | Speech | `nl.speech.transcribe` | Provisional |
 | Effects | `nl.effects` | Provisional |
 | Safety | `nl.plan.Plan`, `plan.protect`, `plan.unprotect`, `plan.protected`, `nl.config.media_roots`, `set_media_roots` | Stable |
