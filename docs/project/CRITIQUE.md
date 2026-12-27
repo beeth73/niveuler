@@ -29,7 +29,7 @@ What is already sound: no `shell=True`, `eval`, `exec` or `pickle` anywhere; eve
 | Q2 | Fixed | `NIVEULER_REQUIRE_FFMPEG=1` in CI fails the run when FFmpeg is missing. |
 | Q3, Q4 | Fixed | `nl.scoring` (D44); pacing hears busyness; opt-in faces with YuNet, model checked by SHA-256 (D47). |
 | Q5 | Fixed | Measured (T11): 4.6 GB for 40 shots; now 1.7 GB in lossless pieces (D45). |
-| Q6 | Fixed | `docs/API.md`: stability levels and the deprecation rule. |
+| Q6 | Fixed | `docs/project/API.md`: stability levels and the deprecation rule. |
 | Q7 | Fixed | `CONTRIBUTING.md` (DCO sign-off), `SECURITY.md`, issue and pull request templates. |
 | Q8 | Fixed | MkDocs site builds strictly in CI, with a gallery drawn from the examples (D47). |
 | Q9 | Fixed | MPL-2.0, chosen by the author on 2026-12-26: LICENSE (Mozilla's text, checked against SPDX's), a notice in every source file, NOTICE, package metadata (D48). |
@@ -57,7 +57,7 @@ Checked on 2026-12-26 across every tracked file and the whole git history:
 - No photo, clip, song or RAW file of the author's is in the repository. `tests/data` holds three FFmpeg colour-bar patterns (HEIC, AVIF, EXR); `docs/overview.png` is the architecture diagram. Tests use only `nl.example`, which generates its media on the machine. Demo renders were made in a temporary folder outside the repo.
 - Commits carry a GitHub no-reply address, not a personal email.
 - Fixed: the `sfx` docstring named the author's real folder; it now uses the same placeholder as the rest (`~/Movies/MyYear`).
-- Done before release: `docs/TRIALS.md` described trials on the author's media with personal details (a song title, shot file names); it was reworded to describe the material generically, and the public snapshot checks every file against a private word list (D50).
+- Done before release: `docs/project/TRIALS.md` described trials on the author's media with personal details (a song title, shot file names); it was reworded to describe the material generically, and the public snapshot checks every file against a private word list (D50).
 - Rule kept from here on: tests and docs use generated media only; the author's files are used for trials on this machine and never committed.
 
 ## Web access and CORS

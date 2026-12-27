@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes are recorded here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow semantic versioning from 0.1.0; see docs/API.md for what each level of stability promises.
+All notable changes are recorded here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow semantic versioning from 0.1.0; see docs/project/API.md for what each level of stability promises.
 
 ## [Unreleased]
 
@@ -110,7 +110,7 @@ The first release, an alpha. Models and outside connectors are experimental: tes
 - House style set once: `nl.set_theme(...)`, `with nl.theme(...)`; mixes default to -14 LUFS.
 - `nl.example(...)`: example clip, song, photos and folder made locally, for docs and tests.
 - One-line calls `nl.title`, `nl.subtitle`, `nl.light`, returning plans.
-- `docs/LANDSCAPE.md`: what other tools do well and what niveuler took.
+- `docs/project/LANDSCAPE.md`: what other tools do well and what niveuler took.
 - `niveuler.fonts` and `niveuler.text`: titles, captions and subtitles in any language and script (Indic conjuncts, Arabic and Hebrew right to left, CJK by language, colour emoji, mixed scripts on one line), using installed fonts on any system; readable title cards by default; SRT/WebVTT export and language-tagged subtitle tracks without re-encoding.
 - `docs/overview.png`: a one-page picture of what niveuler does.
 - `niveuler.models`: ask any model endpoint (OpenAI-compatible or Anthropic) about your media, local endpoints first; cloud endpoints get pictures only with `allow_media=True`; keys stay in environment variables; answers cached.
@@ -126,7 +126,7 @@ The first release, an alpha. Models and outside connectors are experimental: tes
 - `sound.Mix`: a stereo bus with placements, equal-power fades and dB curves for rises and dips; `render(target_lufs=-14)` sets loudness by EBU R128 and keeps sample peaks under -1 dBFS, saying so when it had to hold back. Every placement is recorded with its source and licence, and unlicensed sources are called out.
 - `integrations.available()`: detects FFmpeg, Whisper (whisper.cpp and a model), Blender, DaVinci Resolve's scripting module and yt-dlp, with versions, roles, network use and enabled state. Downloaders stay off until `NIVEULER_ENABLE` lists them.
 - `speech.transcribe(file)`: local transcripts with timestamps (segments or one row per word) using whisper.cpp, cached by file content; nothing leaves the machine. Also an agent tool, `transcribe`.
-- `docs/ROADMAP.md` and decision D17: niveuler as the safety and memory layer and the hub for FFmpeg, Whisper, Blender, Resolve, SFX, VFX and source plugins.
+- `docs/project/ROADMAP.md` and decision D17: niveuler as the safety and memory layer and the hub for FFmpeg, Whisper, Blender, Resolve, SFX, VFX and source plugins.
 - Optional progress bars (tqdm, `pip install niveuler[progress]`) on `scan`, `picture.measure_all` and `look`, shown only when a terminal is attached; `NIVEULER_PROGRESS=1/0` forces them on or off.
 - `niveuler.tools`: six agent tools (`find`, `look`, `measure`, `drift`, `review`, `verify`) with `describe()` (JSON schemas from the docstrings) and `call()` (JSON in, JSON out, explained errors instead of exceptions). Contact sheets made by tools are saved in the cache, never in the media folder.
 - `nl.look(rows)`: a numbered contact sheet of any slice of the media table (photos, a frame from each video, placeholders for audio and unreadable files). Shows itself in Jupyter, lists `#n short-id path` as text, gives PNG bytes for agents, and saves through a plan.
@@ -136,11 +136,11 @@ The first release, an alpha. Models and outside connectors are experimental: tes
 ### Changed
 - Models (`nl.models`) and outside connectors (`nl.mcp.connect`, Canva) marked experimental, with what is and isn't tested written down; tests keep the rest of niveuler independent of them (D55). Version 0.1.0.
 - Written `import niveuler as nl`, and the accessor is `lib.nl` (it was `nv`); the README says how to say the name and where it comes from (D53).
-- Documentation sorted for going public (D51): a new README (install per system, a diagram, a docs table), `docs/HOW_IT_WORKS.md` with Mermaid diagrams of the design, the docs site draws them, and one changelog section per kind.
+- Documentation sorted for going public (D51): a new README (install per system, a diagram, a docs table), `docs/project/HOW_IT_WORKS.md` with Mermaid diagrams of the design, the docs site draws them, and one changelog section per kind.
 - `Drift` text starts with "looks natural:" or "went too far:".
 - Saved manifests now include `"kind": "manifest"`.
 - Critique issues carry a `severity`: "look" for things that may be intended (dips to black), "problem" for flash cuts, freezes, loudness and peak. `Review.problems` lists only the problems; `Review.ok` ignores "look" items.
-- `docs/TRIALS.md`: the first run on real material (the year-end film, v38).
+- `docs/project/TRIALS.md`: the first run on real material (the year-end film, v38).
 - `nl.Manifest`: a record of a cut. Shots point at files by content hash, with timeline position, source in and out points, track, recipe and note; outputs are recorded with SHA-256 and size. `save`/`load` as JSON, `verify()` re-hashes outputs, `resolve(lib)` finds each shot's file again after renames, and `manifest.diff(a, b)` lists shots added, removed, moved, re-timed or re-graded.
 - `critique.review(film)`: one FFmpeg pass that reports black stretches mid-film, shots under 0.6 s, freezes over 8 s, integrated loudness against −14 LUFS and true peak over −1 dB. Returns a written verdict, an `issues` table and a `shots` table. All limits are in `critique.Rules`.
 - `picture.measure(image)`: sharpness, median brightness, saturation, crushed shadows, clipped highlights and colour cast, all measured at a 1024 px long side.
@@ -149,7 +149,7 @@ The first release, an alpha. Models and outside connectors are experimental: tes
 - `nl.scan(folder)`: the media table. One row per file with a SHA-256 `id`, relative `path`, `kind` (photo, video, audio, other), size, modification time, capture time, pixel size (after EXIF rotation), fps, duration, codecs, sample rate and channels. Unreadable files get an `error` instead of stopping the scan. Hidden files are skipped.
 - Catalog cache in `~/.cache/niveuler` (or `$NIVEULER_CACHE`), stored as JSON; a rescan only rehashes files whose size or modification time changed.
 - Safety check: a scan refuses to run if the cache would sit inside the scanned folder, before creating anything.
-- Project skeleton: `pyproject.toml`, package `niveuler`, test setup, README, this changelog and `docs/DECISIONS.md`.
+- Project skeleton: `pyproject.toml`, package `niveuler`, test setup, README, this changelog and `docs/project/DECISIONS.md`.
 
 ### Fixed
 - Pictures between 200 and 400 MP, which niveuler allows, no longer print Pillow's "decompression bomb" warning; over 400 MP is still refused (D57).

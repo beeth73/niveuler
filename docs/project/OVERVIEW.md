@@ -1,6 +1,6 @@
 # The overview picture, box by box
 
-![What niveuler does today](overview.png)
+![What niveuler does today](../overview.png)
 
 A technical reading of the overview picture, top to bottom. For the parts and their diagrams, see [How it works](HOW_IT_WORKS.md); for which names are meant to last, see [API.md](API.md). Decisions are cited as Dnn ([DECISIONS.md](DECISIONS.md)).
 

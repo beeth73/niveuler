@@ -64,7 +64,7 @@ jobs:
           PIP_CONSTRAINT: constraints/build.txt
         run: |
           python -m pip install -c constraints/ci.txt -e ".[dev]"
-          # CVE-2026-137940 (Pillow 13.0.0) has no fixed release yet; see docs/DECISIONS.md D46. Remove the ignore when one ships.
+          # CVE-2026-137940 (Pillow 13.0.0) has no fixed release yet; see docs/project/DECISIONS.md D46. Remove the ignore when one ships.
           python -m pip_audit --skip-editable --ignore-vuln CVE-2026-137940
       - name: Docs build
         # Sphinx, as Python's own documentation; any warning (a broken link, a bad docstring) fails the build

@@ -14,7 +14,7 @@ Each rule names what holds it. Where nothing does yet, it says so, in the last s
 | 1.4 | No lint findings (ruff: errors, bugbear, security, simplifications) | CI |
 | 1.5 | No type errors (mypy on all modules) | CI |
 | 1.6 | No known vulnerability in any dependency, except ones listed by id with a dated reason in DECISIONS | CI (pip-audit); one listed: CVE-2026-137940 (D46, niveuler never calls the affected code, a test keeps it so) |
-| 1.7 | The docs site builds with no broken links or missing pages | CI (`mkdocs build --strict`) |
+| 1.7 | The docs site builds with no broken links or missing pages | CI (`sphinx -W`) and `tests/test_docs.py` (every example runs) |
 | 1.8 | CI installs the pinned versions in `constraints/ci.txt`, so a failure is the change's, not a new release's | CI |
 | 1.9 | The whole suite also passes on a machine without text shaping | manual for now: `NIVEULER_NO_SHAPING=1 pytest`; Windows CI has no FriBiDi, which covers it there |
 | 1.10 | A change of behaviour has a decision entry (what, why, the evidence) and a CHANGELOG line | review |
@@ -71,7 +71,7 @@ What niveuler promises about what it makes. The review (`nl.critique.review`) an
 |---|---|---|
 | 4.1 | Everything in section 1 passes on the release commit | CI |
 | 4.2 | A trial on real material, recorded in TRIALS.md with its numbers | release |
-| 4.3 | CHANGELOG has the version and date; deprecations listed (docs/API.md rules) | release |
+| 4.3 | CHANGELOG has the version and date; deprecations listed (docs/project/API.md rules) | release |
 | 4.4 | LICENSE (MPL-2.0), NOTICE and a licence notice in every source file; the wheel declares `License-Expression: MPL-2.0` and carries both files | CI (header test); release (wheel check) |
 | 4.5 | The published tree passes `scripts/public_snapshot.sh` (no personal words) | release |
 | 4.6 | Built in CI and uploaded with PyPI trusted publishing, not from a laptop | `.github/workflows/release.yml`: a `v*` tag builds, checks with `twine check --strict`, installs the wheel in a clean environment, and publishes only after the maintainer approves the `pypi` environment (D58) |

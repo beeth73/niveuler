@@ -93,7 +93,7 @@ own result.
 - [ ] SFX made by models, opt-in through `nl.models`: text to sound (Stable Audio Open / 3.0 Small-SFX) and Foley
       generated from a shot's own video (MMAudio, ThinkSound and others); never bundled; each generated sound placed
       like any SFX, its model and licence written into the mix's events and credits; non-commercial weights said so
-      before anything is generated (docs/LANDSCAPE.md)
+      before anything is generated (docs/project/LANDSCAPE.md)
 - [ ] Spatial (stretch): first-order Ambisonics (AmbiX) for 360-degree video, and a binaural render for headphones
 - [ ] A showcase notebook, as Moonlight was for 0.1.2: a short film with SFX placed round the room in 5.1, and the
       same mix for headphones

@@ -2,7 +2,7 @@
 
 Thank you for helping. niveuler is a library for making films from your own media, for people and for AI agents. These rules keep it trustworthy.
 
-Start with [docs/OVERVIEW.md](docs/OVERVIEW.md) (what each part does) and [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md) (how they fit, with diagrams). [docs/API.md](docs/API.md) says which names are stable, provisional or experimental.
+Start with [docs/project/OVERVIEW.md](docs/project/OVERVIEW.md) (what each part does) and [docs/project/HOW_IT_WORKS.md](docs/project/HOW_IT_WORKS.md) (how they fit, with diagrams). [docs/project/API.md](docs/project/API.md) says which names are stable, provisional or experimental.
 
 ## The rules the code keeps
 
@@ -12,7 +12,7 @@ Start with [docs/OVERVIEW.md](docs/OVERVIEW.md) (what each part does) and [docs/
 4. **FFmpeg goes through `niveuler._ff.run`.** It keeps inputs to local files, outputs absolute, and puts a time limit on every call. Never call `subprocess` with FFmpeg directly.
 5. **Colour is sRGB / Rec.709.** Pictures are converted on the way in and tagged on the way out (D43).
 6. **Every automatic choice says why**, in a note on the result.
-7. **Decisions are written down.** A change of behaviour gets an entry in `docs/DECISIONS.md` (what, and why, with the evidence), and a trial on real material gets one in `docs/TRIALS.md`.
+7. **Decisions are written down.** A change of behaviour gets an entry in `docs/project/DECISIONS.md` (what, and why, with the evidence), and a trial on real material gets one in `docs/project/TRIALS.md`.
 
 ## Setting up
 
@@ -24,14 +24,14 @@ niveuler doctor          # what this machine has: FFmpeg is required for most te
 pytest -q
 ruff check src tests
 mypy
-mkdocs build --strict   # if you changed the docs
+python -m sphinx -W -b html docs docs/_build/html   # if you changed the docs
 ```
 
 Tests use only media generated on the machine (`nl.example` and fixtures in `tests/conftest.py`). **Never commit real photos, videos, songs or voices**, your own included: they are personal, and most music is not yours to share. Use placeholder paths such as `~/Movies/MyYear` in examples.
 
 ## Sending a change
 
-The full checklist is in [docs/QA.md](docs/QA.md).
+The full checklist is in [docs/project/QA.md](docs/project/QA.md).
 
 - One topic per pull request, with tests. Bug fixes start with a test that fails without the fix.
 - CI runs on Linux, macOS and Windows with FFmpeg installed; a test that only skips there does not count as passing.

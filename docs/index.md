@@ -38,7 +38,7 @@ print(tl.check("cut.mp4"))                                # the finished film, m
 [Glossary](glossary.md)
 : the terms of editing and sound used here
 
-[About the project](project.md)
+[About the project](project/index.md)
 : the design, the decisions and their evidence, the tests, the roadmap
 
 ## Indices
@@ -57,5 +57,5 @@ howto/index
 library/index
 using/index
 glossary
-project
+project/index
 ```

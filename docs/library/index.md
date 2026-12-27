@@ -1,7 +1,7 @@
 # The niveuler library reference
 This reference describes every public module, class and function, with its arguments, what it returns and what
 it refuses. It is made from the code's own docstrings, so it matches the installed version. The
-[tutorial](../tutorial/index.md) is the place to start; [Public API and stability](../API.md) says which names
+[tutorial](../tutorial/index.md) is the place to start; [Public API and stability](../project/API.md) says which names
 are stable.
 
 ## The top-level namespace

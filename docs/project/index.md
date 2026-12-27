@@ -1,8 +1,8 @@
 # About the project
 
 How niveuler is designed, why it behaves as it does, how it is tested, and where it is going. These pages are the
-project's own record; most readers need only the [tutorial](tutorial/index.md) and the
-[reference](library/index.md).
+project's own record; most readers need only the [tutorial](../tutorial/index.md) and the
+[reference](../library/index.md).
 
 ```{toctree}
 :maxdepth: 1

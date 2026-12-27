@@ -3,7 +3,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-"""Render the docs gallery (docs/gallery/*.png and docs/gallery.md) from nl.example media only.
+"""Render the docs gallery (docs/project/gallery/*.png and docs/project/gallery.md) from nl.example media only.
 
     python scripts/gallery.py
 
@@ -20,7 +20,7 @@ from PIL import Image, ImageDraw
 import niveuler as nl
 from niveuler import _decode, scoring, text
 
-OUT = Path(__file__).resolve().parents[1] / "docs" / "gallery"
+OUT = Path(__file__).resolve().parents[1] / "docs" / "project" / "gallery"
 
 
 def save(img: Image.Image, name: str) -> str:

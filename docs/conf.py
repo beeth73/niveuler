@@ -1,4 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
 """Sphinx configuration for niveuler's documentation, laid out as Python's own is: a tutorial, the library
 reference, how-to guides, setup and usage, a glossary, what's new, and an index. Build with
 
