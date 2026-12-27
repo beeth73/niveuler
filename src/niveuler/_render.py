@@ -335,16 +335,17 @@ def _aac_true_peak(path: Path) -> float | None:
 
 
 def _hold_aac_peaks(tl, part: Path, wav: Path, *, venc_copy: list[str], remix=None, mixed_at: float | None = None,
-                    tries: int = 2) -> None:
+                    tries: int = 4) -> None:
     """Measure after encoding, then correct: AAC can push peaks of transient-heavy music 1.5 dB or more past the
     mix (the explainer's song went to -0.3 dBTP from a -2 dBTP mix). When the encoded file is over the theme's
     ceiling, the limiter runs again that much lower (`remix`), so only the peaks come down and the loudness holds,
     and only the sound is encoded again; the picture is copied untouched, so the video is still encoded once.
-    Without `remix` the whole sound is lowered instead."""
+    Without `remix` the whole sound is lowered instead. Every correction is measured again: AAC encoders differ
+    (Linux's FFmpeg overshot more than macOS's), so one pass is not assumed to be enough."""
     ceiling = get().ceiling_db
     lowered = 0.0
+    tp = _aac_true_peak(part)
     for _ in range(tries):
-        tp = _aac_true_peak(part)
         if tp is None or tp <= ceiling:
             break
         lowered += tp - ceiling + 0.2
@@ -364,6 +365,10 @@ def _hold_aac_peaks(tl, part: Path, wav: Path, *, venc_copy: list[str], remix=No
             fixed.unlink(missing_ok=True)
             raise RuntimeError(f"FFmpeg could not lower the sound's peaks: {r.stderr.strip()[-300:]}")
         fixed.replace(part)
+        tp = _aac_true_peak(part)
+    if tp is not None and tp > ceiling:
+        tl.notes.append(f"AAC still peaks at {tp:.1f} dBTP after {tries} corrections, over the {ceiling:.0f} dBTP "
+                        f"ceiling: lower the theme's ceiling_db or loudness for this song")
     if lowered:
         how = "its peaks limited" if remix is not None else "the sound lowered"
         tl.notes.append(f"AAC pushed the peaks over {ceiling:.0f} dBTP, so {how} {lowered:.1f} dB more and the "

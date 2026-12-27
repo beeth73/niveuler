@@ -43,6 +43,28 @@ def test_aac_overshoot_is_measured_and_corrected(tmp_path):
 
 
 @needs_ffmpeg
+def test_aac_correction_is_measured_after_every_pass(tmp_path, monkeypatch):
+    """Linux's FFmpeg AAC overshot more than macOS's: one pass left -0.9 dBTP and the old loop never looked again."""
+    film, wav = _hot_film(tmp_path)
+    seen = iter([0.5, -0.9, -1.2])                         # measured: first, after pass 1, after pass 2
+    monkeypatch.setattr(_render, "_aac_true_peak", lambda path: next(seen))
+    tl = nl.Timeline(size=(160, 90))
+    _render._hold_aac_peaks(tl, film, wav, venc_copy=["-c:v", "copy"])
+    assert next(seen, "done") == "done", "the result of the second pass was not measured"
+    assert not any("still peaks" in n for n in tl.notes)
+    assert any("AAC pushed the peaks" in n for n in tl.notes)
+
+
+@needs_ffmpeg
+def test_aac_that_will_not_come_down_says_so(tmp_path, monkeypatch):
+    film, wav = _hot_film(tmp_path)
+    monkeypatch.setattr(_render, "_aac_true_peak", lambda path: -0.5)
+    tl = nl.Timeline(size=(160, 90))
+    _render._hold_aac_peaks(tl, film, wav, venc_copy=["-c:v", "copy"], tries=2)
+    assert any("still peaks at -0.5 dBTP after 2 corrections" in n for n in tl.notes)
+
+
+@needs_ffmpeg
 def test_films_under_the_ceiling_are_left_alone(tmp_path):
     tl = nl.Timeline(size=(320, 180)).add(nl.example("photo"), seconds=4).song(nl.example("song"))
     plan = tl.plan(tmp_path / "film.mp4")
