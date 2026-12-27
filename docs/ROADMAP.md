@@ -82,9 +82,9 @@ own result.
       limiting and writing; `set_theme(channels="5.1")` and a `"cinema"` preset
 - [ ] Surround delivery: AAC 5.1 in MP4 and multichannel WAV and FLAC done (D63); still to do: AC-3, a destination that takes only stereo
       (Instagram, phones) gets a fold-down and a note saying so
-- [ ] Tracks with volume, pan, mute, solo and fades; automation (volume and pan keyframes over time); buses for
+- [x] Tracks with volume, pan, mute, solo and fades; automation (volume and pan keyframes over time); buses for
       dialogue, music, SFX and the master; each bus exported as a stem
-- [ ] Surround panning by angle round the listener, and sources that move; SFX placed in space ("a door, rear
+- [x] Surround panning by angle round the listener, and sources that move; SFX placed in space ("a door, rear
       left, at 12.4 s")
 - [ ] Effects on any track or bus: EQ (high and low cuts, shelves, bands), compressor, gate, reverb, delay, each with
       named settings for people who do not know the knobs ("voice clarity", "small room")

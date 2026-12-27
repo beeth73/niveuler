@@ -139,8 +139,9 @@ def register(folder, *, licences: str | None = None) -> SfxLibrary:
 
 
 def place(mix, lib: SfxLibrary, sound, at_s: float, *, align: str = "attack", gain_db: float = -6.0,
-          fade_out: float = 0.05, max_s: float | None = None) -> dict:
-    """Put a sound on the mix so its hit lands at `at_s`.
+          fade_out: float = 0.05, max_s: float | None = None, track: str = "effects", pan=None) -> dict:
+    """Put a sound on the mix so its hit lands at `at_s`, on the "effects" track unless told (0.1.3).
+    pan:    where it sits in the room, or keyframes for a sound that moves (see `Mix.place`).
 
     align:  "attack" (default; clicks, impacts), "peak" (whooshes, risers) or "start" (the file start).
     max_s:  keep at most this many seconds after the hit (long ambiences), faded out.
@@ -155,7 +156,7 @@ def place(mix, lib: SfxLibrary, sound, at_s: float, *, align: str = "attack", ga
     x = audio.read(Path(lib.root) / sound.path, sr=mix.sr, dur=dur)
     lic = sound.licence if isinstance(sound.licence, str) else None
     return mix.place(x, at_s - offset, gain_db=gain_db, fade_out=fade_out, label=Path(sound.path).stem,
-                     source=sound.path, licence=lic)
+                     source=sound.path, licence=lic, track=track, pan=pan)
 
 
 def on_times(mix, lib: SfxLibrary, sound, times, **kw) -> list[dict]:

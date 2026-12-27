@@ -9,6 +9,8 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 - A `cinema` preset: 5.1 at -24 LUFS and -2 dBTP, 24 fps, ProRes.
 - In a layout with a centre speaker, a clip marked `voice=True` plays from the centre, as dialogue does in film.
 - `audio.write_plan` writes FLAC for a `.flac` name.
+- Surround panning: `Mix.place(..., pan=)` puts a sound at an angle or a named place ("rear left", "behind"), or moves it along keyframes, with equal-power panning between neighbouring speakers (`layouts.pan_gains`); `sfx.place` takes `pan=` too.
+- Tracks and buses in the mixer: `place(..., track=)`, and `Mix.track()` sets volume, mute, solo, volume automation and the bus a track feeds. `MixResult.stems` and `stems_plan(folder)` give each bus as its own file. A rendered cut keeps its mix on music, dialogue and clips tracks, and `Timeline.stems_plan(folder)` writes them.
 
 ### Fixed
 - The critic judged every film against -14 LUFS and -1 dBTP, so a `broadcast` film at its own -23 LUFS was reported as a loudness problem; it now uses the theme's loudness and ceiling unless `Rules` says otherwise, and skips loudness when the theme leaves the level alone.

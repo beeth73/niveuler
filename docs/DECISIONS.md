@@ -568,3 +568,25 @@ WAV and FLAC round trip is exact to 24 bits and tagged "5.1"; FFmpeg's own 5.1-t
 called a -24 LUFS cinema film (and so any `broadcast` film) a loudness problem, and it could not review a WAV.
 Tests: `tests/test_release013.py`. Not verified by listening on a surround system.
 
+## D64. Panning, tracks, buses and stems (2026-12-27)
+
+**Decided:** `Mix.place(..., pan=)` places a sound by angle (0 ahead, negative left) or by name, or moves it along
+keyframes; the clip is summed to mono, then panned with equal power between the two speakers either side of the
+angle (pairwise amplitude panning, VBAP in a plane), so its loudness holds as it moves; the LFE gets nothing. In
+stereo, a sound behind folds to the front and a sound wider than the pair stays at the speaker. Keyframe angles are
+joined as written, so the caller says which way round a sound turns. Clips go on named tracks with volume, mute,
+solo, volume automation and a bus; buses come out as stems at the mix's loudness gain. The limiter acts on the
+whole mix only, so stems are unlimited and add up to the mix before its limiter (32-bit float keeps their peaks). A
+rendered cut puts its sound on `music`, `dialogue` (voice clips) and `clips` tracks, so `Timeline.stems_plan` can
+write them. Pan is per clip, not per track: a track holds clips from different places, and a moving sound's path
+belongs to the sound.
+
+**Why:** the 0.1.3 sound part asks for the controls of a desk (Soundtrap, Audacity, Ardour) in code, and for SFX
+placed in the room. Equal power is the standard pan law for moving sources; pairwise panning needs no speaker
+model beyond the layout's angles, which D63 already records.
+
+**Evidence:** `tests/test_release013.py`: power sums to 1 within 1e-5 at 73 angles in every layout; a sound
+panned rear left sits five times louder behind; a left-to-right pass moves its energy tenfold from left to right;
+mute, solo, volume and automation give exact sums; stems add up to the bus and, after render, to the bus at the
+mix's gain; a rendered cut writes `music.wav` and `dialogue.wav`. Not verified by listening on a surround system.
+

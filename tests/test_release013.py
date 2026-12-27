@@ -7,6 +7,7 @@ import json
 import subprocess
 
 import numpy as np
+import pandas as pd
 import pytest
 
 import niveuler as nl
@@ -165,3 +166,88 @@ def test_a_51_mp4_carries_six_aac_channels(tmp_path):
         assert tl.check(tmp_path / "cut.mp4").ok
     finally:
         nl.set_theme()
+
+
+# Panning, tracks, buses and stems (D64)
+
+def test_pan_keeps_power_everywhere_and_skips_the_lfe():
+    angles = np.linspace(-180, 180, 73)
+    for lay in ("stereo", "quad", "5.1", "7.1"):
+        g = layouts.pan_gains(lay, angles)
+        assert np.allclose((g ** 2).sum(1), 1.0, atol=1e-5), lay   # a sound going round stays as loud
+        if layouts.get(lay).index("LFE") is not None:
+            assert not g[:, layouts.get(lay).index("LFE")].any()
+    assert layouts.pan_gains("5.1", [layouts.direction("rear right")])[0][[4, 5]].sum() > 0.9
+    assert layouts.pan_gains("5.1", [0])[0][2] == pytest.approx(1.0)              # straight ahead: the centre
+    assert np.allclose(layouts.pan_gains("stereo", [180, 0]), 0.7071, atol=1e-4)  # behind folds to the front in stereo
+    with pytest.raises(ValueError, match="no direction called 'up'"):
+        layouts.direction("up")
+
+
+def test_a_sound_can_be_placed_and_moved():
+    with nl.theme(channels="5.1"):
+        m = sound.Mix(4.0)
+    m.place(_noise(1), 0.0, pan="rear left", track="fx")
+    first = m.bus[:SR]
+    assert np.sqrt((first[:, 4] ** 2).mean()) > 5 * np.sqrt((first[:, :4] ** 2).mean())   # it sits behind, left
+    m2 = sound.Mix(3.0, layout="5.1")
+    m2.place(_noise(3), 0.0, pan=([0, 3], [-90, 90]), track="car")                     # drives past, left to right
+    y = m2.bus
+    early, late = y[: SR // 2], y[-SR // 2:]
+    assert (early[:, [0, 4]] ** 2).sum() > 10 * (early[:, [1, 5]] ** 2).sum()
+    assert (late[:, [1, 5]] ** 2).sum() > 10 * (late[:, [0, 4]] ** 2).sum()
+    assert m2.events[0]["pan"] == [[0, 3], [-90, 90]] and m2.events[0]["track"] == "car"
+
+
+def test_tracks_mute_solo_volume_and_automation():
+    m = sound.Mix(2.0, layout="stereo")
+    one = np.ones((SR * 2, 2), np.float32) * 0.1
+    m.place(one, 0, track="music")
+    m.place(one, 0, track="dialogue")
+    assert np.allclose(m.bus[0], 0.2)
+    m.track("music", gain_db=-6.0206)
+    assert np.allclose(m.bus[0], 0.15, atol=1e-4)
+    m.track("dialogue", solo=True)
+    assert np.allclose(m.bus[0], 0.1)                                   # solo: only the soloed track plays
+    m.track("dialogue", solo=False, mute=True)
+    assert np.allclose(m.bus[0], 0.05, atol=1e-4)
+    m.track("dialogue", mute=False)
+    m.track("music", gain_db=0, automation=([0, 1], [0, -120]))        # music fades out over the first second
+    assert np.allclose(m.bus[0], 0.2) and np.allclose(m.bus[-1], 0.1, atol=1e-4)
+    with pytest.raises(ValueError, match="times in order"):
+        m.track("music", automation=([1, 0], [0, 0]))
+
+
+@needs_ffmpeg
+def test_buses_come_out_as_stems_that_add_up(tmp_path):
+    m = sound.Mix(3.0, layout="5.1")
+    m.track("door", bus="effects")
+    m.track("rain", bus="effects")
+    m.place(_noise(1, 2), 0.5, track="door", pan="left")
+    m.place(_noise(3, 3), 0.0, track="rain", gain_db=-12)
+    m.place(_noise(2, 4), 1.0, track="dialogue")
+    st = m.stems()
+    assert set(st) == {"effects", "dialogue"}
+    assert np.allclose(st["effects"] + st["dialogue"], m.bus, atol=1e-6)
+    r = m.render(target_lufs=-24, ceiling_db=-2)
+    k = np.float32(10 ** (r.gain_db / 20))
+    assert np.allclose(sum(r.stems.values()), m.bus * k, atol=1e-5)    # stems at the mix's gain, before its limiter
+    r.stems_plan(tmp_path, bits=32).apply()
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["dialogue.wav", "effects.wav"]
+    assert _probe(tmp_path / "effects.wav")["channel_layout"] == "5.1"
+
+
+def test_stems_need_tracks():
+    r = sound.MixResult(np.zeros((10, 2), np.float32), SR, {"integrated_lufs": None}, 0.0, [], pd.DataFrame())
+    with pytest.raises(ValueError, match="no stems"):
+        r.stems_plan("x")
+
+
+@needs_ffmpeg
+def test_a_rendered_cut_gives_its_stems(tmp_path):
+    tl = nl.Timeline(size=(320, 180)).song(nl.example("song")).add(nl.example("clip"), seconds=3, voice=True)
+    with pytest.raises(ValueError, match="render the cut first"):
+        tl.stems_plan(tmp_path)
+    tl.plan(tmp_path / "cut.mp4").apply()
+    tl.stems_plan(tmp_path / "stems").apply()
+    assert sorted(p.name for p in (tmp_path / "stems").iterdir()) == ["dialogue.wav", "music.wav"]

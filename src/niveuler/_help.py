@@ -27,7 +27,7 @@ TOPICS: dict[str, tuple[str, str, list[str]]] = {
               "layout from mono to 7.1.",
               'nl.sound.analyze("song.mp3"); nl.set_theme("cinema")      # 5.1',
               ["sound.analyze", "sound.Mix", "layouts.get", "layouts.convert", "layouts.fold_down", "sfx",
-               "speech.transcribe"]),
+               "layouts.pan_gains", "Timeline.stems_plan", "speech.transcribe"]),
     "shapes": ("One word sets a destination: frame, frame rate, fit and loudness.",
                'with nl.theme("instagram"): tl.plan("reel.mp4").apply()',
                ["set_theme", "theme", "Theme"]),

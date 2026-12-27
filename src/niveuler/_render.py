@@ -120,7 +120,8 @@ def mix(tl, path: Path, ceiling_db: float | None = None) -> None:
                 x = None
             if x is not None and len(x):
                 gain = 0.0 if (tl.music is None or s.voice) else th.clip_sound_db
-                mix.place(x, t, gain_db=gain, fade_in=0.01, fade_out=0.01, label=Path(s.source).name)
+                mix.place(x, t, gain_db=gain, fade_in=0.01, fade_out=0.01, label=Path(s.source).name,
+                          track="dialogue" if s.voice else "clips")
                 if s.voice:
                     spans.append((t, t + s.seconds))
         t += s.seconds
@@ -141,8 +142,9 @@ def mix(tl, path: Path, ceiling_db: float | None = None) -> None:
                 dbs += [0.0, th.duck_db, th.duck_db, 0.0]
             curve = (ts, dbs)
         mix.place(x, 0.0, gain_db=tl.music.gain_db, fade_out=min(th.song_fade, tl.duration / 4), curve=curve,
-                  label=Path(tl.music.source).name)
+                  label=Path(tl.music.source).name, track="music")
     done = mix.render(ceiling_db=ceiling_db)
+    tl.mixed = done                                   # kept for tl.stems_plan(): the parts of what was just heard
     if ceiling_db is not None and ceiling_db < th.ceiling_db:   # the lossy margin, explained (newcomer test 13)
         why = f" ({th.ceiling_db:.0f} dB, less 1 dB because AAC can push peaks up that much)"
         tl.notes += [n.replace(f"to stay under {ceiling_db:.0f} dBFS", f"to stay under {ceiling_db:.0f} dBFS{why}")

@@ -159,6 +159,7 @@ class Timeline(Result):
         self.music: Song | None = None
         self.snapped: str | None = None
         self.notes: list[str] = []   # what the last render had to compromise on, in words
+        self.mixed = None            # the last render's mix, for stems_plan() (0.1.3)
         self._kept: list[str] = []   # notes from building the timeline, carried into every plan (0.1.1)
         self.dissolves: dict[int, float] = {}   # cut number (1 = between shots 1 and 2) -> seconds
 
@@ -488,6 +489,14 @@ class Timeline(Result):
             rows.append((ends[0], self.duration, "problem", "song ends", ends[1]))
         issues = pd.DataFrame(rows, columns=COLS).sort_values("start_s", kind="stable").reset_index(drop=True)
         return Review("(timeline, not rendered)", round(self.duration, 3), [round(c, 3) for c in self.cuts()], {}, issues)
+
+    def stems_plan(self, folder, *, bits: int = 24, suffix: str = ".wav", overwrite: bool = False):
+        """A plan to write the last render's sound as stems: `music`, `dialogue` (clips marked voice=True) and
+        `clips` (the other clips' own sound), at the film's loudness gain and in its layout (0.1.3)."""
+        mixed = getattr(self, "mixed", None)
+        if mixed is None:
+            raise ValueError("render the cut first (tl.plan(...).apply()): stems are the parts of a finished mix")
+        return mixed.stems_plan(folder, bits=bits, suffix=suffix, overwrite=overwrite)
 
     def check(self, path):
         """critique.review of a rendered cut, told where the real cuts are: a "flash" found inside one

@@ -20,6 +20,7 @@ beats by Ellis's dynamic programming), rewritten on numpy alone and cached by fi
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -408,6 +409,15 @@ class Mix:
     goes to the centre speaker when there is one, surround folds down to stereo with the ITU gains. Every
     placement is recorded in `events` (what, where, how loud, source, licence) so a mix can be written into a
     manifest and rebuilt.
+
+    Clips go on tracks (0.1.3), as in a desk or a DAW: `place(..., track="dialogue")`, and `track(...)` sets a
+    track's volume, mute, solo, volume automation and the bus it feeds. Buses ("dialogue", "music", "effects", or any
+    name) come out as stems with the finished mix, so a film can be delivered as a mix and its parts.
+
+        >>> mix.place(door, 4.0, track="effects", pan="rear left")             # a sound placed in the room
+        >>> mix.place(car, 2.0, track="effects", pan=([0, 3], [-90, 90]))        # one that drives past
+        >>> mix.track("music", gain_db=-3, automation=([10, 12], [0, -12]))     # a dip under a line
+        >>> mix.track("effects", mute=True); mix.track("dialogue", solo=True)
     """
 
     def __init__(self, duration_s: float, sr: int = audio.SR, *, layout: str | None = None):
@@ -416,17 +426,79 @@ class Mix:
         self.layout = layouts.get(layout if layout is not None else get().channels)
         n = int(round(duration_s * sr))
         audio.check_size(n, self.layout.n, f"a {duration_s:.0f} s mix")
-        self.sr, self.duration_s = sr, duration_s
-        self.bus = np.zeros((n, self.layout.n), np.float32)
+        self.sr, self.duration_s, self.n = sr, duration_s, n
+        self._buffers: dict[str, np.ndarray] = {}       # one per track, made when a clip first lands on it
+        self.tracks: dict[str, Track] = {}
         self.events: list[dict] = []
+
+    def track(self, name: str = "main", *, gain_db: float | None = None, mute: bool | None = None,
+              solo: bool | None = None, bus: str | None = None,
+              automation: tuple[list[float], list[float]] | None = None) -> Track:
+        """A track's settings, made or changed: volume (dB), mute, solo (when any track is soloed only soloed tracks
+        play), the bus it feeds (its own name unless set), and volume automation (times in seconds from the start of
+        the mix, gains in dB, joined linearly and held at the ends). Unset arguments keep what the track had."""
+        t = self.tracks.get(name) or Track(name)
+        changes: dict[str, object] = {k: v for k, v in dict(gain_db=gain_db, mute=mute, solo=solo, bus=bus,
+                                                             automation=automation).items() if v is not None}
+        if automation is not None:
+            ts, dbs = automation
+            if len(ts) != len(dbs) or not len(ts) or any(b < a for a, b in zip(ts, ts[1:])):
+                raise ValueError("automation is (times, gains in dB): the same number of each, times in order")
+        t = replace(t, **changes)                       # type: ignore[arg-type]
+        self.tracks[name] = t
+        return t
+
+    def _track_audio(self, name: str) -> np.ndarray:
+        t, x = self.tracks[name], self._buffers.get(name)
+        if x is None:
+            return np.zeros((self.n, self.layout.n), np.float32)
+        g = np.float32(10 ** (t.gain_db / 20))
+        if t.automation is not None:
+            ts, dbs = t.automation
+            tt = np.arange(self.n, dtype=np.float32) / self.sr
+            return x * (g * 10 ** (np.interp(tt, ts, dbs) / 20)).astype(np.float32)[:, None]
+        return x * g
+
+    def _playing(self) -> list[str]:
+        solo = [n for n, t in self.tracks.items() if t.solo]
+        return [n for n, t in self.tracks.items() if not t.mute and (not solo or n in solo)]
+
+    def stems(self) -> dict[str, np.ndarray]:
+        """Each bus as it plays in the mix (track volumes, automation, mute and solo applied), before the mix's
+        loudness gain and limiter. The stems add up to `bus`."""
+        out: dict[str, np.ndarray] = {}
+        for name in self._playing():
+            b = self.tracks[name].bus or name
+            x = self._track_audio(name)
+            out[b] = out[b] + x if b in out else x
+        return out
+
+    @property
+    def bus(self) -> np.ndarray:
+        """Everything that plays, summed: the mix before its loudness gain and limiter."""
+        x = np.zeros((self.n, self.layout.n), np.float32)
+        for st in self.stems().values():
+            x += st
+        return x
 
     def place(self, x, at_s: float, *, gain_db: float = 0.0, fade_in: float = 0.0, fade_out: float = 0.0,
               curve: tuple[list[float], list[float]] | None = None, label: str = "", source: str | None = None,
-              licence: str | None = None) -> dict:
-        """Add a clip at `at_s` seconds. `curve` = (times in seconds from the clip's start, gains in dB),
-        joined linearly, for rises and dips. A clip starting before 0 or running past the end is trimmed."""
+              licence: str | None = None, track: str = "main",
+              pan: float | str | tuple[list[float], list] | None = None) -> dict:
+        """Add a clip at `at_s` seconds on `track`. `curve` = (times in seconds from the clip's start, gains in dB),
+        joined linearly, for rises and dips. A clip starting before 0 or running past the end is trimmed.
+
+        `pan` places the clip in the room instead of keeping its own channels: an angle in degrees (0 ahead, -90
+        left, 180 behind) or a name ("left", "rear right", "behind"), or keyframes (times from the clip's start,
+        angles) for a sound that moves; angles are joined linearly as written, so (0, 270) turns right round the
+        back while (0, -90) turns left. The clip is summed to mono first, then panned with equal power."""
         from . import layouts
-        x = layouts.convert(x, self.layout)
+        if pan is None:
+            x = layouts.convert(x, self.layout)
+        else:
+            x = self._pan(layouts.convert(x, "mono"), pan)
+        if track not in self.tracks:
+            self.track(track)
         a = int(round(at_s * self.sr))
         lo, hi = max(0, -a), min(len(x), len(self.bus) - a)
         if hi <= lo:
@@ -437,11 +509,31 @@ class Mix:
             t = np.arange(len(x), dtype=np.float32) / self.sr
             g = g * (10 ** (np.interp(t, ts, dbs) / 20)).astype(np.float32)[:, None]
         assert g.shape == (len(x), 1), g.shape  # a wrong shape here once broadcast a mix to 31 GB
-        self.bus[a + lo:a + hi] += x[lo:hi] * g[lo:hi]
-        ev = {"label": label, "source": source, "at_s": round(at_s, 4), "layout": self.layout.name, "length_s": round(len(x) / self.sr, 4),
+        if track not in self._buffers:
+            self._buffers[track] = np.zeros((self.n, self.layout.n), np.float32)
+        self._buffers[track][a + lo:a + hi] += x[lo:hi] * g[lo:hi]
+        ev = {"label": label, "source": source, "at_s": round(at_s, 4), "track": track,
+              "pan": pan if pan is None or isinstance(pan, (int, float, str)) else [list(pan[0]), list(pan[1])],
+              "layout": self.layout.name, "length_s": round(len(x) / self.sr, 4),
               "gain_db": gain_db, "fade_in_s": fade_in, "fade_out_s": fade_out, "curve": bool(curve), "licence": licence}
         self.events.append(ev)
         return ev
+
+    def _pan(self, mono: np.ndarray, pan) -> np.ndarray:
+        from . import layouts
+        n = len(mono)
+        out = np.empty((n, self.layout.n), np.float32)
+        if isinstance(pan, (int, float, str)):
+            return mono * layouts.pan_gains(self.layout, [layouts.direction(pan)])
+        ts, angs = pan
+        angs = [layouts.direction(v) for v in angs]
+        if len(ts) != len(angs) or not len(ts) or any(b < a for a, b in zip(ts, ts[1:])):
+            raise ValueError("pan keyframes are (times, angles): the same number of each, times in order")
+        step = self.sr                                   # a second at a time, so a long moving sound stays small
+        for i in range(0, n, step):
+            t = np.arange(i, min(n, i + step), dtype=np.float64) / self.sr
+            out[i:i + len(t)] = mono[i:i + len(t)] * layouts.pan_gains(self.layout, np.interp(t, ts, angs))
+        return out
 
     def render(self, target_lufs: float | None | str = "theme", ceiling_db: float | None = None) -> MixResult:
         """The finished mix. Gain is set so the EBU R128 integrated loudness hits the target (the theme's
@@ -452,7 +544,8 @@ class Mix:
         if target_lufs == "theme":
             target_lufs = get().loudness
         ceiling_db = pick(ceiling_db, "ceiling_db")
-        x = self.bus.copy()
+        stems = self.stems()
+        x = self.bus
         notes, gain = [], 0.0
         if target_lufs is not None:
             L = audio.loudness(x, self.sr)
@@ -482,7 +575,9 @@ class Mix:
             notes = [n for n in notes if not n.startswith("held ")]
             notes.append(f"{got:.1f} LUFS, {goal - got:.1f} dB below the target of {goal:.0f} LUFS: "
                          f"the peaks allow no more (QA 3.1 expects within 1 dB, or this note)")
-        return MixResult(x, self.sr, L, gain, notes, pd.DataFrame(self.events), layout=self.layout.name)
+        k = np.float32(10 ** (gain / 20))
+        stems = {b: st * k for b, st in stems.items()}  # at the mix's gain; the limiter acts on the sum alone
+        return MixResult(x, self.sr, L, gain, notes, pd.DataFrame(self.events), layout=self.layout.name, stems=stems)
 
 
 def _max_filter(r: np.ndarray, width: int) -> np.ndarray:
@@ -535,18 +630,50 @@ def limit(x: np.ndarray, ceiling_db: float, sr: int = audio.SR, window_s: float 
     return y, float(-20 * np.log10(max(g.min(), 1e-9)))
 
 
+def _safe(name: str) -> str:
+    import re
+    return re.sub(r"[^\w.-]+", "_", name).strip("._") or "stem"
+
+
+@dataclass(frozen=True)
+class Track:
+    """One track's settings in a Mix (0.1.3)."""
+
+    name: str
+    gain_db: float = 0.0
+    mute: bool = False
+    solo: bool = False
+    bus: str | None = None                                  # None: the track is its own bus
+    automation: tuple[list[float], list[float]] | None = None
+
+
 class MixResult(Result):
     """A rendered mix: the audio, its measured loudness, the gain applied, notes, and every placement."""
 
     kind = "mix"
 
     def __init__(self, audio_: np.ndarray, sr: int, loudness: dict, gain_db: float, notes: list[str],
-                 events: pd.DataFrame, layout: str = "stereo"):
+                 events: pd.DataFrame, layout: str = "stereo", stems: dict[str, np.ndarray] | None = None):
         self.audio, self.sr, self.loudness, self.gain_db, self.notes, self.events = audio_, sr, loudness, gain_db, notes, events
         self.layout = layout
+        self.stems = stems or {}
 
     def write_plan(self, path, *, bits: int = 24, overwrite: bool = False):
         return audio.write_plan(self.audio, path, sr=self.sr, bits=bits, overwrite=overwrite)
+
+    def stems_plan(self, folder, *, bits: int = 24, suffix: str = ".wav", overwrite: bool = False):
+        """A plan to write each bus as its own file (`dialogue.wav`, `music.wav`, ...) in `folder`, at the mix's
+        loudness gain. The limiter worked on the whole mix, so the stems are unlimited: summed, they are the mix
+        before its limiter, and a stem can peak above the ceiling. 32-bit float keeps every peak; the default
+        24 bits clips anything over 0 dBFS."""
+        from pathlib import Path
+        from .plan import Plan
+        if not self.stems:
+            raise ValueError("this mix has no stems: place clips on tracks first")
+        folder = Path(folder).expanduser()
+        plans = [audio.write_plan(st, folder / f"{_safe(b)}{suffix}", sr=self.sr, bits=bits, overwrite=overwrite)
+                 for b, st in self.stems.items()]
+        return Plan(f"write {len(plans)} stems", overwrite=overwrite, steps=[s for p in plans for s in p.steps])
 
     def _fields(self) -> dict:
         return {"duration_s": len(self.audio) / self.sr, "sr": self.sr, "layout": self.layout, "loudness": self.loudness,

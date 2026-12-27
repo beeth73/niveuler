@@ -139,3 +139,56 @@ def convert(x: np.ndarray, to: Layout | str | int, src: Layout | str | int | Non
 def fold_down(x: np.ndarray, src: Layout | str | int | None = None) -> np.ndarray:
     """The stereo a television or phone makes of a surround mix (centre and surrounds at -3 dB, LFE left out)."""
     return convert(x, "stereo", src)
+
+
+# Panning (0.1.3): a direction round the listener to speaker gains. Angles are degrees, 0 ahead, negative left.
+DIRECTIONS = {
+    "centre": 0.0, "center": 0.0, "front": 0.0, "left": -30.0, "right": 30.0, "front left": -30.0, "front right": 30.0,
+    "side left": -90.0, "side right": 90.0, "rear left": -135.0, "rear right": 135.0, "back left": -135.0,
+    "back right": 135.0, "rear": 180.0, "back": 180.0, "behind": 180.0,
+}
+
+
+def direction(where: float | str) -> float:
+    """An angle in degrees from a number or a name ("left", "rear right", "side left", "behind", ...)."""
+    if isinstance(where, str):
+        key = " ".join(where.lower().replace("-", " ").split())
+        if key not in DIRECTIONS:
+            raise ValueError(f"no direction called {where!r}; say an angle in degrees (0 ahead, -90 left) or one of "
+                             f"{', '.join(sorted(set(DIRECTIONS)))}")
+        return DIRECTIONS[key]
+    a = float(where)
+    if not np.isfinite(a):
+        raise ValueError(f"a direction must be a finite angle, not {where!r}")
+    return a
+
+
+def pan_gains(layout: Layout | str | int, angles) -> np.ndarray:
+    """Gains, shaped (len(angles), channels), that place a mono sound at each angle: equal-power panning between
+    the two speakers either side of it (pairwise, as VBAP does in a plane), so a sound moving round the room keeps
+    its loudness. The LFE gets nothing. In stereo a sound behind is mirrored to the front and held at the speaker
+    when it is wider than the pair; in mono everything is the centre speaker."""
+    lay = get(layout)
+    a = np.atleast_1d(np.asarray(angles, dtype=np.float64))
+    g = np.zeros((len(a), lay.n), np.float32)
+    if lay.name == "mono":
+        g[:, 0] = 1.0
+        return g
+    a = (a + 180.0) % 360.0 - 180.0                         # -180..180
+    spk = sorted((ang, k) for k, ang in enumerate(lay.angles) if ang is not None)
+    if lay.name == "stereo":                               # two speakers in front: fold behind, then hold at the pair
+        a = np.where(np.abs(a) > 90, np.sign(a) * 180.0 - a, a)
+        lo, hi = spk[0][0], spk[-1][0]
+        f = (np.clip(a, lo, hi) - lo) / (hi - lo)
+        g[:, spk[0][1]] = np.cos(f * np.pi / 2)
+        g[:, spk[-1][1]] = np.sin(f * np.pi / 2)
+        return g
+    angs = np.array([s[0] for s in spk] + [spk[0][0] + 360.0])   # the ring closed behind the listener
+    idx = np.array([s[1] for s in spk] + [spk[0][1]])
+    u = np.where(a < angs[0], a + 360.0, a)
+    j = np.clip(np.searchsorted(angs, u, side="right") - 1, 0, len(angs) - 2)
+    f = (u - angs[j]) / (angs[j + 1] - angs[j])
+    rows = np.arange(len(a))
+    g[rows, idx[j]] += np.cos(f * np.pi / 2).astype(np.float32)
+    g[rows, idx[j + 1]] += np.sin(f * np.pi / 2).astype(np.float32)
+    return g
