@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "niveuler"
-version = "0.1.1"
+version = "0.1.2"
 description = "Personal films as data: a media table, timelines cut on the beat, titles in any script, measured sound and a critic, for people and AI agents."
 readme = "README.md"
 license = "MPL-2.0"

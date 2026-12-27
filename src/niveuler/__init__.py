@@ -14,7 +14,7 @@
     nl.title("clip.mp4", "माझं वर्ष").apply()         # a title in any language, house style
     nl.set_theme(title_color="#fff3dc")             # the house style, set once
 """
-__version__ = "0.1.1"  # set first: modules read it while the package loads
+__version__ = "0.1.2"  # set first: modules read it while the package loads
 
 from . import accessor, audio, catalog, config, critique, effects, examples, fonts, integrations, look as _look_module, manifest, mcp, picture, plan, models, scoring, sfx, sound, speech, text, theme as _theme_module, timeline, tools, quick
 from .catalog import scan

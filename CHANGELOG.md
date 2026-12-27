@@ -4,6 +4,8 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-27
+
 ### Added
 - `nl.help()` and `niveuler help TOPIC`: eleven topics, each call's line read from its own docstring, so the help cannot drift from the code; a typo is answered with the nearest topic.
 - Music with no beat (a slow piano piece, a choir, ambient) is cut on its harmony: `sound.analyze` finds where the chords move and offers those as phrases, each on the new chord's attack, so `snap("phrase")` works on Beethoven as it does on pop.

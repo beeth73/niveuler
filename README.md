@@ -21,7 +21,7 @@
 
 *niveuler* is said "nee-vu-ler". It comes from the French *niveler*, "to level", with its middle e turned into "eu" (niv·eu·ler). It is written in code as `import niveuler as nl`.
 
-Status: alpha (0.1.1). Names marked stable in the [public API](https://github.com/beeth73/niveuler/blob/main/docs/API.md) are meant to last; models and connectors are experimental; everything else may still change.
+Status: alpha (0.1.2). Names marked stable in the [public API](https://github.com/beeth73/niveuler/blob/main/docs/API.md) are meant to last; models and connectors are experimental; everything else may still change.
 
 ## Install
 

@@ -39,10 +39,40 @@ Everything below is in the first release; DECISIONS.md has the reason and eviden
 - Moved to 0.1.2: one cloud model, and the Canva connector against the real service
 - [x] Fuzz the MCP server and timeline loader with generated input: three loader crashes found and fixed (D59)
 
-## 0.1.2 (planned)
+## 0.1.2 (released 2026-12-27, alpha)
+
+Made while cutting a real film with niveuler (the Moonlight notebook, T14), and every gap it showed fixed.
+
+- [x] Fix: AAC can push transient-heavy music past the true-peak ceiling: measure the encoded file and correct it
+- [x] Fixed: the agent tools refuse niveuler's own example folder (it lives in a hidden cache folder)
+- [x] Fixed: the repeat check takes different text cards on the same background for the same picture
+- [x] `nl.help()` and `niveuler help TOPIC`: eleven topics, each line read from the code's own docstrings
+- [x] Stills that move: `theme still_motion="push"`, a smooth 6% push-in (opt-in; presets leave stills held)
+- [x] `fit="blur"`: other shapes shown whole over a soft copy of themselves; the instagram and youtube presets use it
+- [x] The scan table leads with path, kind and date (the hash first made `print(lib)` unreadable)
+- [x] Agents may read niveuler's own example media; the critic says plainly when a film is missing
+- [x] The repeat check no longer mistakes title cards, or two moments of one clip, for repeats
+- [x] `nl.strip(film)`: a finished film as a strip of timed frames, shown inline in Jupyter (a notebook needs to
+      show its film, not describe it)
+- [x] A worked notebook: `docs/notebooks/moonlight.ipynb` (The Met and Beethoven), and `moonlight.html` with the film
+      playable at the top, one offline file (`scripts/build_notebooks.py`)
+- [x] Cuts on the harmony when music has no beat (slow or free time): `snap("phrase")` follows chord changes (T14)
+- [x] `trim_borders`: a plain black or white mount cut from stills, never a title card or a dark sky (T14)
+- [x] `picture_fade`: a film fades up from black and down to it; the critic allows for the fade at the very end
+- [x] Fonts by kind: `font="serif" | "sans" | "display" | "mono"`, the best installed face of that kind
+- [x] Fixed: a title placed on a shot kept the shot's whole length; with `at=` or `seconds=` it now keeps its own
+- [x] Example media worth watching: today's gradients prove the pipeline but sell nothing; generated scenes with
+      motion, faces-free figures and colour, still made on the machine and free of anyone's rights
+- [x] Newcomer run before tagging (QA 4.8): the built wheel in an empty environment, README word for word, the CLI,
+      the MCP server, and the Moonlight notebook fetched from GitHub and run from scratch (done by Claude, who knew
+      the changes, so not fully fresh eyes)
+
+## 0.1.3 (planned)
 
 Made with itself: a 60-second explainer cut with niveuler, and every gap it shows fixed in the library.
 
+- [ ] The README's first cut prints two "look" items (its title crosses a cut; the portrait fills 38% of the
+      frame): show a first cut that comes out with nothing to look at
 - [ ] The explainer: 16:9 for GitHub and YouTube, 9:16 for Instagram and Shorts, from one timeline; built only from
       `nl.example` media and real commands with their real output, so anyone can rebuild it (`promo/explainer/`)
 - [ ] Terminals that type and scroll in a film (photos now push in: see below)
@@ -62,33 +92,13 @@ Made with itself: a 60-second explainer cut with niveuler, and every gap it show
       recommended default so beginners answer nothing; the same choices in Python, the CLI and the agent tools
 - [ ] Every common audio format, as output: WAV, FLAC, ALAC, AIFF, MP3, AAC / M4A and Opus, for mixes and
       sound-only exports (reading already covers about 35 audio formats)
-- [x] Fix: AAC can push transient-heavy music past the true-peak ceiling: measure the encoded file and correct it
 - [ ] Narration as a first-class track: a voice file over any shots, the song ducked under it, subtitles from it,
       and J/L cuts (sound leading or trailing the picture)
 - [ ] A longer example song (or `nl.example("song", seconds=...)`): the 16 s one cannot score a 60 s film
-- [x] Fixed: the agent tools refuse niveuler's own example folder (it lives in a hidden cache folder)
-- [x] Fixed: the repeat check takes different text cards on the same background for the same picture
 - [ ] Try `nl.models` against one cloud model; move it out of Experimental when it holds (D55)
 - [ ] Try the Canva connector against the real service
 - [ ] Publish the docs as a site (GitHub Pages)
-- [x] `nl.help()` and `niveuler help TOPIC`: eleven topics, each line read from the code's own docstrings
-- [x] Stills that move: `theme still_motion="push"`, a smooth 6% push-in (opt-in; presets leave stills held)
-- [x] `fit="blur"`: other shapes shown whole over a soft copy of themselves; the instagram and youtube presets use it
-- [x] The scan table leads with path, kind and date (the hash first made `print(lib)` unreadable)
-- [x] Agents may read niveuler's own example media; the critic says plainly when a film is missing
-- [x] The repeat check no longer mistakes title cards, or two moments of one clip, for repeats
-- [x] `nl.strip(film)`: a finished film as a strip of timed frames, shown inline in Jupyter (a notebook needs to
-      show its film, not describe it)
-- [x] A worked notebook: `docs/notebooks/moonlight.ipynb` (The Met and Beethoven), and `moonlight.html` with the film
-      playable at the top, one offline file (`scripts/build_notebooks.py`)
-- [x] Cuts on the harmony when music has no beat (slow or free time): `snap("phrase")` follows chord changes (T14)
-- [x] `trim_borders`: a plain black or white mount cut from stills, never a title card or a dark sky (T14)
-- [x] `picture_fade`: a film fades up from black and down to it; the critic allows for the fade at the very end
-- [x] Fonts by kind: `font="serif" | "sans" | "display" | "mono"`, the best installed face of that kind
-- [x] Fixed: a title placed on a shot kept the shot's whole length; with `at=` or `seconds=` it now keeps its own
 - [ ] The critic counts shots by the cuts it can see: slow dissolves between dark pictures go uncounted (T14: 7 of 12)
-- [x] Example media worth watching: today's gradients prove the pipeline but sell nothing; generated scenes with
-      motion, faces-free figures and colour, still made on the machine and free of anyone's rights
 - [ ] `nl.help(open=True)`: the guide shipped inside the package, one offline HTML file with inline CSS and JS,
       every feature with what it does, an example and its options, generated from the code (text help is done)
 - [ ] conda-forge accepted; the conda badges and recipe in the repo follow
