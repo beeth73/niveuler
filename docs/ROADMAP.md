@@ -67,9 +67,14 @@ Made while cutting a real film with niveuler (the Moonlight notebook, T14), and 
       the MCP server, and the Moonlight notebook fetched from GitHub and run from scratch (done by Claude, who knew
       the changes, so not fully fresh eyes)
 
-## 0.1.3 (planned): sound
+## 0.1.3 (planned): one large release
 
-The sound release, decided on 2026-12-27. niveuler's sound has been stereo only, with no pan, effects or tracks.
+The user decided on 2026-12-27 to stop making versions for small changes: 0.1.3 batches a lot of work, and sound
+is one part of it. No release until the whole list is in (or the user says what to drop).
+
+### Sound
+
+Decided on 2026-12-27. niveuler's sound has been stereo only, with no pan, effects or tracks.
 0.1.3 makes it a mixer that people, scripts and agents drive in code, in any channel layout, and that checks its
 own result.
 
@@ -96,7 +101,7 @@ own result.
   mixer (the API comes first; an HTML mixer view in a notebook may follow)
 - Verified by measurement (layouts, per-channel loudness, fold-down, phase), not by listening on a surround system
 
-Also in 0.1.3:
+### Fixes and release work
 
 - [ ] The README's first cut prints two "look" items (its title crosses a cut; the portrait fills 38% of the
       frame): show a first cut that comes out with nothing to look at
@@ -109,9 +114,9 @@ Also in 0.1.3:
 - [ ] conda-forge accepted; the conda badges and recipe in the repo follow
 - [ ] A newcomer run before tagging (QA 4.8)
 
-## 0.1.4 (planned)
+### Made with itself, shapes and formats
 
-Made with itself: a 60-second explainer cut with niveuler, and every gap it shows fixed in the library.
+A 60-second explainer cut with niveuler, and every gap it shows fixed in the library.
 
 - [ ] The explainer: 16:9 for GitHub and YouTube, 9:16 for Instagram and Shorts, from one timeline; built only from
       `nl.example` media and real commands with their real output, so anyone can rebuild it (`promo/explainer/`)
