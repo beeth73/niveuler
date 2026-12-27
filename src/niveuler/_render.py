@@ -12,6 +12,7 @@ import os
 import tempfile
 from pathlib import Path
 
+import numpy as np
 from PIL import Image
 
 from . import _color, _ff, audio, text
@@ -19,7 +20,34 @@ from .plan import Plan, Step
 from .theme import get
 
 
-def _fitted_still(source, W: int, H: int, fit: str) -> Path:
+def _border_box(im: Image.Image) -> tuple[int, int, int, int] | None:
+    """The picture inside a plain mount: rows and columns at the edges that are flat (little variation) and near
+    black or white, as a scan or a museum photograph often has round a painting. None when there is none to cut.
+    A mount is a thin edge: nothing is cut when more than 15% would go from a side or 40% of the area, so a title
+    card on black, or a dark sky, is never taken for one (the credits card in the moonlight notebook was)."""
+    g = np.asarray(im.convert("L").resize((max(1, im.width * 400 // max(im.size)), max(1, im.height * 400 // max(im.size)))),
+                   np.float32)
+    h, w = g.shape
+
+    def plain(line):
+        return line.std() < 10 and (line.mean() < 45 or line.mean() > 215)
+
+    top = next((y for y in range(h // 4) if not plain(g[y])), h // 4)
+    bottom = next((y for y in range(h // 4) if not plain(g[h - 1 - y])), h // 4)
+    left = next((x for x in range(w // 4) if not plain(g[:, x])), w // 4)
+    right = next((x for x in range(w // 4) if not plain(g[:, w - 1 - x])), w // 4)
+    if sum(side >= 2 for side in (top, bottom, left, right)) < 3:
+        return None                                  # a mount goes round the picture; a dark sky and ground do not
+    if max(top, bottom) > 0.15 * h or max(left, right) > 0.15 * w or \
+            (h - top - bottom) * (w - left - right) < 0.6 * h * w:
+        return None
+    sx, sy = im.width / w, im.height / h
+    pad = 2                                          # a hair more, so no dark line survives at the edge
+    return (round((left + (pad if left else 0)) * sx), round((top + (pad if top else 0)) * sy),
+            round(im.width - (right + (pad if right else 0)) * sx), round(im.height - (bottom + (pad if bottom else 0)) * sy))
+
+
+def _fitted_still(source, W: int, H: int, fit: str, trim: bool = False) -> Path:
     """The still, colour-corrected and shrunk to just cover (or fit inside) the W x H frame, cached. A 12 MP
     photo held at full size in a filter graph costs hundreds of MB; at frame size it costs a few (T11).
     Never enlarged here: FFmpeg's scale does that, so small pictures are not resampled twice."""
@@ -27,7 +55,7 @@ def _fitted_still(source, W: int, H: int, fit: str) -> Path:
     from . import _decode, cache
     src = _decode.as_png(source)
     st = Path(src).stat()
-    h = hashlib.sha256(f"{Path(src).resolve()}|{st.st_size}|{st.st_mtime_ns}|{W}x{H}|{fit}".encode()).hexdigest()[:24]
+    h = hashlib.sha256(f"{Path(src).resolve()}|{st.st_size}|{st.st_mtime_ns}|{W}x{H}|{fit}|{trim}".encode()).hexdigest()[:24]
     out = cache.root() / "fitted" / f"{h}.png"
     if out.exists():
         return out
@@ -35,10 +63,14 @@ def _fitted_still(source, W: int, H: int, fit: str) -> Path:
         with Image.open(src) as f:
             from PIL import ImageOps
             im: Image.Image = _color.to_srgb(ImageOps.exif_transpose(f))
+            box = _border_box(im) if trim else None
+            if box:
+                im = im.crop(box)
             w, h_ = im.size
             r = (max if fit == "cover" else min)(W / w, H / h_)
-            if r >= 1:
+            if r >= 1 and not box:
                 return Path(src)                   # already no bigger than the frame
+            r = min(r, 1.0)
             im = im.convert("RGBA" if "A" in im.getbands() else "RGB").resize(
                 (max(1, round(w * r)), max(1, round(h_ * r))), Image.Resampling.LANCZOS)
             out.parent.mkdir(parents=True, exist_ok=True)
@@ -147,7 +179,7 @@ def plan(tl, output, *, overwrite: bool = False) -> Plan:
             length = s.seconds + pre + post
             pad_head = pad_tail = 0.0
             if s.still:
-                ins += ["-loop", "1", "-framerate", R, "-t", f"{length:.4f}", "-i", str(_fitted_still(s.source, W, H, fit))]
+                ins += ["-loop", "1", "-framerate", R, "-t", f"{length:.4f}", "-i", str(_fitted_still(s.source, W, H, fit, get().trim_borders))]
             else:
                 head = min(pre, s.start)
                 pad_head = pre - head                       # not enough clip before: hold the first frame
@@ -155,8 +187,21 @@ def plan(tl, output, *, overwrite: bool = False) -> Plan:
                 ins += ["-ss", f"{s.start - head:.4f}", "-t", f"{s.seconds + head + post - pad_tail:.4f}", "-i", s.source]
             if fit == "cover":
                 shape = f"scale={W}:{H}:force_original_aspect_ratio=increase:{_color.to709()},crop={W}:{H}"
+            elif fit == "blur":
+                # the whole picture, sharp, over a darker blurred copy of itself filling the frame; the copy is
+                # blurred at a quarter of the size, which looks the same and costs a sixteenth (0.1.2)
+                qw, qh = max(2, W // 4 // 2 * 2), max(2, H // 4 // 2 * 2)
+                shape = (f"split=2[f{j}][b{j}];[b{j}]scale={qw}:{qh}:force_original_aspect_ratio=increase:{_color.to709()},"
+                         f"crop={qw}:{qh},gblur=sigma={max(8, qw // 12)},scale={W}:{H},eq=brightness=-0.12:saturation=0.85[g{j}];"
+                         f"[f{j}]scale={W}:{H}:force_original_aspect_ratio=decrease:{_color.to709()}[h{j}];"
+                         f"[g{j}][h{j}]overlay=(W-w)/2:(H-h)/2")
             else:
                 shape = f"scale={W}:{H}:force_original_aspect_ratio=decrease:{_color.to709()},pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:black"
+            if s.still and get().still_motion == "push":
+                # a slow push-in: the fitted frame grows 6% over the shot and is cropped back to W x H. The whole
+                # picture is resampled every frame, so it moves smoothly, without zoompan's whole-pixel steps
+                z = f"(1+0.06*t/{length:.4f})"
+                shape += (f",scale=w='trunc({W}*{z}/2)*2':h='trunc({H}*{z}/2)*2':eval=frame,crop={W}:{H}")
             hold = ""
             if pad_head > 0 or pad_tail > 0:
                 hold = f",tpad=start_duration={pad_head:.4f}:start_mode=clone:stop_duration={pad_tail:.4f}:stop_mode=clone"
@@ -206,10 +251,15 @@ def plan(tl, output, *, overwrite: bool = False) -> Plan:
                      f"fade=t=out:st={end - fade}:d={fade}:alpha=1[t{j}]")
         graph.append(f"[{last}][t{j}]overlay=0:0:enable='between(t,{ti.at},{end})':format=auto[o{j}]")
         last, k = f"o{j}", k + 1
+    pf = min(get().picture_fade, tl.duration / 4)
+    if pf > 0:   # up from black and down to black, titles with it, as a film opens and closes (0.1.2)
+        graph.append(f"[{last}]fade=t=in:st=0:d={pf:.3f},fade=t=out:st={tl.duration - pf:.3f}:d={pf:.3f}[ends]")
+        last = "ends"
     has_sound = tl.music is not None or any(s.sound for s in tl.shots)
     ends = tl._song_runs_out()
     tl.notes = list(getattr(tl, "_kept", [])) + ([ends[1]] if ends else []) + [f"shot {j} shows the same picture as shot {i} ({Path(tl.shots[j - 1].source).name} and "
                   f"{Path(tl.shots[i - 1].source).name})" for i, j in tl.repeats()] + title_notes
+    tl.notes = list(dict.fromkeys(tl.notes))   # a note kept while building and found again here is said once
     plan = Plan(f"render a {tl.duration:.1f} s cut of {n} shots to {out.name}", overwrite=overwrite)
 
     def run():
@@ -236,7 +286,8 @@ def plan(tl, output, *, overwrite: bool = False) -> Plan:
             if has_sound:
                 wav = Path(tmp) / "mix.wav"
                 lossy = out.suffix.lower() in (".mp4", ".m4v")
-                # AAC overshoots peaks by up to about 1 dB, so lossy files get that much more headroom
+                # AAC overshoots peaks, often by about 1 dB, so lossy files get that much more headroom; transient-heavy
+                # music can overshoot further, which _hold_aac_peaks measures and corrects after the encode (0.1.2)
                 tl._mix(wav, get().ceiling_db - 1.0 if lossy else None)
                 cmd += ["-i", str(wav)]
                 maps += ["-map", f"{k}:a"]
@@ -256,6 +307,13 @@ def plan(tl, output, *, overwrite: bool = False) -> Plan:
             if r.returncode != 0:
                 part.unlink(missing_ok=True)
                 raise RuntimeError(f"FFmpeg could not render the cut: {r.stderr.strip()[-500:]}")
+            if has_sound and acodec[1] == "aac":
+                try:
+                    _hold_aac_peaks(tl, part, wav, venc_copy=["-c:v", "copy"],
+                                    remix=lambda c: tl._mix(wav, c), mixed_at=get().ceiling_db - 1.0)
+                except BaseException:
+                    part.unlink(missing_ok=True)
+                    raise
             part.replace(out)
         plan.check = tl.check(out)   # the finished file, judged like any film
         tl.notes += [f"after render, {r.kind} at {r.start_s:.2f} s: {r.detail}" for r in plan.check.problems.itertuples()]
@@ -265,3 +323,48 @@ def plan(tl, output, *, overwrite: bool = False) -> Plan:
                            f"encode once to {out.suffix}", [str(out)], est_seconds=tl.duration * 1.2, run=run))
     plan.notes = tl.notes            # the same list: notes the check adds after apply() show too
     return plan
+
+
+def _aac_true_peak(path: Path) -> float | None:
+    """The finished file's true peak in dBTP, measured on its decoded sound as the critic measures it."""
+    r = _ff.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(path), "-map", "0:a:0", "-af", "ebur128=peak=true",
+                 "-f", "null", "-"], capture_output=True, text=True)
+    import re
+    m = re.findall(r"Peak:\s+(-?[\d.]+|-inf)", r.stderr[r.stderr.rfind("Summary:"):])
+    return None if not m or m[-1] == "-inf" else float(m[-1])
+
+
+def _hold_aac_peaks(tl, part: Path, wav: Path, *, venc_copy: list[str], remix=None, mixed_at: float | None = None,
+                    tries: int = 2) -> None:
+    """Measure after encoding, then correct: AAC can push peaks of transient-heavy music 1.5 dB or more past the
+    mix (the explainer's song went to -0.3 dBTP from a -2 dBTP mix). When the encoded file is over the theme's
+    ceiling, the limiter runs again that much lower (`remix`), so only the peaks come down and the loudness holds,
+    and only the sound is encoded again; the picture is copied untouched, so the video is still encoded once.
+    Without `remix` the whole sound is lowered instead."""
+    ceiling = get().ceiling_db
+    lowered = 0.0
+    for _ in range(tries):
+        tp = _aac_true_peak(part)
+        if tp is None or tp <= ceiling:
+            break
+        lowered += tp - ceiling + 0.2
+        if remix is not None and mixed_at is not None:
+            mixed = ("limited peaks", "held ", "-")            # the earlier mix's notes, replaced by the new mix's
+            tl.notes[:] = [n for n in tl.notes if not (n.startswith(mixed) and ("dBFS" in n or "LUFS" in n))]
+            remix(mixed_at - lowered)                       # the limiter, that much lower: peaks only
+            af = []
+        else:
+            af = ["-af", f"volume=-{lowered:.2f}dB"]
+        fixed = part.with_name(part.name + ".peaks" + part.suffix)
+        r = _ff.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", str(part), "-i", str(wav),
+                     "-map", "0:v:0", "-map", "1:a:0", *venc_copy, *af,
+                     "-c:a", "aac", "-b:a", "320k", "-movflags", "+faststart", str(fixed)],
+                    capture_output=True, text=True)
+        if r.returncode != 0:
+            fixed.unlink(missing_ok=True)
+            raise RuntimeError(f"FFmpeg could not lower the sound's peaks: {r.stderr.strip()[-300:]}")
+        fixed.replace(part)
+    if lowered:
+        how = "its peaks limited" if remix is not None else "the sound lowered"
+        tl.notes.append(f"AAC pushed the peaks over {ceiling:.0f} dBTP, so {how} {lowered:.1f} dB more and the "
+                        f"sound encoded again (the picture was copied, not encoded again)")

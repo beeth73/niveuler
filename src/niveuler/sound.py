@@ -38,7 +38,7 @@ PULSE_MIN = 0.2
 # The same test inside 8 s windows (median over the song) reads higher on everything, so it has its own bar.
 # Measured (D50): non-music windows up to 0.114 (dense random hits); drifting or swung music 0.34 and up.
 PULSE_MIN_LOCAL = 0.25
-FORMAT = 7  # 7: pulse judged in windows, tempo changes kept. 6: no beats without a pulse. 5: curve has "busy" (onset density) for pacing. Bump whenever the analysis changes, so old cached maps are recomputed (D21)
+FORMAT = 9  # 9: harmony cuts look 0.6 s either side for the attack. 8: harmony changes as phrases when there is no beat (classical, ambient; 0.1.2). 7: pulse judged in windows, tempo changes kept. 6: no beats without a pulse. 5: curve has "busy" (onset density) for pacing. Bump whenever the analysis changes, so old cached maps are recomputed (D21)
 
 
 # ---------------------------------------------------------------- analysis
@@ -258,6 +258,10 @@ class SongMap(Result):
             return ("at " + ", ".join(f"{t:.1f}" for t in ts[:8]) + (" ..." if len(ts) > 8 else "") + " s") if ts \
                 else "none found"
         cached = " (from cache)" if self.cached else ""
+        if not self.beats and self.phrases:
+            return (f"{Path(self.path).name}: {self.duration_s:.1f} s, no steady beat (slow or free time), so cuts "
+                    f"follow the harmony instead{cached}\n  {len(self.phrases)} harmony changes: {at(self.phrases)}\n"
+                    f"  cut on them with tl.snap(\"phrase\")")
         if not self.beats:
             return (f"{Path(self.path).name}: {self.duration_s:.1f} s, no beat found (silence, speech or no steady "
                     f"pulse), so cuts cannot follow it{cached}")
@@ -269,6 +273,31 @@ class SongMap(Result):
                 f"{len(self.bars)} bars{cached}{changes}\n"
                 f"  phrase changes: {at(self.phrases)}\n"
                 f"  drops: {at(self.drops)}")
+
+
+def _harmony_changes(S: np.ndarray, oe: np.ndarray, block_s: float = 0.5, min_gap_s: float = 3.0) -> list[float]:
+    """Where the harmony moves, for music with no beat to cut on (a slow piano piece, a choir, ambient): Foote
+    novelty on pitch-class energy in half-second blocks, each change moved to the strongest note attack within
+    0.6 s, so a cut lands with the new chord rather than just before it (0.1.2)."""
+    nb = max(1, int(round(block_s * FPS)))
+    F = _features(S)[:, :12]                                   # harmony only: timbre barely moves in a solo piece
+    n = len(F) // nb
+    if n < 16:
+        return []
+    Fb = F[:n * nb].reshape(n, nb, 12).mean(1)
+    nov = _novelty(Fb, half=4)
+    gap = max(1, int(round(min_gap_s / block_s)))
+    idx = _peaks(nov, min_gap=gap, thresh=nov.mean() + 0.3 * nov.std())
+    reach = int(0.6 * FPS)      # a half-second block can centre a change late: look either side
+    out = []
+    for i in idx:
+        c = int(i * nb + nb // 2)
+        a, b = max(0, c - reach), min(len(oe), c + reach + 1)
+        if b <= a:
+            out.append(round(c / FPS, 3))
+            continue
+        out.append(round(float((a + int(np.argmax(oe[a:b]))) / FPS), 3))   # the new chord's own attack
+    return sorted(set(out))
 
 
 def analyze(path, *, bpm_range: tuple[float, float] = (70, 180)) -> SongMap:
@@ -339,6 +368,8 @@ def analyze(path, *, bpm_range: tuple[float, float] = (70, 180)) -> SongMap:
                 i = j + 1
             else:
                 i += 1
+    if not beats and dur >= 20:
+        phrases = _harmony_changes(S, oe)
     step = int(0.5 * ASR)
     t = np.arange(0, len(y), step)
     db = [20 * np.log10(np.sqrt(np.mean(y[i:i + step] ** 2)) + 1e-9) for i in t]

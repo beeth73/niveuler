@@ -188,6 +188,9 @@ def allowed_for_agents(path) -> tuple[bool, str]:
     folder's Library (keys, mail, browser data live there). Letter case is ignored where the file
     system ignores it (review finding 2)."""
     p = Path(path).expanduser().resolve()
+    from . import cache
+    if _inside(p, (cache.root() / "examples").expanduser().resolve()):
+        return True, ""      # niveuler's own drawn example media: nobody's private files (0.1.2; refused before)
     if any(part.startswith(".") and part not in (".", "..") for part in p.parts):
         return False, f"{p} is inside a hidden folder"
     if _inside(p, Path.home() / "Library"):

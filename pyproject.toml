@@ -82,6 +82,7 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "src/niveuler/__init__.py" = ["F401"]   # modules imported so `nl.<module>` works
+"docs/notebooks/*.ipynb" = ["S310"]     # they fetch fixed https addresses (The Met, Wikimedia Commons)
 
 [tool.coverage.run]
 # Runs inside Blender's own Python, started by niveuler.effects; tested only where Blender is installed.

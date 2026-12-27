@@ -4,6 +4,7 @@
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 """Test media made on the fly: no real photos or videos in the repo."""
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -31,10 +32,37 @@ needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None or shutil.which
                                   reason="ffmpeg/ffprobe not installed")
 
 
+@pytest.fixture(scope="session")
+def _examples_once(tmp_path_factory):
+    """The example media, drawn once per test session (about 10 s since 0.1.2's drawn landscapes); each test then
+    gets its own copy, so no test sees another's cache."""
+    root = tmp_path_factory.mktemp("examples-once")
+    if shutil.which("ffmpeg") is None:
+        return None
+    mp = pytest.MonkeyPatch()
+    mp.setenv("NIVEULER_CACHE", str(root))
+    mp.setenv("NIVEULER_CONFIG", str(tmp_path_factory.mktemp("examples-config")))
+    try:
+        import niveuler as nl
+        for name in nl.examples.NAMES:
+            nl.example(name)
+    finally:
+        mp.undo()
+    return root / "examples"
+
+
 @pytest.fixture(autouse=True)
-def _private_cache(tmp_path_factory, monkeypatch):
+def _private_cache(tmp_path_factory, monkeypatch, _examples_once):
     """Every test gets its own cache root, never the user's real ~/.cache/niveuler."""
-    monkeypatch.setenv("NIVEULER_CACHE", str(tmp_path_factory.mktemp("cache")))
+    cache = tmp_path_factory.mktemp("cache")
+    if _examples_once is not None and _examples_once.is_dir():
+        def link(src, dst):                    # hard links: ~300 tests x 15 MB of copies filled a disk once
+            try:
+                os.link(src, dst)
+            except OSError:
+                shutil.copy2(src, dst)
+        shutil.copytree(_examples_once, cache / "examples", copy_function=link)
+    monkeypatch.setenv("NIVEULER_CACHE", str(cache))
     monkeypatch.setenv("NIVEULER_CONFIG", str(tmp_path_factory.mktemp("config")))   # never the user's real config
     monkeypatch.setenv("NIVEULER_MEDIA_ROOTS", str(tmp_path_factory.getbasetemp()))  # agents may read test folders only
     import niveuler.plan

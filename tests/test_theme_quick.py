@@ -3,6 +3,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -311,7 +312,7 @@ def test_copies_finds_transcodes_keeps_the_original_and_spares_lookalikes(tmp_pa
 def test_presets_set_what_a_destination_needs():
     nl.set_theme("instagram")
     t = nl._theme_module.get()
-    assert t.frame == (1080, 1920) and t.fit == "cover" and t.master == ".mp4"
+    assert t.frame == (1080, 1920) and t.fit == "blur" and t.master == ".mp4"
     assert nl.Timeline().size == (1080, 1920) and nl.Timeline().fps == 30.0
     nl.set_theme("broadcast", title_color="#fff3dc")
     assert nl._theme_module.get().loudness == -23.0 and nl._theme_module.get().title_color == "#fff3dc"
@@ -534,8 +535,13 @@ def test_loading_timeline_json_checks_every_value(tmp_path, monkeypatch):
         change(d)
         with pytest.raises(ValueError):
             nl.Timeline.load(d)
-    monkeypatch.setenv("NIVEULER_MEDIA_ROOTS", str(tmp_path))       # the example photo is outside this
+    mine = tmp_path / "mine"                                         # a person's own photo, not niveuler's example
+    mine.mkdir()
+    shutil.copy(photo, mine / "photo.jpg")
+    own = nl.Timeline(size=(320, 180)).add(mine / "photo.jpg", seconds=2).to_dict()
+    monkeypatch.setenv("NIVEULER_MEDIA_ROOTS", str(tmp_path / "elsewhere"))   # the photo is outside this
     with pytest.raises(ValueError, match="outside"):
-        nl.Timeline.load(good, from_agent=True)
-    monkeypatch.setenv("NIVEULER_MEDIA_ROOTS", str(photo.parent))
-    assert nl.Timeline.load(good, from_agent=True).duration == 2
+        nl.Timeline.load(own, from_agent=True)
+    monkeypatch.setenv("NIVEULER_MEDIA_ROOTS", str(mine))
+    assert nl.Timeline.load(own, from_agent=True).duration == 2
+    assert nl.Timeline.load(good, from_agent=True).duration == 2       # niveuler's own examples are always readable

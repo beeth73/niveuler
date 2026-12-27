@@ -4,6 +4,24 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+### Added
+- `nl.help()` and `niveuler help TOPIC`: eleven topics, each call's line read from its own docstring, so the help cannot drift from the code; a typo is answered with the nearest topic.
+- Music with no beat (a slow piano piece, a choir, ambient) is cut on its harmony: `sound.analyze` finds where the chords move and offers those as phrases, each on the new chord's attack, so `snap("phrase")` works on Beethoven as it does on pop.
+- Theme settings for stills and endings: `still_motion="push"` (a smooth 6% push-in), `fit="blur"` (a picture of another shape shown whole over a soft copy of itself; the instagram and youtube presets use it), `trim_borders=True` (the plain mount round a scan or museum photograph is cut away, and nothing else), and `picture_fade` (the film fades up from black and down to it).
+- Generic font names for titles and cards: `font="serif"`, `"sans"`, `"display"` or `"mono"`, each the best such face the machine has, so one notebook looks right on macOS, Windows and Linux.
+- `nl.strip(film)`: a finished film as a strip of timed frames, inline in Jupyter.
+- A notebook, `docs/notebooks/moonlight.ipynb`, with an offline HTML page that plays its film: eleven paintings from The Met's Open Access collection cut to a public-domain recording of Beethoven's Adagio sostenuto, with every file linked and the commands to fetch them. It keeps its media and films in a `moonlight/` folder beside it.
+- The example media are drawn landscapes (mountains at dusk, a lake at dawn, hills that pan at golden hour) instead of gradients; examples are cache version 6.
+
+### Fixed
+- FFmpeg's AAC encoder pushed transient peaks up to 1.7 dB over the ceiling; the film is now measured after encoding and its sound limited again where needed, with the picture copied, not encoded again.
+- A title on a shot ignored the `at` and `seconds` it was given and always filled the shot; it now keeps them, inside the shot, and fills the shot only when given no timing.
+- The repeat check took title cards on one background, and two moments of one clip, for repeated pictures.
+- The critic called the last frame of a fade to black a flash shot.
+- `print(lib)` showed a column of hashes: the table now leads with path, kind and date.
+- Agents were refused niveuler's own example media; the critic now says plainly when a film is missing.
+- Each test drew the example media again; they are drawn once per run and linked, so the suite takes under two minutes again.
+
 ## [0.1.1] - 2026-12-26
 
 ### Security

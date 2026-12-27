@@ -255,9 +255,32 @@ def cover(text: str, *, bold: bool = False, prefer: tuple[str, ...] = (), font=N
 FONT_SUFFIXES = (".ttf", ".otf", ".ttc", ".otc", ".woff", ".woff2")
 
 
+# Generic families (0.1.2): a style asked for by kind, resolved to the best face this machine has, so one notebook
+# looks right on macOS, Windows and Linux without naming a font only one of them ships.
+GENERIC = {
+    "serif": ["Cormorant Garamond", "EB Garamond", "Baskerville", "Iowan Old Style", "Hoefler Text", "Georgia",
+              "Noto Serif", "DejaVu Serif", "Liberation Serif", "Times New Roman"],
+    "sans": ["Inter", "Avenir Next", "Helvetica Neue", "Segoe UI", "Noto Sans", "DejaVu Sans", "Liberation Sans", "Arial"],
+    "display": ["Didot", "Bodoni 72", "Playfair Display", "Big Caslon", "Baskerville", "Georgia", "Noto Serif Display",
+                "DejaVu Serif"],
+    "mono": ["SF Mono", "Menlo", "JetBrains Mono", "Cascadia Mono", "Consolas", "DejaVu Sans Mono", "Courier New"],
+}
+
+
+def generic(kind: str) -> str | None:
+    """The installed family niveuler uses for "serif", "sans", "display" or "mono"; None if it has none."""
+    have = {f.family.casefold(): f.family for f in faces()}
+    return next((have[n.casefold()] for n in GENERIC.get(kind.casefold(), []) if n.casefold() in have), None)
+
+
 def _face_from(font, bold: bool = False) -> Face:
     """A font file (from Python code), or an installed font by family name such as "Noto Sans" (the only
     form a saved or agent-made title may use; QA round 3, finding 5)."""
+    if isinstance(font, str) and font.strip().casefold() in GENERIC:
+        found = generic(font.strip())
+        if found is None:
+            raise ValueError(f"no {font.strip()} font is installed here; nl.fonts.available() lists the fonts")
+        font = found
     if isinstance(font, str) and not any(c in font for c in "/\\") and not font.lower().endswith(FONT_SUFFIXES):
         same = [f for f in faces() if f.family.casefold() == font.strip().casefold()]
         if not same:

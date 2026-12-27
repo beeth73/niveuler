@@ -78,7 +78,7 @@ def main() -> None:
     chart.save(OUT / "scores.png", optimize=True)
     lines += ["## How usable each moment is", "", "```python", 'nl.scoring.clip("clip.mp4")', "```", "",
               "![scores](gallery/scores.png)", "",
-              "The example clip is a smooth gradient with no fine detail, so its sharpness is 0; real footage moves all four lines.", ""]
+              "The example clip is a drawn landscape with a slow pan; real footage moves all four lines more.", ""]
 
     review = nl.critique.review(nl.example("clip"))
     lines += ["## A review", "", "```python", 'print(nl.critique.review("clip.mp4"))', "```", "", "```text",

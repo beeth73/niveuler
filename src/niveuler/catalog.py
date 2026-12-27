@@ -24,9 +24,11 @@ import pandas as pd
 from . import _probe, cache, plan
 from ._progress import progress
 
+# What a person reads first leads (0.1.2): with the 64-character hash first, pandas showed `print(lib)` as a
+# column of hashes (and pandas shows both ends of a wide table, so the hash sits in the middle), "..." and "error", which told a newcomer nothing.
 COLUMNS = [
-    "id", "path", "kind", "ext", "bytes", "mtime", "taken_at",
-    "w", "h", "orientation", "fps", "dur_s", "vcodec", "acodec", "sample_rate", "channels", "error",
+    "path", "kind", "taken_at", "w", "h", "dur_s", "fps", "id", "mtime", "orientation", "vcodec",
+    "acodec", "sample_rate", "channels", "ext", "bytes", "error",
 ]
 _CACHE_NAME = "catalog.json"
 _FORMAT = 1  # bump when the cached record layout changes; old caches are then ignored

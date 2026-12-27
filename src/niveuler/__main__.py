@@ -79,7 +79,16 @@ def main(argv: list[str] | None = None) -> int:
         print(integrations.available())
         return 0
     if cmd in ("help", "-h", "--help"):
+        if cmd == "help" and len(args) > 1:            # niveuler help cut: the same as nl.help("cut") (0.1.2)
+            from . import _help
+            try:
+                print(_help.text(args[1]))
+            except ValueError as e:
+                print(f"niveuler: {e}", file=sys.stderr)
+                return 2
+            return 0
         print(__doc__)
+        print("  niveuler help [TOPIC]   what niveuler can do, by topic (the same as nl.help() in Python)")
         return 0
     print(f"niveuler: unknown command {cmd!r}\n", file=sys.stderr)
     print(__doc__, file=sys.stderr)

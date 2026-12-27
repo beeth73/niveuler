@@ -249,8 +249,13 @@ def test_newcomer_retest_findings(tmp_path):
     assert "song ends" not in set(lib.nl.timeline(song=nl.example("song"), seconds=2).review().issues.kind)
     with pytest.raises(ValueError, match="pass on='phrase'"):
         tl.dissolve("phrase")
-    tl.title("Hi", at=0.5, seconds=3, shot=1)
-    assert any("filling its shot (asked: 0.50 s for 3.00 s)" in n for n in tl._fitted_titles()[1])
+    tl.title("Hi", shot=1)                                       # no timing given: it fills its shot, and says so
+    assert any("filling its shot" in n for n in tl._fitted_titles()[1])
+    tl.titles.clear()
+    tl.title("Hi", at=0.5, seconds=3, shot=1)          # timing given: kept, inside the 2 s shot (0.1.2; was ignored)
+    kept, notes = tl._fitted_titles()
+    assert round(float(kept[0].at), 2) == 0.5 and kept[0].at + kept[0].seconds <= tl.shots[0].seconds
+    assert any("kept inside it" in n for n in notes)
     schema = next(t for t in mcp.tool_list() if t["name"] == "propose_cut")["inputSchema"]["properties"]
     assert schema["titles"]["items"]["maxItems"] == 3 and schema["preset"]["description"].endswith("1920x1080.")
     cut = [(t["name"], k) for t in mcp.tool_list() for k, v in t["inputSchema"]["properties"].items()

@@ -19,3 +19,6 @@ dist/
 coverage.xml
 htmlcov/
 site/
+
+# what the notebooks download and make (paintings, music, films), kept beside them
+docs/notebooks/*/

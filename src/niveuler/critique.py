@@ -137,7 +137,12 @@ def review(path: str | os.PathLike, rules: Rules = Rules()) -> Review:
     """Decode a film once and report what a careful viewer would object to."""
     from ._probe import av_fields
 
+    # a black run ending this close to the end is the fade out: blackdetect stops on the last frame's start, and
+    # the sound often runs a frame past the picture, so 0.05 s read the final frame as a flash shot (0.1.2)
+    END = 0.15
     path = os.fspath(path)
+    if not os.path.isfile(path):
+        raise FileNotFoundError(f"{path} is not a file")   # not FFmpeg's "file:...: No such file" (0.1.2)
     info = av_fields(path)
     dur = info["dur_s"]
     p = _parse(_run_ffmpeg(path, rules, has_audio=info["acodec"] is not None))
@@ -145,16 +150,17 @@ def review(path: str | os.PathLike, rules: Rules = Rules()) -> Review:
     # edges of every black run count as cuts too. Edges within 0.1 s of a found cut are merged.
     cuts = list(p["cuts"])
     for t in (x for run in p["blacks"] for x in run):
-        if 0.05 < t < (dur or float("inf")) - 0.05 and all(abs(t - c) > 0.1 for c in cuts):
+        if 0.05 < t < (dur or float("inf")) - END and all(abs(t - c) > 0.1 for c in cuts):
             cuts.append(round(t, 3))
     p["cuts"] = sorted(cuts)
     rows = []
 
     def overlaps_black(a, b):
-        return any(bs <= a + 0.05 and b <= be + 0.05 for bs, be in p["blacks"])
+        return any(bs <= a + 0.05 and (b <= be + 0.05 or (dur is not None and be >= dur - END))
+                   for bs, be in p["blacks"])
 
     for bs, be in p["blacks"]:
-        edge = bs <= 0.05 or (dur is not None and be >= dur - 0.05)
+        edge = bs <= 0.05 or (dur is not None and be >= dur - END)
         if not edge:  # black at the very start or end is a fade, not a problem
             rows.append((bs, be, "black", f"{be - bs:.2f} s of black mid-film (a dip to black, or a gap?)"))
     edges = [0.0] + p["cuts"] + ([dur] if dur else [])

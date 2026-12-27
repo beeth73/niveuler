@@ -6,12 +6,12 @@
 """Example media, made on this machine, so every example and tutorial runs without anyone's own footage
 (decision D29, after seaborn's load_dataset).
 
-    >>> clip = nl.example("clip")      # 6 s, 1280x720, 25 fps, with sound
+    >>> clip = nl.example("clip")      # 6 s, 1280x720, 25 fps, with sound: hills at golden hour
     >>> song = nl.example("song")      # 16 s at 120 BPM, quiet first half, a drop at 8 s
-    >>> photo = nl.example("photo")    # a 3:2 still
+    >>> photo = nl.example("photo")    # a 3:2 still: mountains at dusk (portrait: a lake at dawn, 2:3)
     >>> lib = nl.scan(nl.example("folder"))
 
-Nothing is downloaded: FFmpeg draws the pictures and numpy writes the sound, so the files are the same
+Nothing is downloaded: numpy draws the pictures (_scenes) and writes the sound, so the files are the same
 on every system, free of anyone's rights, and safe to put in bug reports.
 """
 from __future__ import annotations
@@ -21,11 +21,11 @@ from pathlib import Path
 
 import numpy as np
 
-from . import _ff, config
+from . import _ff, _scenes, config
 from . import audio, cache
 
 NAMES = ("clip", "song", "photo", "portrait", "folder")
-VERSION = 5
+VERSION = 6        # 6: drawn landscapes in place of gradients (0.1.2)
 
 
 def _dir() -> Path:
@@ -69,6 +69,23 @@ def _song(path: Path, sr: int = 48000, seconds: float = 16.0, bpm: float = 120.0
     audio.write_plan(np.stack([x, x], 1), path, overwrite=True).apply()   # path is a fresh temporary file
 
 
+def _clip(path: Path, w: int = 1280, h: int = 720, fps: int = 25, seconds: int = 6) -> None:
+    """The example clip: drawn frames piped to FFmpeg, with a soft 330 Hz tone for its sound."""
+    import subprocess
+    venc = ["-c:v", "libx264", "-crf", "18"] if "libx264" in _ff.encoders() else _ff.h264()
+    cmd = ["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}",
+           "-r", str(fps), "-i", "-", "-f", "lavfi", "-i", f"sine=f=330:d={seconds},volume=0.2", *venc,
+           "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", "-f", "mp4", str(path)]
+    with subprocess.Popen(cmd, stdin=subprocess.PIPE) as p:
+        assert p.stdin is not None
+        n = fps * seconds
+        for k in range(n):
+            p.stdin.write(_scenes.draw(w, h, _scenes.GOLDEN, seed=7, t=k / (n - 1), sun_x=0.3).tobytes())
+        p.stdin.close()
+    if p.returncode != 0:
+        raise RuntimeError("FFmpeg could not make the example clip")
+
+
 def example(name: str = "clip") -> Path:
     """The path to an example file, made on this machine the first time it is asked for, then kept in the cache:
     "clip" (a 6 s video with sound), "song" (16 s at 120 BPM, with a drop), "photo", "portrait", or "folder"
@@ -89,17 +106,15 @@ def example(name: str = "clip") -> Path:
         return out
     tmp = config.temp_beside(out)
     if name == "clip":
-        # a slow sunrise-coloured gradient with drifting light, and a soft tone: something with motion and sound
-        _ffmpeg("-f", "lavfi", "-i", "gradients=s=1280x720:r=25:d=6:c0=0x1d2b53:c1=0xff9e5e:x0=0:y0=0:x1=1280:y1=720:speed=0.02:seed=11",
-                "-f", "lavfi", "-i", "sine=f=330:d=6,volume=0.2",
-                *(["-c:v", "libx264", "-crf", "18"] if "libx264" in _ff.encoders() else _ff.h264()), "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(tmp))
+        # golden hour over hills that drift with parallax while the sun climbs, and a soft tone: motion and sound
+        _clip(tmp)
     elif name == "song":
         _song(tmp)
     elif name in ("photo", "portrait"):
-        w, h = (1500, 1000) if name == "photo" else (1000, 1500)
-        # every colour and position given: FFmpeg picks random ones for anything left out
-        _ffmpeg("-f", "lavfi", "-i", f"gradients=s={w}x{h}:n=3:c0=0x0f3d3e:c1=0xe8c07d:c2=0xc8402e:"
-                f"x0={w // 5}:y0={h // 6}:x1={w}:y1={h}:type=linear:seed=4", "-frames:v", "1",
-                "-q:v", "2", str(tmp))
+        from PIL import Image
+        frame = (_scenes.draw(1500, 1000, _scenes.DUSK, seed=4) if name == "photo" else   # mountains at dusk
+                 _scenes.draw(1000, 1500, _scenes.DAWN, seed=9, water=True, sun_x=0.5, sun_y=0.30, horizon=0.6,
+                              layers=3))                                                    # a lake at dawn
+        Image.fromarray(frame).save(tmp, "JPEG", quality=92)
     tmp.replace(out)
     return out

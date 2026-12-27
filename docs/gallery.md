@@ -27,7 +27,7 @@ nl.scoring.clip("clip.mp4")
 
 ![scores](gallery/scores.png)
 
-The example clip is a smooth gradient with no fine detail, so its sharpness is 0; real footage moves all four lines.
+The example clip is a drawn landscape with a slow pan; real footage moves all four lines more.
 
 ## A review
 

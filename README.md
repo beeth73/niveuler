@@ -59,7 +59,7 @@ nl.picture.drift("fort.jpg", "fort_graded.png")   # did the grade go too far?
 print(nl.critique.review("film.mp4"))             # what a careful viewer would object to
 ```
 
-Results print in words for people (`str()`) and turn into JSON for code (`to_dict()`); measurements such as `nl.picture.measure` are plain dictionaries. No examples need your own footage: `nl.example("clip" | "song" | "photo" | "portrait" | "folder")` makes sample media on your machine.
+Results print in words for people (`str()`) and turn into JSON for code (`to_dict()`); measurements such as `nl.picture.measure` are plain dictionaries. No examples need your own footage: `nl.example("clip" | "song" | "photo" | "portrait" | "folder")` makes sample media on your machine. Lost? `nl.help()` maps what niveuler can do, `nl.help("cut")` opens one topic, and `niveuler help cut` does the same in a terminal.
 
 ## Make a cut
 
@@ -105,6 +105,18 @@ One call for the common jobs, each returning a plan you read before `apply()`:
 nl.title("clip.mp4", "सह्याद्री, पावसात").apply()          # a title over a clip
 nl.subtitle("talk.mp4", burn=True).apply()               # transcribed on this machine, drawn in
 nl.light("IMG_0412.RW2", "glint").apply()                # real light from Blender, laid on top
+```
+
+## A whole film, step by step: Moonlight
+
+<a href="https://github.com/beeth73/niveuler/blob/main/docs/notebooks/moonlight.ipynb"><img alt="The opening of Moonlight: Harpignies' Moonrise with the title" src="https://raw.githubusercontent.com/beeth73/niveuler/main/docs/notebooks/moonlight.png" width="640"></a>
+
+Eleven moonlit paintings from The Met's Open Access collection, cut to a public-domain recording of the *Adagio sostenuto* from Beethoven's *Moonlight* Sonata. [The notebook](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/moonlight.ipynb) does all of it, with a note before every step. It fetches the paintings and the recording, linking every file and printing the commands to fetch them by hand. It cuts on the harmony, because the movement has no beat, and adds dissolves, slow push-ins, titles and credits. It trims the black mounts from the museum photographs, then renders the film, checks it and makes a 9:16 reel from the same cut. [moonlight.html](https://raw.githubusercontent.com/beeth73/niveuler/main/docs/notebooks/moonlight.html) is the same notebook as one offline page, with the film playable at the top: download it and open it in a browser.
+
+```bash
+pip install niveuler jupyterlab
+curl -LO https://raw.githubusercontent.com/beeth73/niveuler/main/docs/notebooks/moonlight.ipynb
+jupyter lab moonlight.ipynb
 ```
 
 ## How it works
@@ -160,6 +172,7 @@ Tests enforce each of these; [QA.md](https://github.com/beeth73/niveuler/blob/ma
 | [The overview, box by box](https://github.com/beeth73/niveuler/blob/main/docs/OVERVIEW.md) | The picture above, explained technically |
 | [How it works](https://github.com/beeth73/niveuler/blob/main/docs/HOW_IT_WORKS.md) | The design, with diagrams |
 | [Gallery](https://github.com/beeth73/niveuler/blob/main/docs/gallery.md) | Titles, contact sheets, scores and a review, made from the examples |
+| [Moonlight notebook](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/moonlight.ipynb) | A whole film from The Met's paintings and Beethoven, step by step, cut on the harmony and checked |
 | [Public API](https://github.com/beeth73/niveuler/blob/main/docs/API.md) | Which names are stable, and how they change |
 | [Quality criteria](https://github.com/beeth73/niveuler/blob/main/docs/QA.md) | Rules the code may never break, output targets, the release checklist |
 | [Decisions](https://github.com/beeth73/niveuler/blob/main/docs/DECISIONS.md) | Every behaviour, with the reason and the evidence |

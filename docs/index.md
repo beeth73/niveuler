@@ -39,6 +39,7 @@ The examples are generated on your machine and identical everywhere.
 - [The overview, box by box](OVERVIEW.md): the picture above, explained technically.
 - [How it works](HOW_IT_WORKS.md): the design, with diagrams of the parts, the render, the write rules and the agent boundary.
 - [Gallery](gallery.md): titles, contact sheets, scores and a review, made from the examples.
+- [Moonlight](notebooks/moonlight.ipynb): a whole film from The Met's paintings and Beethoven, step by step ([as one page](notebooks/moonlight.html)).
 - [Public API](API.md): which names are stable.
 - [Decisions](DECISIONS.md): every behaviour, with the reason and the evidence.
 - [Trials](TRIALS.md): what happened on real material.

@@ -155,3 +155,61 @@ def look(rows: pd.DataFrame, *, size: int = 220, cols: int | None = None, limit:
                       "kind": r.get("kind"), "note": note})
     df = pd.DataFrame(items, columns=["n", "short_id", "id", "path", "kind", "note"])
     return ContactSheet(sheet, df, max(0, len(rows) - n), cols)
+
+
+class FilmStrip(ContactSheet):
+    """Frames from a film side by side, each with its time: a finished cut at a glance, where a notebook or
+    a bug report cannot play video."""
+
+    kind = "film_strip"
+
+    def __init__(self, image: Image.Image, film: str, times: list[float], duration: float):
+        items = pd.DataFrame({"n": range(1, len(times) + 1), "short_id": [f"{t:.1f}s" for t in times],
+                              "path": [Path(film).name] * len(times), "note": [""] * len(times)})
+        super().__init__(image, items, 0, len(times))
+        self.film, self.times, self.duration = film, times, duration
+
+    def _fields(self) -> dict:
+        return {"film": Path(self.film).name, "times": self.times, "duration_s": self.duration,
+                "width": self.image.width, "height": self.image.height, "saved_to": self.saved_to}
+
+    def __str__(self) -> str:
+        return (f"film strip: {Path(self.film).name}, {self.duration:.1f} s, frames at "
+                + ", ".join(f"{t:.1f}" for t in self.times) + " s")
+
+
+def strip(film, *, frames: int = 6, height: int = 180) -> FilmStrip:
+    """A film strip of a finished film: `frames` pictures taken evenly through it (the middle of each
+    stretch, so no frame lands on a fade), each labelled with its time. Shows itself in Jupyter.
+
+        >>> nl.strip("film.mp4")                    # six frames
+        >>> nl.strip("reel.mp4", frames=8).save("reel-strip.png")
+    """
+    from .effects import _video_info
+    src = Path(film).expanduser().resolve()
+    if not src.is_file():
+        raise FileNotFoundError(f"{src} is not a file")
+    if not 1 <= int(frames) <= 24:
+        raise ValueError(f"frames must be 1 to 24, not {frames}")
+    if not 48 <= int(height) <= 1080:
+        raise ValueError(f"height must be 48 to 1080 pixels, not {height}")
+    frames, height = int(frames), int(height)
+    info = _video_info(src)
+    dur = float(info["dur"])
+    times = [dur * (k + 0.5) / frames for k in range(frames)]
+    width = max(2, round(height * info["w"] / info["h"]) // 2 * 2)
+    pad, label = 8, max(14, height // 9)
+    sheet = Image.new("RGB", (frames * (width + pad) + pad, height + label + 2 * pad), BG)
+    d = ImageDraw.Draw(sheet)
+    f = _font(max(11, label - 4))
+    for k, t in enumerate(times):
+        r = _ff.run(["ffmpeg", "-v", "error", "-nostdin", "-ss", f"{t:.3f}", "-i", str(src), "-frames:v", "1",
+                     "-vf", f"scale={width}:{height}", "-f", "image2pipe", "-vcodec", "png", "-"],
+                    capture_output=True)
+        x = pad + k * (width + pad)
+        if r.returncode == 0 and r.stdout:
+            sheet.paste(Image.open(io.BytesIO(r.stdout)).convert("RGB"), (x, pad))
+        else:
+            sheet.paste(_placeholder(width, "unreadable").resize((width, height)), (x, pad))
+        d.text((x, pad + height + 2), f"{t:.1f} s", fill=QUIET, font=f)
+    return FilmStrip(sheet, str(src), times, dur)

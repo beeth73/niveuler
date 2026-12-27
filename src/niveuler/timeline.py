@@ -50,6 +50,7 @@ class Title:
     seconds: float
     options: dict = field(default_factory=dict)
     shot: int | None = None     # pinned to this shot (1-based): it follows the shot when cuts move
+    within: bool = False        # with shot: `at` and `seconds` count from the shot's start, kept inside it (0.1.2)
 
 
 @dataclass
@@ -218,21 +219,23 @@ class Timeline(Result):
         _check_song_start(self.music)
         return self
 
-    def title(self, words: str, *, at: float = 0.5, seconds: float | None = None, shot: int | None = None,
+    def title(self, words: str, *, at: float | None = None, seconds: float | None = None, shot: int | None = None,
               **options) -> Timeline:
-        """A title at `at` seconds into the cut, in the house style; options go to text.card. With
-        `shot=n` it sits on shot n alone, in from its start and out before its end, and follows the shot
-        if snapping or edits move the cuts (a title that runs across a cut reads as a mistake)."""
+        """A title at `at` seconds into the cut (0.5 if not given), in the house style; options go to text.card.
+        With `shot=n` it sits on shot n alone and follows the shot if snapping or edits move the cuts (a title
+        that runs across a cut reads as a mistake): it fills the shot, or, given `at` or `seconds`, starts `at`
+        seconds into the shot and lasts `seconds`, kept inside it (0.1.2; before, it always filled the shot)."""
         if shot is not None and not 1 <= shot <= len(self.shots):
             raise ValueError(f"there is no shot {shot}: shots are 1 to {len(self.shots)}")
         if not isinstance(words, str):
             raise ValueError(f"title words must be text, not {type(words).__name__}")
-        at = _num("title at", at, 0.0, 10 * 24 * 3600.0)
+        within = shot is not None and (at is not None or seconds is not None)
+        at = _num("title at", 0.5 if at is None else at, 0.0, 10 * 24 * 3600.0)
         secs = _num("title seconds", pick(seconds, "title_seconds"), 0.0, MAX_SECONDS, lo_open=True)
         opts = _title_options(dict(options), self.size)
         from .text import check_fits
         check_fits(words, frame=self.size, **opts)          # refused now, not at render time
-        self.titles.append(Title(words, at, secs, opts, shot))
+        self.titles.append(Title(words, at, secs, opts, shot, within))
         return self
 
     @property
@@ -399,7 +402,11 @@ class Timeline(Result):
     def repeats(self, threshold: float = 0.035) -> list[tuple[int, int]]:
         """Pairs of shots (1-based) that show the same picture: the same file over overlapping time, or two
         files that look alike at the middle of each shot (an original and its copy). An accidental repeat
-        is the first thing a viewer notices."""
+        is the first thing a viewer notices.
+
+        Another moment of the same clip is a choice, not a repeat, so one file is judged only by its time. Two
+        files must match in both their tones and their edges (text, outlines), so title cards on one background,
+        or two quiet landscapes, are not taken for copies of each other (0.1.2)."""
         from . import _decode
         from .effects import _frame_at
         prints: list = []
@@ -407,20 +414,28 @@ class Timeline(Result):
             try:
                 if s.still:
                     with Image.open(_decode.as_png(s.source)) as _im:
-                        img = _im.convert("L").resize((32, 18), Image.Resampling.BOX)
+                        img = _im.convert("L").resize((64, 36), Image.Resampling.BOX)
                     prints.append(np.asarray(img, np.float32) / 255.0)
                 else:
-                    prints.append(_frame_at(Path(s.source), s.start + s.seconds / 2, 32, 18).mean(2))
+                    prints.append(_frame_at(Path(s.source), s.start + s.seconds / 2, 64, 36).mean(2))
             except Exception:
                 prints.append(None)
+
+        def edges(a):
+            return np.abs(np.diff(a, axis=0))[:, :-1] + np.abs(np.diff(a, axis=1))[:-1, :]
+
         out = []
         for j in range(len(self.shots)):
             for i in range(j):
                 a, b = self.shots[i], self.shots[j]
-                same_span = a.source == b.source and (a.still or (a.start < b.start + b.seconds and b.start < a.start + a.seconds))
-                alike = prints[i] is not None and prints[j] is not None and \
-                    float(np.abs(prints[i] - prints[j]).mean()) < threshold
-                if same_span or alike:
+                if a.source == b.source:
+                    hit = a.still or (a.start < b.start + b.seconds and b.start < a.start + a.seconds)
+                else:
+                    pa, pb = prints[i], prints[j]
+                    hit = pa is not None and pb is not None and \
+                        float(np.abs(pa - pb).mean()) < threshold and \
+                        float(np.abs(edges(pa) - edges(pb)).mean()) < threshold / 3
+                if hit:
                     out.append((i + 1, j + 1))
                     break
         return out
@@ -453,11 +468,12 @@ class Timeline(Result):
                 else:
                     info = _video_info(Path(s.source))
                     w, h = info["w"], info["h"]
-                k = min(W / w, H / h) if get().fit == "contain" else max(W / w, H / h)
+                k = max(W / w, H / h) if get().fit == "cover" else min(W / w, H / h)
                 fill = min(1.0, w * k * h * k / (W * H))
                 if get().fit == "contain" and fill < 0.6:
                     rows.append((a, b, "look", "small", f"shot {i + 1} fills {fill:.0%} of the frame "
-                                 f"({w}x{h} in {W}x{H}); theme fit='cover' would crop it to fill"))
+                                 f"({w}x{h} in {W}x{H}), the rest black; theme fit='blur' fills it with a soft copy "
+                                 f"of the picture, fit='cover' crops it"))
             except Exception:
                 pass
         for i, j in self.repeats():
@@ -588,6 +604,7 @@ class Timeline(Result):
             check_fits(t.words, frame=tl.size, **t.options)
             if t.shot is not None and not (isinstance(t.shot, int) and 1 <= t.shot <= len(shots)):
                 raise ValueError(f"title {i}: there is no shot {t.shot}")
+            t.within = bool(t.within) and t.shot is not None
         music = fields(Song, d["song"], "song") if d.get("song") else None
         if music is not None:
             music.start = _num("song start", music.start, 0.0, 10 * 24 * 3600.0)
@@ -642,6 +659,15 @@ class Timeline(Result):
                 a = starts[t.shot - 1]
                 length = self.shots[t.shot - 1].seconds
                 pad = min(0.25, length * 0.1)
+                if t.within:
+                    rel = min(max(pad, t.at), max(pad, length - pad - 0.3))
+                    end = min(length - pad, rel + t.seconds)
+                    fitted = Title(t.words, a + rel, max(0.3, end - rel), t.options, t.shot, True)
+                    if abs(rel - t.at) > 0.05 or abs(fitted.seconds - t.seconds) > 0.05:
+                        notes.append(f"the title on shot {t.shot} was kept inside it: {rel:.2f} s into the shot for "
+                                     f"{fitted.seconds:.2f} s (asked: {t.at:.2f} s for {t.seconds:.2f} s)")
+                    out.append(fitted) if fitted.at < D - 0.2 else None
+                    continue
                 fitted = Title(t.words, a + pad, max(0.3, length - 2 * pad), t.options, t.shot)
                 if abs(fitted.at - t.at) > 0.05 or abs(fitted.seconds - t.seconds) > 0.05:   # newcomer re-test 3
                     notes.append(f"the title on shot {t.shot} runs {fitted.at:.2f}-{fitted.at + fitted.seconds:.2f} s, "
@@ -653,7 +679,7 @@ class Timeline(Result):
             secs = min(t.seconds, D - t.at)
             if secs < t.seconds - 1e-6:
                 notes.append(f"the title at {t.at:.2f} s was shortened to {secs:.2f} s to end with the cut")
-            out.append(Title(t.words, t.at, secs, t.options, t.shot))
+            out.append(Title(t.words, t.at, secs, t.options, t.shot, t.within))
         return out, notes
 
     def to_otio(self, path, *, name: str = "niveuler cut", overwrite: bool = False) -> Path:

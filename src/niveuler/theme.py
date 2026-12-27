@@ -22,6 +22,9 @@ from dataclasses import asdict, dataclass, fields, replace
 
 @dataclass(frozen=True)
 class Theme:
+    """The house style: how titles look, the frame and frame rate, how shots of another shape fit, how stills
+    move, the loudness and the master format. Change it with nl.set_theme(...) or `with nl.theme(...)`;
+    presets set what a destination needs (instagram, youtube, broadcast, master)."""
     # text
     font: str | None = None            # a family name or font file; None = the best installed face per script
     bold_titles: bool = True
@@ -39,13 +42,17 @@ class Theme:
     max_limit_db: float = 6.0          # the most the peak limiter may take off before the whole mix is lowered
     clip_sound_db: float = -12.0       # clips' own sound under a song, dB (None in a timeline = leave it out)
     song_fade: float = 1.5             # the song fades out over this many seconds at the end of a cut
+    picture_fade: float = 0.0          # seconds the picture fades up from black at the start and down at the end (0.1.2)
     duck_db: float = -12.0             # how far the song dips under a shot marked voice=True
     duck_ramp: float = 0.35            # seconds the dip takes to go down and come back
     # pictures
     frame: tuple = (1920, 1080)        # a timeline's frame when none is given
     fps: float = 25.0
     master: str = ".mov"               # container for masters: .mov ProRes, .mkv lossless, .mp4 H.264
-    fit: str = "contain"               # a shot of another shape: contain (whole picture, black bars) or cover (crop)
+    fit: str = "contain"               # a shot of another shape: contain (whole, black bars), cover (crop) or blur
+                                       # (whole, over a soft blurred copy of itself, as reels and news do; 0.1.2)
+    still_motion: str = "none"         # stills: none (held), or push (a slow 6% push-in, so photos breathe; 0.1.2)
+    trim_borders: bool = False         # cut a plain black or white mount from stills (scans, museum photos; 0.1.2)
     photo_seconds: float = 3.0         # how long a still stays on screen in a timeline
     shortest_shot: float = 0.6         # snapping to the beat never makes a shot shorter than this
 
@@ -59,8 +66,8 @@ class Theme:
 
 # Where the film is going (seaborn's set_context): each preset changes only what that place needs.
 PRESETS: dict[str, dict[str, Any]] = {
-    "instagram": dict(frame=(1080, 1920), fps=30.0, fit="cover", master=".mp4", loudness=-14.0, title_position="center"),
-    "youtube": dict(frame=(1920, 1080), fps=25.0, fit="contain", master=".mp4", loudness=-14.0),
+    "instagram": dict(frame=(1080, 1920), fps=30.0, fit="blur", master=".mp4", loudness=-14.0, title_position="center"),
+    "youtube": dict(frame=(1920, 1080), fps=25.0, fit="blur", master=".mp4", loudness=-14.0),
     "broadcast": dict(frame=(1920, 1080), fps=25.0, fit="contain", master=".mov", loudness=-23.0, ceiling_db=-1.0),
     "master": dict(frame=(1920, 1080), fps=25.0, fit="contain", master=".mov", loudness=None),
 }
@@ -72,10 +79,14 @@ def get() -> Theme:
     return _current
 
 
+FITS = ("contain", "cover", "blur")
+MOTIONS = ("none", "push")
+
+
 def set_theme(theme: Theme | str | None = None, **changes) -> Theme:
     """Change the house style for the rest of the session. With no arguments, back to the defaults.
     A preset name sets what a destination needs, on top of the defaults: "instagram" (1080x1920, 30 fps,
-    cropped to fill, .mp4), "youtube" (1920x1080 .mp4), "broadcast" (ProRes at EBU R128's -23 LUFS),
+    other shapes whole over a blurred fill, .mp4), "youtube" (1920x1080 .mp4, the same fill), "broadcast" (ProRes at EBU R128's -23 LUFS),
     "master" (ProRes, level left alone). Further keyword changes apply on top of the preset."""
     global _current
     if isinstance(theme, str):
@@ -92,7 +103,12 @@ def set_theme(theme: Theme | str | None = None, **changes) -> Theme:
         if unknown:
             raise TypeError(f"no theme setting called {', '.join(sorted(unknown))}; "
                             f"settings are {', '.join(f.name for f in fields(Theme))}")
-        _current = replace(theme or _current, **changes)
+        new = replace(theme or _current, **changes)
+        if new.fit not in FITS:
+            raise ValueError(f"fit must be one of {', '.join(FITS)}, not {new.fit!r}")
+        if new.still_motion not in MOTIONS:
+            raise ValueError(f"still_motion must be one of {', '.join(MOTIONS)}, not {new.still_motion!r}")
+        _current = new
     return _current
 
 

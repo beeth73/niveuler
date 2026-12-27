@@ -128,3 +128,24 @@ A synthetic 40 s, 120 BPM track (accented first beat of each bar, a loud section
 
 - The window threshold is 0.25: more than twice the highest non-music value (0.114) and well under the lowest music value (0.341). Before folding tempos towards 115 BPM, drift of 8% and 10% was tracked at double speed (185 and 167 BPM); folding fixed it.
 - Still synthetic only. Beats follow one tempo even when it changes, and the song map says so. Following a changing tempo is on the roadmap.
+
+## T14. Moonlight: museum paintings and Beethoven (2026-12-27, niveuler 0.1.2 before release)
+
+- Eleven public-domain paintings from The Met's Open Access collection, and Paul Pitman's public-domain recording of
+  the *Adagio sostenuto* from Beethoven's Piano Sonata No. 14, cut by `docs/notebooks/moonlight.ipynb`. All of the
+  material can be fetched again, so anyone can repeat this.
+- The first attempt found no beat (correctly), which left nothing to cut on. Harmony changes from chroma novelty were
+  added. On a synthetic chord sequence every change was found within 30 ms. In the movement, 58 changes were found,
+  a median of 4.81 s apart, about once a bar.
+- `trim_borders` found the black mount on all 5 photographs that had one, and on none of the other 6 paintings.
+  It also left alone the black credits card, the dusk example and the portrait example. The first version trimmed
+  the credits card down to its text and cut into a dark sky, so a side may now lose at most 15%, at least 60% of
+  the picture must stay, and at least three sides must show a border.
+- The film: 12 shots, 116 s, -14.2 LUFS, loudness range 8.4 LU, true peak -2.0 dB. Before rendering, `review()`
+  found no problems, and the critic found none in the finished file. The 9:16 reel came from the same function
+  inside `nl.theme("instagram")`.
+- Found by this trial: the critic counted 7 shots where there are 12, because slow 1.6 s dissolves between dark
+  paintings show no cut. Loudness and peak checks are unaffected. This is on the roadmap.
+- The whole notebook, including the 1080p film and the reel, rebuilds in about 3.5 minutes on a 16 GB M4 Mac
+  once the media is downloaded.
+
