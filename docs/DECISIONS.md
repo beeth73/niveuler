@@ -590,3 +590,22 @@ panned rear left sits five times louder behind; a left-to-right pass moves its e
 mute, solo, volume and automation give exact sums; stems add up to the bus and, after render, to the bus at the
 mix's gain; a rendered cut writes `music.wav` and `dialogue.wav`. Not verified by listening on a surround system.
 
+## D65. Documentation as Python's is (2026-12-28)
+
+**Decided:** the documentation is built with Sphinx, as docs.python.org is, from MyST Markdown, with Python's
+parts: a tutorial, how-to guides, setup and usage, a library reference, a glossary, what's new, and a general index,
+module index and search. The reference is made from the docstrings (autodoc), so it matches the installed code; each
+module has a page with a short title, grouped as Python's library reference groups its modules. Prose lives in the
+docstrings once, so `help()`, `nl.help` and the site say the same thing. Every ```python block in the tutorial and
+guides is run by `tests/test_docs.py`; blocks that need your own media or a missing program use ```{code-block}
+python and are only shown. CI builds the site with warnings as errors. The Furo theme is used rather than Python's
+own theme, so niveuler does not look like a Python project page. MkDocs, which built the earlier pages, is replaced.
+
+**Why:** the user asked for documentation as good as Python's (2026-12-28). The earlier docs were a README and a
+set of design records: nothing taught niveuler step by step, and nothing listed every function.
+
+**Evidence:** writing it found and fixed real faults, each now tested: `set_theme` accepted `fps=-3`,
+`title_position="middle"` and other values that failed later in a render; `niveuler mcp --help` started the server;
+28 public names had no docstring; two descriptions in the first drafts were wrong (titles in an .otio export, what
+`day_breaks` does) and were caught by reading the code before publishing. 97 pages build with no warnings.
+

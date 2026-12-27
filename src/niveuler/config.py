@@ -18,6 +18,9 @@ from pathlib import Path
 
 
 def root() -> Path:
+    """niveuler's settings folder: $NIVEULER_CONFIG if set; else %APPDATA%\\niveuler on Windows; else
+    $XDG_CONFIG_HOME/niveuler or ~/.config/niveuler.
+    """
     env = os.environ.get("NIVEULER_CONFIG")
     if env:
         return Path(env).expanduser()
@@ -87,6 +90,9 @@ def new_temp(folder: Path, prefix: str, suffix: str) -> Path:
 
 
 def write_json(path: Path, data) -> None:
+    """Write `data` as indented JSON to `path`, atomically: a crash leaves the old file or the new one, never
+    half of either.
+    """
     write_text_atomic(path, json.dumps(data, indent=2))
 
 

@@ -92,6 +92,7 @@ class ContactSheet(Result):
         return "\n".join(lines)
 
     def to_png_bytes(self) -> bytes:
+        """The sheet as PNG bytes, for sending or embedding without writing a file."""
         buf = io.BytesIO()
         self.image.save(buf, "PNG", optimize=True)
         return buf.getvalue()

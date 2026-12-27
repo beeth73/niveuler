@@ -100,6 +100,7 @@ class SfxLibrary(Result):
         return t
 
     def unlicensed(self) -> pd.DataFrame:
+        """The sounds with no licence recorded, to sort out before a film is shared."""
         return self.table[self.table.licence.isna()]
 
     def _fields(self) -> dict:

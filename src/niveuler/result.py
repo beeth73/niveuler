@@ -57,10 +57,14 @@ class Result:
         raise NotImplementedError
 
     def to_dict(self) -> dict:
+        """The result as plain data (numbers, text, lists, dicts) for code and JSON, with its `kind` and the
+        same `summary` that `str()` prints.
+        """
         d = plain(self._fields())
         return {"kind": self.kind, **d, "summary": str(self)}
 
     def to_json(self, **kw) -> str:
+        """`to_dict()` as JSON text; keyword arguments go to `json.dumps` (such as `indent=2`)."""
         return json.dumps(self.to_dict(), ensure_ascii=False, **kw)
 
     def __str__(self) -> str:  # pragma: no cover - every subclass overrides

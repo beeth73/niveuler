@@ -73,6 +73,7 @@ class Layer(Result):
         return str(self.folder / "f_%04d.png")
 
     def frame(self, i: int) -> np.ndarray:
+        """Frame `i` of the layer as an RGBA array."""
         return _decode.image(self.frames[i])
 
     def _fields(self) -> dict:

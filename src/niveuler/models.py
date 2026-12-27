@@ -98,6 +98,7 @@ def add(name: str, base_url: str, *, model: str, api: str = "openai", key_env: s
 
 
 def remove(name: str) -> None:
+    """Forget endpoint `name`. Removing one that does not exist does nothing."""
     all_ = {k: asdict(v) for k, v in endpoints().items() if k != name}
     config.write_json(_file(), all_)
 

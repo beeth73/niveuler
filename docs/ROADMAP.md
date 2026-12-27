@@ -137,6 +137,8 @@ A 60-second explainer cut with niveuler, and every gap it shows fixed in the lib
       recommended default so beginners answer nothing; the same choices in Python, the CLI and the agent tools
 - [ ] Try `nl.models` against one cloud model; move it out of Experimental when it holds (D55)
 - [ ] Try the Canva connector against the real service
+- [x] Documentation laid out as Python's (D65): tutorial, how-to guides, setup and usage, library reference from the
+      docstrings, glossary, what's new, index and search, built with Sphinx; every example runs in the tests
 - [ ] Publish the docs as a site (GitHub Pages)
 - [ ] `nl.help(open=True)`: the guide shipped inside the package, one offline HTML file with inline CSS and JS,
       every feature with what it does, an example and its options, generated from the code (text help is done)

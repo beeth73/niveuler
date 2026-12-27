@@ -7,7 +7,7 @@
 
   niveuler cut FOLDER [--song SONG] [--from S] [--seconds S] [--snap beat|bar|phrase|none]
               [--dissolve phrase|drop|bar] [--pace] [--mix] [--day-breaks] [--best] [--pick N] [--faces]
-              [--title WORDS] [--for instagram|youtube|broadcast|master] [--size WxH] [--fps F] -o OUT
+              [--title WORDS] [--for instagram|youtube|broadcast|master|cinema] [--size WxH] [--fps F] -o OUT
       a cut of every photo and clip in FOLDER (by date taken), on the song's beat, one encode;
       --dry-run prints the timeline and the plan without writing; --otio also writes an .otio for Resolve;
       --manifest also writes a record of the files used and the film's checksum (for `verify`);
@@ -40,6 +40,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"niveuler {__version__}")
         return 0
     if cmd == "mcp":
+        if any(a in ("-h", "--help") for a in args[1:]):   # before 0.1.3 this started the server and waited
+            print("usage: niveuler mcp\n\nserve niveuler's tools to an AI agent over MCP (JSON-RPC on stdin and "
+                  "stdout);\nan agent starts it, so run by hand it waits for input. `niveuler tools` lists the tools.")
+            return 0
         from . import mcp
         mcp.serve()
         return 0
@@ -75,6 +79,10 @@ def main(argv: list[str] | None = None) -> int:
             print("no folders are protected yet (scanning a folder protects it)")
         return 0
     if cmd == "doctor":
+        if any(a in ("-h", "--help") for a in args[1:]):
+            print("usage: niveuler doctor\n\nwhich outside tools this machine has (FFmpeg, text shaping, "
+                  "whisper, Blender, ...),\ntheir versions, and what each one adds")
+            return 0
         from . import integrations
         print(integrations.available())
         return 0

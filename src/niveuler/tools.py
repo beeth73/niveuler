@@ -147,6 +147,7 @@ def find(folder: str, kind: str = "", path_contains: str = "", taken_after: str 
     """List files in a media folder, with their ids, kinds, capture times and sizes.
 
     Use when: you need to know what media exists, or need ids to pass to other tools.
+
     Args:
         folder: the media folder to look in (it is only read, never changed).
         kind: only this kind: "photo", "video", "audio" or "other". Empty for all.
@@ -167,6 +168,7 @@ def look(folder: str, ids: list | None = None, kind: str = "", path_contains: st
     """Make a numbered contact sheet of files and save it as a PNG you can open and view.
 
     Use when: you need to see photos or videos before choosing, or to show a person a selection.
+
     Args:
         folder: the media folder (only read).
         ids: file ids (or their first 6+ characters) to show. Leave empty to use the filters.
@@ -190,6 +192,7 @@ def measure(folder: str, ids: list) -> dict:
     """Measure photos: sharpness, brightness, saturation, crushed shadows, clipped highlights, colour cast.
 
     Use when: comparing photos for quality, or finding soft, dark or blown-out ones.
+
     Args:
         folder: the media folder (only read).
         ids: ids (or their first 6+ characters) of the photos to measure.
@@ -209,6 +212,7 @@ def drift(original: str, graded: str) -> dict:
     """Check whether a graded or edited photo still looks like its original, and say what went too far.
 
     Use when: after colour-correcting, upscaling or styling a still, before using it.
+
     Args:
         original: path to the original image.
         graded: path to the edited image (same framing).
@@ -221,6 +225,7 @@ def review(film: str) -> dict:
     """Review a rendered film: black stretches, flash cuts, long freezes, loudness and peak.
 
     Use when: after any render, before anyone watches it or it is posted.
+
     Args:
         film: path to the video file.
     """
@@ -233,6 +238,7 @@ def verify(manifest: str) -> dict:
 
     Use when: before posting or sharing a render, or to see if anything was re-exported. A manifest is written
     after rendering with `tl.manifest(film).save(path)` in Python, or `niveuler cut ... --manifest`.
+
     Args:
         manifest: path to the manifest JSON file.
     """
@@ -247,6 +253,7 @@ def transcribe(folder: str, id: str, language: str = "auto", words: bool = False
     """Transcribe the speech in a video or audio file on this machine, with timestamps.
 
     Use when: you need what is said and when, to find a line, cut on words or write subtitles.
+
     Args:
         folder: the media folder (only read).
         id: the file's id (or its first 6+ characters), from `find`.
@@ -265,6 +272,7 @@ def song(folder: str, id: str) -> dict:
     """Map a song for cutting: tempo, beat and bar times, phrase changes and drops, in seconds.
 
     Use when: you are placing cuts or sound effects on the music, or choosing which part of a song to use.
+
     Args:
         folder: the media folder (only read).
         id: the song's id (or its first 6+ characters), from `find`.
@@ -286,6 +294,7 @@ def propose_cut(folder: str, ids: list, song: str = "", song_start: float = 0.0,
     Use when: you are asked to make or suggest a cut; this writes no media. Show the person the timeline and
     review, change it if asked, and hand back the timeline JSON: `nl.Timeline.load(json, from_agent=True).plan(path).apply()`
     renders it, and `to_otio` opens it in DaVinci Resolve.
+
     Args:
         folder: the media folder (only read).
         ids: photo and clip ids in cut order (from `find`; first 6+ characters are enough).

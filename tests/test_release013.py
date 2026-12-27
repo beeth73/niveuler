@@ -4,6 +4,7 @@
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 """0.1.3, the sound release: channel layouts from mono to 7.1 (D63)."""
 import json
+import re
 import subprocess
 
 import numpy as np
@@ -251,3 +252,25 @@ def test_a_rendered_cut_gives_its_stems(tmp_path):
     tl.plan(tmp_path / "cut.mp4").apply()
     tl.stems_plan(tmp_path / "stems").apply()
     assert sorted(p.name for p in (tmp_path / "stems").iterdir()) == ["dialogue.wav", "music.wav"]
+
+
+@pytest.mark.parametrize("cmd", ["mcp", "doctor", "tools", "protected"])
+def test_every_command_answers_help_without_running(cmd, capsys):
+    from niveuler.__main__ import main
+    assert main([cmd, "--help"]) == 0
+    assert capsys.readouterr().out.startswith(f"usage: niveuler {cmd}")
+
+
+@pytest.mark.parametrize("change, says", [
+    ({"title_position": "middle"}, "title_position must be one of center, lower-third, top"),
+    ({"title_color": "notacolour"}, "title_color must be a colour"),
+    ({"fps": -3}, "fps must be a number above 0"),
+    ({"frame": (0, 10)}, "frame must be (width, height)"),
+    ({"master": ".avi"}, "master must be one of .mov"),
+    ({"fade": -1}, "fade must be a number of 0 or more"),
+    ({"loudness": "loud"}, "loudness must be a number from -70 to 0 or None"),
+])
+def test_a_bad_theme_is_refused_when_set(change, says):
+    with pytest.raises(ValueError, match=re.escape(says)):
+        nl.set_theme(**change)
+    assert nl.set_theme().fps == 25.0                               # nothing half-applied

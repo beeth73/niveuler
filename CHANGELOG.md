@@ -11,8 +11,13 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 - `audio.write_plan` writes FLAC for a `.flac` name.
 - Surround panning: `Mix.place(..., pan=)` puts a sound at an angle or a named place ("rear left", "behind"), or moves it along keyframes, with equal-power panning between neighbouring speakers (`layouts.pan_gains`); `sfx.place` takes `pan=` too.
 - Tracks and buses in the mixer: `place(..., track=)`, and `Mix.track()` sets volume, mute, solo, volume automation and the bus a track feeds. `MixResult.stems` and `stems_plan(folder)` give each bus as its own file. A rendered cut keeps its mix on music, dialogue and clips tracks, and `Timeline.stems_plan(folder)` writes them.
+- Documentation laid out as Python's own is, built with Sphinx: a tutorial in eight chapters, how-to guides (your own media, destinations, 5.1, sound effects, subtitles, DaVinci Resolve, vision models), setup and usage (installing, the `niveuler` command, configuration and every environment variable, troubleshooting), a library reference made from the docstrings with a page for every module, a glossary, what's new, and a general index and search. Every example in the tutorial and the guides runs in the tests, and every public name has a docstring (a test keeps both true). `pip install "niveuler[docs]"` installs what building it needs.
+
+### Changed
+- `set_theme` checks every setting when it is set: a wrong `title_position`, `title_color`, `master`, frame size, frame rate, loudness or time is refused with the allowed values named, instead of failing later in a render.
 
 ### Fixed
+- `niveuler mcp --help` started the server and waited for input; it now prints help, as `niveuler doctor --help` does too.
 - The critic judged every film against -14 LUFS and -1 dBTP, so a `broadcast` film at its own -23 LUFS was reported as a loudness problem; it now uses the theme's loudness and ceiling unless `Rules` says otherwise, and skips loudness when the theme leaves the level alone.
 - The critic failed on a sound-only file (it always asked for a picture); a WAV or FLAC mix now gets the sound checks.
 

@@ -171,6 +171,10 @@ CHILD_PREFIXES = ("LC_", "XDG_", "npm_config_", "NPM_CONFIG_")
 
 
 def child_env(c) -> dict[str, str]:
+    """The environment an MCP connector's program starts with: only the system, locale, proxy and Node.js
+    variables a program needs to run (PATH, HOME, LANG, HTTPS_PROXY, NODE_PATH and the like; `CHILD_ENV`), plus the
+    connector's own `env`. Other variables, such as API keys, are not passed on.
+    """
     base = {k: v for k, v in os.environ.items() if k in CHILD_ENV or k.startswith(CHILD_PREFIXES)}
     return {**base, **c.env}
 
@@ -194,6 +198,7 @@ def _file() -> Path:
 
 
 def connectors() -> dict[str, Connector]:
+    """The MCP connectors added with `add_connector`, by name."""
     return config.load_entries(_file(), Connector, "MCP connectors")
 
 
@@ -216,6 +221,7 @@ def add_connector(name: str, *, preset: str | None = None, command: list[str] | 
 
 
 def remove_connector(name: str) -> None:
+    """Forget connector `name`. Removing one that does not exist does nothing."""
     config.write_json(_file(), {k: asdict(v) for k, v in connectors().items() if k != name})
 
 
@@ -406,6 +412,7 @@ class Session:
 
     # -- use
     def tools(self) -> list[dict]:
+        """The connected server's tools (name, description, input schema), every page of them."""
         out, cursor = [], None
         while True:
             r = self._rpc("tools/list", {"cursor": cursor} if cursor else {})

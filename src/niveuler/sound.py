@@ -246,6 +246,7 @@ class SongMap(Result):
         return float(g[np.argmin(np.abs(g - t))])
 
     def between(self, a: float, b: float, what: str = "beat") -> list[float]:
+        """The song's beats (or bars, phrases or drops: `what`) from `a` up to, but not including, `b` seconds."""
         grid = {"beat": self.beats, "bar": self.bars, "phrase": self.phrases, "drop": self.drops}[what]
         return [t for t in grid if a <= t < b]
 
@@ -659,6 +660,7 @@ class MixResult(Result):
         self.stems = stems or {}
 
     def write_plan(self, path, *, bits: int = 24, overwrite: bool = False):
+        """A plan to write the mix as a WAV (or FLAC for a .flac name), in its layout."""
         return audio.write_plan(self.audio, path, sr=self.sr, bits=bits, overwrite=overwrite)
 
     def stems_plan(self, folder, *, bits: int = 24, suffix: str = ".wav", overwrite: bool = False):

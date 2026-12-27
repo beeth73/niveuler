@@ -13,6 +13,7 @@ Speaker names and orders are FFmpeg's, which are the WAV and SMPTE orders, so fi
 Angles are degrees round the listener, 0 straight ahead, negative to the left (ITU-R BS.775 and BS.2051).
 
 Moving sound between layouts follows three rules, so nothing is made up and nothing is lost:
+
 - a speaker both layouts have keeps its sound;
 - going to fewer speakers, each missing one goes to the nearest remaining speaker by angle, 3 dB down when it
   lands 60 degrees or more away (so a 5.1 to stereo fold-down is the ITU one: centre and surrounds at -3 dB);
@@ -40,6 +41,9 @@ class Layout:
         return len(self.speakers)
 
     def index(self, speaker: str) -> int | None:
+        """The channel number of `speaker` (such as "FC") in this layout, or None when the layout has no such
+        speaker.
+        """
         return self.speakers.index(speaker) if speaker in self.speakers else None
 
     def __str__(self) -> str:

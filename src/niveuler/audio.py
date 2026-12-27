@@ -34,6 +34,9 @@ class TooBig(MemoryError):
 
 
 def check_size(n_samples: int, channels: int, what: str = "audio") -> None:
+    """Refuse an array of `n_samples` x `channels` float32 samples larger than the limit (2 GiB unless
+    $NIVEULER_MAX_AUDIO_BYTES says otherwise), before it is made. Raises `TooBig`, naming `what`.
+    """
     need = int(n_samples) * channels * 4
     if need > MAX_BYTES:
         raise TooBig(f"{what} would need {need / 1e9:.1f} GB (limit {MAX_BYTES / 1e9:.1f} GB, "
@@ -41,6 +44,7 @@ def check_size(n_samples: int, channels: int, what: str = "audio") -> None:
 
 
 def duration(path) -> float | None:
+    """A file's length in seconds, as FFmpeg reports it, or None when it has none."""
     from ._probe import av_fields
     return av_fields(Path(path))["dur_s"]
 
@@ -119,6 +123,9 @@ def loudness(x: np.ndarray, sr: int = SR) -> dict:
 
 
 def peak_db(x: np.ndarray) -> float:
+    """The highest sample of an array in dBFS (-inf for silence). A sample peak; `sound.true_peaks` finds
+    the peaks between samples.
+    """
     p = float(np.max(np.abs(x))) if len(x) else 0.0
     return 20 * np.log10(p) if p > 0 else -np.inf
 

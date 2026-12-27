@@ -58,6 +58,7 @@ class Theme:
     shortest_shot: float = 0.6         # snapping to the beat never makes a shot shorter than this
 
     def to_dict(self) -> dict:
+        """The theme's settings as a plain dict."""
         return asdict(self)
 
     def __str__(self) -> str:
@@ -81,11 +82,61 @@ _current = Theme()
 
 
 def get() -> Theme:
+    """The theme in force now: the last `set_theme`, or the one inside a `with nl.theme(...)` block."""
     return _current
 
 
 FITS = ("contain", "cover", "blur")
 MOTIONS = ("none", "push")
+
+
+POSITIONS = ("center", "lower-third", "top")
+MASTERS = (".mov", ".mp4", ".m4v", ".mkv")
+
+
+def _check(t: Theme) -> None:
+    """Refuse a theme that would fail later, mid-render, naming what is allowed (0.1.3: before, only fit,
+    still_motion and channels were checked, so fps=-3 or title_position="middle" failed far from the cause)."""
+    import math
+
+    def num(name, lo=-math.inf, hi=math.inf, *, none=False, lo_open=False):
+        v = getattr(t, name)
+        if v is None and none:
+            return
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) \
+                or v < lo or v > hi or (lo_open and v == lo):
+            rng = f"above {lo:g}" if lo_open else f"of {lo:g} or more" if hi == math.inf else f"from {lo:g} to {hi:g}"
+            if lo == -math.inf:
+                rng = f"at most {hi:g}"
+            raise ValueError(f"{name} must be a number {rng}{' or None' if none else ''}, not {v!r}")
+
+    if t.title_position not in POSITIONS:
+        raise ValueError(f"title_position must be one of {', '.join(POSITIONS)}, not {t.title_position!r}")
+    if str(t.master).lower() not in MASTERS:
+        raise ValueError(f"master must be one of {', '.join(MASTERS)}, not {t.master!r}")
+    try:
+        from PIL import ImageColor
+        ImageColor.getrgb(t.title_color)
+    except (ValueError, AttributeError, TypeError):
+        raise ValueError(f"title_color must be a colour such as '#fff3dc' or 'white', not {t.title_color!r}") from None
+    f = t.frame
+    if not (isinstance(f, (tuple, list)) and len(f) == 2 and all(isinstance(v, int) and not isinstance(v, bool)
+                                                                and 16 <= v <= 16384 for v in f)):
+        raise ValueError(f"frame must be (width, height) in whole pixels from 16 to 16384, not {f!r}")
+    num("fps", 0, 240, lo_open=True)
+    num("loudness", -70, 0, none=True)
+    num("ceiling_db", -60, 0)
+    num("max_limit_db", 0, 40)
+    num("clip_sound_db", hi=24, none=True)
+    num("duck_db", hi=0)
+    for name in ("fade", "title_seconds", "song_fade", "picture_fade", "duck_ramp", "photo_seconds", "shortest_shot"):
+        num(name, 0)
+    num("title_seconds", 0, lo_open=True)
+    num("photo_seconds", 0, lo_open=True)
+    num("shadow", 0, 1)
+    num("scrim", 0, 1, none=True)
+    if not isinstance(t.subtitle_chars, int) or isinstance(t.subtitle_chars, bool) or t.subtitle_chars < 8:
+        raise ValueError(f"subtitle_chars must be a whole number of 8 or more, not {t.subtitle_chars!r}")
 
 
 def set_theme(theme: Theme | str | None = None, **changes) -> Theme:
@@ -117,6 +168,7 @@ def set_theme(theme: Theme | str | None = None, **changes) -> Theme:
         if str(new.channels).lower() not in layouts.LAYOUTS:
             raise ValueError(f"channels must be one of {', '.join(layouts.LAYOUTS)}, not {new.channels!r}")
         new = replace(new, channels=str(new.channels).lower())
+        _check(new)
         _current = new
     return _current
 
