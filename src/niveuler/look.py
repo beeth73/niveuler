@@ -22,8 +22,7 @@ from pathlib import Path
 import pandas as pd
 from PIL import Image, ImageDraw, ImageFont
 
-from . import _color, _ff
-from . import picture
+from . import _color, _ff, picture
 from ._progress import progress
 from .plan import Plan, Step
 from .result import Result

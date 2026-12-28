@@ -40,9 +40,10 @@ PAIRS = (("FL", "FR"), ("BL", "BR"), ("SL", "SR"))
 
 
 def _blocks(path: str, lay: layouts.Layout):
-    cmd = _ff.harden(["ffmpeg", "-v", "error", "-nostdin", "-i", path, "-map", "0:a:0", "-af",
-                      f"aformat=channel_layouts={lay.name},aresample={SR}", "-f", "f32le", "-"])
-    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    w = _ff.popen(["ffmpeg", "-v", "error", "-nostdin", "-i", path, "-map", "0:a:0", "-af",
+                   f"aformat=channel_layouts={lay.name},aresample={SR}", "-f", "f32le", "-"],
+                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    p = w.p
     size = SR * lay.n * 4
     try:
         assert p.stdout is not None
@@ -55,6 +56,7 @@ def _blocks(path: str, lay: layouts.Layout):
         if p.stdout is not None:
             p.stdout.close()
         p.wait()
+        w.finish()                        # a file that stalls the decoder is stopped at the limit, not waited on
 
 
 def _db(power: float) -> float:

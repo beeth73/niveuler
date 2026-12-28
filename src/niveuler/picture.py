@@ -249,5 +249,11 @@ def info(path) -> dict:
                     and not (s.get("disposition") or {}).get("attached_pic")), {})
     dur = d.get("format", {}).get("duration") or v.get("duration")
     fps = _rate(v.get("avg_frame_rate")) or _rate(v.get("r_frame_rate"))
-    return {"codec": v.get("codec_name"), "width": v.get("width"), "height": v.get("height"),
+    w, h = v.get("width"), v.get("height")
+    side = v.get("side_data_list") or []
+    rot = next((int(float(s.get("rotation", 0))) for s in side if "rotation" in s), 0)
+    rot = int(float((v.get("tags") or {}).get("rotate", rot)))
+    if w and h and abs(rot) % 180 == 90:                  # a phone clip filmed upright: as every render sees it
+        w, h = h, w
+    return {"codec": v.get("codec_name"), "width": w, "height": h,
             "fps": round(fps, 3) if fps else None, "seconds": round(float(dur), 3) if dur else None}

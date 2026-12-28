@@ -38,7 +38,7 @@ from pathlib import Path
 from . import _net, cache, config
 
 MAX_AUDIO = 256 * 1024 * 1024
-NC = re.compile(r"non[- ]?commercial|\bNC\b|CC[- ]BY[- ]NC|research only|research use", re.I)
+NC = re.compile(r"non[- ]?commercial|\bNC\b|CC[- ]BY[- ]NC|research only|research use", re.IGNORECASE)
 DEFAULT_LICENCE = {
     "elevenlabs": "ElevenLabs terms of service, as your plan sets them (free plans need attribution; check yours)",
     "stability": "Stability AI terms of service: commercial use where the output infringes no one's copyright",
@@ -64,6 +64,9 @@ def _request(ep, url: str, data: bytes | None, headers: dict, method: str = "POS
     except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
         from .models import ModelError
         raise ModelError(f"could not reach {ep.name} at {ep.base_url}: {e}") from e
+    except _net.ReplyTooLarge as e:                       # as models._post does (simplify review)
+        from .models import ModelError
+        raise ModelError(f"{ep.name}: {e}") from e
 
 
 def _multipart(fields: dict) -> tuple[bytes, str]:
@@ -170,6 +173,10 @@ def make(ep, prompt: str, seconds: float, *, seed: int | None, loop: bool, video
     if len(data) < 64:
         from .models import ModelError
         raise ModelError(f"{ep.name} sent {len(data)} bytes, not a sound")
+    if _suffix(data) == ".audio":                  # only plain sound files: a playlist or other container could make
+        from .models import ModelError  # FFmpeg read other files (security review of 0.1.3)
+        raise ModelError(f"{ep.name} sent something that is not a sound file niveuler keeps (WAV, FLAC, Ogg or MP3): "
+                         f"{data[:16]!r} ...")
     folder.mkdir(parents=True, exist_ok=True)
     f = folder / f"{key}{_suffix(data)}"
     tmp = config.new_temp(folder, ".tmp-", f.suffix)
@@ -216,8 +223,8 @@ def foley(src: Path, prompt: str, *, start: float, seconds: float | None, endpoi
     tmp = config.new_temp(folder, ".foley-", ".mp4")
     try:
         r = _ff.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-ss", f"{start:.3f}", "-i", str(src), "-t",
-                     f"{seconds:.3f}", "-an", "-vf", "scale='min(640,iw)':-2", "-c:v", "libx264", "-preset", "veryfast",
-                     "-crf", "28", "-pix_fmt", "yuv420p", str(tmp)], capture_output=True, text=True)
+                     f"{seconds:.3f}", "-an", "-vf", "scale='min(640,iw)':-2", *_ff.h264(), "-pix_fmt", "yuv420p",
+                     str(tmp)], capture_output=True, text=True)
         if r.returncode != 0:
             raise RuntimeError(f"could not cut the shot for Foley: {r.stderr.strip()[-200:]}")
         video = tmp.read_bytes()

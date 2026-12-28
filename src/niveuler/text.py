@@ -23,7 +23,7 @@ import hashlib
 import os
 import unicodedata
 from pathlib import Path
-from typing import Any, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, features
@@ -32,8 +32,8 @@ from . import _color, _ff, cache, config, fonts
 
 if TYPE_CHECKING:
     import pandas as pd
-from .theme import pick
 from .plan import Plan, Step
+from .theme import pick
 
 RTL = {"ARABIC", "HEBREW", "SYRIAC", "THAANA", "NKO", "ADLAM"}
 CAN_SHAPE = features.check("raqm") and os.environ.get("NIVEULER_NO_SHAPING") != "1"  # the variable simulates a machine without FriBiDi
@@ -413,6 +413,7 @@ def read_subtitles(path) -> pd.DataFrame:
     the old Windows encoding (cp1252) instead of UTF-8. The table's `attrs["encoding"]` says which was used."""
     import html
     import re
+
     import pandas as pd
     raw = Path(path).expanduser().read_bytes()
     try:

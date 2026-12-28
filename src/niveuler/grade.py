@@ -454,8 +454,8 @@ def letterbox_filter(size: tuple[int, int], shape) -> str:
 def lut_filter(path: Path) -> str:
     """FFmpeg's lut3d on a cache file, in 16-bit RGB, frames retagged Rec.709 after."""
     from ._color import TAG_FRAMES
-    s = str(path).replace("\\", "/").replace("'", r"\'").replace(":", r"\:")
-    return f"format=gbrp16le,lut3d=file='{s}':interp=tetrahedral,{TAG_FRAMES}"
+    from ._ff import filter_path
+    return f"format=gbrp16le,lut3d=file={filter_path(path)}:interp=tetrahedral,{TAG_FRAMES}"
 
 
 def shot_lut(path) -> Path:

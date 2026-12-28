@@ -55,6 +55,7 @@ class FacesUnavailable(RuntimeError):
 
 def _face_model_path() -> Path:
     import os
+
     from . import config
     env = os.environ.get("NIVEULER_FACE_MODEL")
     return Path(env).expanduser() if env else config.root() / "models" / FACE_MODEL
@@ -232,8 +233,9 @@ def photo(path, *, faces: bool = False) -> dict:
     key = _key(path, "photo" + ("faces" if faces else ""))
     if key.exists():
         return json.loads(key.read_text(encoding="utf-8"))
-    from . import _decode
     from PIL import Image
+
+    from . import _decode
     a = _decode.image(path)
     im = Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)).convert("L")
     im.thumbnail((SIDE, SIDE), Image.Resampling.BOX)

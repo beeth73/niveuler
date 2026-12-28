@@ -29,7 +29,7 @@ written as a file, for platforms that show their own:
 
 ```{code-block} python
 tl.narrate("voice.m4a", at=1.0, subtitles="en")       # or True to detect the language
-tl.subtitles_plan("trip.srt")                         # or .vtt
+tl.subtitles_plan("trip.srt").apply()                 # or .vtt
 ```
 
 From a terminal: `niveuler cut FOLDER --narration voice.m4a --captions -o trip.mp4`.

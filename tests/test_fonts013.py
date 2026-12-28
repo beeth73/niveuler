@@ -37,7 +37,7 @@ def _builder(family: str, style: str, stroke: int):
     glyphs = {n: _box(stroke) for n in names}
     glyphs["space"] = TTGlyphPen(None).glyph()
     fb.setupGlyf(glyphs)
-    fb.setupHorizontalMetrics({n: (600, 50) for n in names})
+    fb.setupHorizontalMetrics(dict.fromkeys(names, (600, 50)))
     fb.setupHorizontalHeader(ascent=800, descent=-200)
     fb.setupNameTable({"familyName": family, "styleName": style})
     fb.setupOS2(sTypoAscender=800, sTypoDescender=-200, usWinAscent=800, usWinDescent=200)
@@ -55,8 +55,8 @@ def make_font(path: Path, family="Test Brand", style="Regular", stroke=80, flavo
 
 def make_variable(path: Path, family="Test Flex") -> Path:
     """A variable font with a weight axis from 100 to 900 (strokes 20 to 300 units wide)."""
-    from fontTools.designspaceLib import AxisDescriptor, DesignSpaceDocument, SourceDescriptor
     from fontTools import varLib
+    from fontTools.designspaceLib import AxisDescriptor, DesignSpaceDocument, SourceDescriptor
     ds = DesignSpaceDocument()
     ax = AxisDescriptor()
     ax.tag, ax.name, ax.minimum, ax.default, ax.maximum = "wght", "Weight", 100, 100, 900

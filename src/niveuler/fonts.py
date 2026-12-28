@@ -25,13 +25,13 @@ file and date, so the second lookup is instant. Only google() goes to the networ
 from __future__ import annotations
 
 import json
+import logging
 import os
+import re
 import sys
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
-
-import logging
 
 from . import cache
 from .result import Result
@@ -668,7 +668,7 @@ LICENCE_URLS = [("ofl", "OFL.txt", "SIL Open Font License 1.1"), ("apache", "LIC
                 ("ufl", "UFL.txt", "Ubuntu Font Licence 1.0")]
 LICENCE_HOST = "https://raw.githubusercontent.com/google/fonts/main"
 MAX_FONT = 40 * 1024 * 1024
-_FAMILY = __import__("re").compile(r"^[A-Za-z0-9][A-Za-z0-9 ]{0,63}$")
+_FAMILY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ]{0,63}$")
 
 
 class _NotFound(Exception):
@@ -679,7 +679,8 @@ def _get(url: str, limit: int) -> bytes:
     """One GET over https, no secrets sent, same-host redirects only, at most limit bytes."""
     import urllib.error
     import urllib.request
-    from . import _net, __version__
+
+    from . import __version__, _net
     req = urllib.request.Request(url, headers={"User-Agent": f"niveuler/{__version__}"})  # noqa: S310 - https only
     if not url.startswith("https://"):
         raise _net.UnsafeRequest(f"{url}: fonts are fetched over https only")
@@ -726,6 +727,7 @@ def google(family: str, *, weights=(400, 700), italic: bool = False, refresh: bo
     contacted. Google Fonts' families are free to use in films (SIL OFL, Apache or Ubuntu licence)."""
     import datetime
     import urllib.parse
+
     from . import config
     if not isinstance(family, str) or not _FAMILY.match(family.strip()):
         raise FontError(f"{family!r} is not a Google Fonts family name; use the name as fonts.google.com shows "

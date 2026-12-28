@@ -62,7 +62,9 @@ class MediaAccessor:
     def _prints(self) -> dict:
         """A 32x18 grey thumbnail of each photo and clip (the middle frame), cached by file id."""
         import json
+
         import numpy as np
+
         from . import _decode, cache
         from .effects import _frame_at
         store = cache.root() / "prints.json"

@@ -1051,3 +1051,48 @@ on four; the fast tier, 468 of 488 tests, 64 s, of which about 13 s is each work
 The 20 slow tests were those over about 4.5 s; the export guide alone took 47 s. A 6 s budget failed a 6.1 s test
 on jitter, so the fast tier uses 10 s, about twice the line for slow.
 
+## D79. Two docutils CVEs, fixed only where Sphinx allows it (2026-12-29)
+
+**Decided:** CI keeps auditing and building the docs on Python 3.13, where the pins already hold docutils 0.23.2,
+which fixes CVE-2026-144963 and CVE-2026-144966. On Python 3.10 to 3.12, development environments keep the docutils
+Sphinx accepts (0.21.2 or 0.22.4), and `pip-audit` on a development machine ignores those two ids by name, as D46
+does for Pillow. The ignore goes when a Sphinx release for those Pythons accepts docutils 0.23.
+
+**Why:** both need an attacker to supply reStructuredText: one injects TeX through image addresses in the LaTeX
+writer, the other HTML through image alt text in the HTML writers. niveuler never runs docutils on anyone's text
+but its own documentation, and it is not installed with niveuler, only with the `dev` and `docs` extras. No fix
+exists on the 0.22 line, and every Sphinx for Python 3.10 to 3.12 refuses docutils 0.23 (Sphinx 9.1.1 asks for
+under 0.23; 9.2.0, the first to allow it, needs Python 3.13).
+
+**Evidence:** the QA security pass (QA 4.10) of 2026-12-29 found them with `pip-audit` on the Mac (Python 3.11).
+Installing 0.23.2 there broke Sphinx 9.0.4's declared requirement, so it was put back; with the three listed ids
+ignored, `pip-audit` finds nothing else.
+
+## D80. The security review of 0.1.3 (2026-12-29)
+
+**Decided:** a security review of everything new joins every release (QA 4.10), by a reviewer who did not write
+the code. The first one read all of 0.1.3's code; its confirmed findings are fixed, each with a test.
+
+1. **`to_otio` replaced any `.cube` of the same name** (medium: data loss). It now writes only over a cube whose
+   title says it is niveuler's grade, otherwise only with `overwrite=True`.
+2. **LUT paths were quoted the wrong way** for FFmpeg's filter graph: a `'` in the cache path ended the quoting,
+   and what followed was read as filters. Every grade failed for a home folder such as "O'Brien". Paths are now
+   escaped for both of FFmpeg's parsing levels (`_ff.filter_path`), tested with `'`, `,`, `[`, `;` and `:`.
+3. **Two FFmpeg runs had no time limit**: the terminal clip and the surround check (reachable by an agent through
+   `review`). Both now go through `_ff.popen`, which kills a run at the same limit as `_ff.run`. Terminal clips
+   take at most 200,000 characters and an hour, `font_size` is range-checked, and their size counts toward the
+   disk-space check.
+4. **`Timeline.subtitles_plan` wrote at once** and returned a path. It now returns a plan, as its name says.
+
+Closed with them, from the reviewer's plausible list: a generated sound is kept only as WAV, FLAC, Ogg or MP3, so
+a playlist cannot make FFmpeg read other files; a SOFA file's dataset shape, storage and sampling rate are checked
+before reading, and at most a second of each response is read; a failed sound write removes its part file.
+
+Also fixed, though it predates 0.1.3: `Timeline.load(from_agent=True)` measured a song before the media-folder
+check, so its error could tell an agent whether a file outside its folders existed, and how long it was. The
+folder check now comes first.
+
+**Evidence:** `tests/test_security013.py`, and `test_a_playlist_is_never_kept_as_a_sound`. The reviewer's probes
+showed the `.cube` overwritten (a 2-point LUT replaced by the 33-point grade) and `No such filter` from a cache
+folder named `a'b,c`; both pass now.
+

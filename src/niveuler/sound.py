@@ -604,14 +604,14 @@ class Mix:
 
     def _pan(self, mono: np.ndarray, pan) -> np.ndarray:
         from . import layouts
-        n = len(mono)
-        out = np.empty((n, self.layout.n), np.float32)
+        from .timeline import _check_pan
+        _check_pan(pan)                                  # the same limits as the timeline's (simplify review)
         if isinstance(pan, (int, float, str)):
             return mono * layouts.pan_gains(self.layout, [layouts.place(self.layout, pan)])
+        n = len(mono)
+        out = np.empty((n, self.layout.n), np.float32)
         ts, angs = pan
         angs = [layouts.place(self.layout, v) for v in angs]
-        if len(ts) != len(angs) or not len(ts) or any(b < a for a, b in zip(ts, ts[1:])):
-            raise ValueError("pan keyframes are (times, angles): the same number of each, times in order")
         step = self.sr                                   # a second at a time, so a long moving sound stays small
         for i in range(0, n, step):
             t = np.arange(i, min(n, i + step), dtype=np.float64) / self.sr
@@ -839,6 +839,7 @@ class MixResult(Result):
         before its limiter, and a stem can peak above the ceiling. 32-bit float keeps every peak; the default
         24 bits clips anything over 0 dBFS."""
         from pathlib import Path
+
         from .plan import Plan
         if not self.stems:
             raise ValueError("this mix has no stems: place clips on tracks first")

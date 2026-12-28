@@ -22,9 +22,8 @@ from dataclasses import dataclass, field
 
 import pandas as pd
 
-from .result import Result
 from . import _ff
-
+from .result import Result
 
 COLS = ["start_s", "end_s", "severity", "kind", "detail"]
 
@@ -42,7 +41,6 @@ class Rules:
     dissolves: bool = True         # find slow dissolves too, which the scene score misses between dark pictures (0.1.3)
 
 
-COLS = ["start_s", "end_s", "severity", "kind", "detail"]
 
 
 @dataclass(repr=False)

@@ -13,7 +13,7 @@ Each rule names what holds it. Where nothing does yet, it says so, in the last s
 | 1.3 | A bug fix comes with a test that fails without the fix | review; shown for S1, S7, the baseline, the colour tags and others in DECISIONS |
 | 1.4 | No lint findings (ruff: errors, bugbear, security, simplifications) | CI |
 | 1.5 | No type errors (mypy on all modules) | CI |
-| 1.6 | No known vulnerability in any dependency, except ones listed by id with a dated reason in DECISIONS | CI (pip-audit); one listed: CVE-2026-137940 (D46, niveuler never calls the affected code, a test keeps it so) |
+| 1.6 | No known vulnerability in any dependency, except ones listed by id with a dated reason in DECISIONS | CI (pip-audit); one listed: CVE-2026-137940 (D46, niveuler never calls the affected code, a test keeps it so); and on development machines with Python 3.10 to 3.12 only, CVE-2026-144963 and CVE-2026-144966 in docutils, which builds the docs (D79) |
 | 1.7 | The docs site builds with no broken links or missing pages | CI (`sphinx -W`) and `tests/test_docs.py` (every example runs) |
 | 1.8 | CI installs the pinned versions in `constraints/ci.txt`, so a failure is the change's, not a new release's | CI |
 | 1.9 | The whole suite also passes on a machine without text shaping | manual for now: `NIVEULER_NO_SHAPING=1 pytest`; Windows CI has no FriBiDi, which covers it there |
@@ -79,6 +79,7 @@ What niveuler promises about what it makes. The review (`nl.critique.review`) an
 | 4.7 | `pip install niveuler` in a fresh environment, then `niveuler doctor` and the README example, works on all three systems | release |
 | 4.8 | A hands-on newcomer run before tagging: someone (or an agent) with no knowledge of the changes installs the built wheel in an empty environment and follows README and docs word for word, the CLI and the MCP server included; every mismatch between docs and behaviour is fixed or written down (D61) | release |
 | 4.9 | Malformed input is fuzzed: the timeline loader refuses with `ValueError`, the MCP server always answers (D59) | CI (`tests/test_release011.py`) |
+| 4.10 | A security review of everything new since the last release, looking for real holes: commands or filter graphs built from untrusted text, writes that skip a plan or protection, unsafe parsing of media, fonts, LUTs and head responses, network fetches, agent tools reaching outside their folders, and inputs that exhaust memory or time. Each finding is fixed with a test, or recorded in DECISIONS with why it stays | release (a reviewer who did not write the code, person or agent); `pip-audit` and ruff's security rules on the Mac as well as in CI (on Python 3.10 to 3.12 the listed docutils ids are ignored, D79) |
 
 Before a release, also build the wheel and sdist and list their files: the wheel holds only `niveuler/`, LICENSE and NOTICE; the sdist adds the tests (D50).
 

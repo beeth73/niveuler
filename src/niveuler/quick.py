@@ -12,9 +12,8 @@ figure-level functions). Each returns a Plan: look at it, then `.apply()`; the l
 """
 from __future__ import annotations
 
-from typing import Any
-
 from pathlib import Path
+from typing import Any
 
 from . import text
 from .plan import Plan, Step

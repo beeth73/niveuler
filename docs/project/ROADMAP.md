@@ -200,6 +200,26 @@ A 60-second explainer cut with niveuler, and every gap it shows fixed in the lib
         be used commercially (AI4Bharat's Indic voices: check licences; Meta's MMS-TTS covers it but is
         non-commercial; espeak-ng covers it but sounds robotic).
 
+### Engineering left by the 0.1.3 code review (2026-12-29)
+
+Four reviewers read 0.1.3 for reuse, simplicity, efficiency and depth. The small fixes went into 0.1.3; these
+change shared machinery, so they wait for a release of their own:
+
+- `Timeline.load` re-checks cues, voices and the grade by hand; it should go through the builders (`sound`,
+  `narrate`, `grade`), and gate every path an agent gives in one pass, with one exception type.
+- A plan should carry the theme it was made under, so `export` needs no wrapper and a plan applied later renders
+  as planned.
+- One codec table (containers, rates, lossy, widest layout, arguments) for films and sound files alike;
+  `audio.FORMAT_MAX`, `_render.audio_args` and `audio._codec_args` overlap today.
+- Notes as data (a kind and its words), not strings matched by wording.
+- The critic's dissolve thresholds into `Rules`, or told where the cut's own dissolves and fades are, as `check`
+  is told its cuts.
+- Fewer decodes in `review` (one picture pass, one sound pass with `asplit`); binaural with one forward FFT per
+  block; a peak correction that re-limits instead of remixing; one probe per source; shared frames for smart fit
+  and `repeats`; stems scaled when written, not copied.
+- Small helpers: keyframe checks (pan, volume, automation), the ebur128 summary parser, title positions shared
+  by the theme and the timeline.
+
 ### Release names (from 0.1.3, decided 2026-12-29)
 
 Each release has a name, chosen by the maintainer, and its demo notebook is made on that theme. 0.1.3 is

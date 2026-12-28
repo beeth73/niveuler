@@ -16,6 +16,7 @@ import numpy as np
 import pytest
 
 import niveuler as nl
+
 from .conftest import needs_ffmpeg
 
 README = Path(__file__).resolve().parents[1] / "README.md"
@@ -31,11 +32,12 @@ def _cut(tmp_path, seconds=2):
     return lib.nl.timeline(song=nl.example("song"), seconds=seconds)
 
 
-def test_readme_first_cut_has_nothing_to_look_at():
+def test_readme_first_cut_has_nothing_to_look_at(tmp_path, monkeypatch):
     # the README's first cut printed two "look" items (a title across a cut, a portrait filling 38% of the frame)
+    monkeypatch.chdir(tmp_path)                           # anything the README writes lands here, not in the repo
     code = README.read_text(encoding="utf-8").split("## Make a cut", 1)[1].split("```python", 1)[1].split("```", 1)[0]
     lines = [ln for ln in code.splitlines() if ln.strip() and "plan(" not in ln and "check(" not in ln
-             and "print(" not in ln]
+             and "print(" not in ln and "export(" not in ln]
     scope: dict = {}
     exec("\n".join(lines), scope)                         # noqa: S102 - the README's own lines
     try:

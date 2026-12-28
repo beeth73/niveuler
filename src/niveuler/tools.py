@@ -363,8 +363,9 @@ def propose_cut(folder: str, ids: list, song: str = "", song_start: float = 0.0,
         if vrow.kind not in ("audio", "video"):
             raise ToolError(f"narration must be a sound file; {vrow.path} is a {vrow.kind}")
         voice = root / vrow.path
-    from .theme import theme as _theme
     import contextlib
+
+    from .theme import theme as _theme
     extra = {"size": size} if size else {}
     with _theme(preset or None, recipe=recipe or None, **extra) if (preset or recipe or size) \
             else contextlib.nullcontext():
@@ -422,7 +423,7 @@ def _parse_doc(doc: str) -> tuple[str, str, dict[str, str]]:
     doc = inspect.cleandoc(doc or "")
     first = doc.splitlines()[0] if doc else ""
     # the whole "Use when" paragraph, up to a blank line or Args (QA round 3: only its first line reached agents)
-    use = re.search(r"^Use when:\s*(.+?)(?=\n\s*\n|\nArgs:|\Z)", doc, re.M | re.S)
+    use = re.search(r"^Use when:\s*(.+?)(?=\n\s*\n|\nArgs:|\Z)", doc, re.MULTILINE | re.DOTALL)
     args: dict[str, str] = {}
     if "Args:" in doc:   # an argument's description may run over several lines (newcomer re-test: cut at one line)
         name = None

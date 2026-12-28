@@ -82,6 +82,16 @@ and recipes; your own fonts and Google Fonts; any size and any common format, wi
 - The README's first cut is made for YouTube with its title kept on the first shot, so its review has nothing to look at.
 
 ### Fixed
+- **Security review of 0.1.3** (QA 4.10, D80): `to_otio` no longer writes its grade over a `.cube` that is not
+  niveuler's own; LUT paths are escaped for FFmpeg, so a folder named "O'Brien" renders; the terminal clip and the
+  surround check stream FFmpeg under the same time limit as every other call; terminal clips are bounded;
+  `subtitles_plan` returns a plan instead of writing at once; generated sounds must be WAV, FLAC, Ogg or MP3; SOFA
+  head responses are checked before they are read; a failed sound write leaves no part file; a timeline an agent
+  proposes is checked against its folders before any file in it is measured.
+- Found by the code review that followed it: `picture.info` gives a phone clip filmed upright as upright, as
+  every render sees it; Foley's shot is cut with whichever H.264 encoder FFmpeg has, not only libx264; a sound
+  service's over-large reply is a clear `ModelError`; `nl.sound.Mix.place` checks pan keyframes with the timeline's
+  limits; room reverbs are made once per room and reused, and long reverbs convolve in fewer, fuller blocks.
 - The critic missed slow dissolves between dark pictures, so it counted too few shots (7 of 12 in the Moonlight trial); it now finds them, and a moving shot is not taken for one. A title fading in or out, a fade up from black and the first frames rising out of it are not taken for cuts either: Moonlight counts exactly 12 shots in all five of its versions.
 - `Timeline.dissolve()` with neither cuts nor `on=` did nothing, without a word, so a film meant to dissolve cut hard (Moonlight did, since 0.1.2). It is refused now, with the calls that do what was meant.
 - Ducking under two voices that overlap (a narration inside a clip's own speech) ended at the first voice's end, so the song came back up while someone was still speaking.

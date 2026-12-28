@@ -120,8 +120,9 @@ def test_every_text_mode_subprocess_names_its_encoding():
 
 @needs_ffmpeg
 def test_ff_run_reads_output_as_utf8(tmp_path):
-    from niveuler import _ff
     from PIL import Image
+
+    from niveuler import _ff
     p = tmp_path / "ॐ Ýés.png"
     Image.new("RGB", (8, 8)).save(p)
     r = _ff.run(["ffprobe", "-v", "error", "-show_entries", "format=filename", "-of", "json", str(p)],

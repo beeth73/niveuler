@@ -268,7 +268,7 @@ def generate(prompt: str, seconds: float = 3.0, *, endpoint=None, seed: int | No
     The words are sent to the endpoint as they are; nothing else is. The sound is cached by what was asked, so
     asking again is free; refresh=True makes a new one. A non-commercial licence is warned about before anything is
     made. See niveuler._soundgen for the four wire formats."""
-    from . import _soundgen                      # experimental, and the only way in to nl.models from here (D55)
+    from . import _soundgen  # experimental, and the only way in to nl.models from here (D55)
     path, note, cached = _soundgen.generate(prompt, float(seconds), endpoint=endpoint, seed=seed, loop=loop,
                                             refresh=refresh)
     return GeneratedSound(path, note, cached)
@@ -279,7 +279,7 @@ def foley(clip, prompt: str = "", *, start: float = 0.0, seconds: float | None =
     """Sound made for a shot's own picture (Foley), by a video-to-audio model such as MMAudio on a 'sound' endpoint
     (EXPERIMENTAL). The span of `clip` from `start` for `seconds` is sent as a small silent MP4 (at most 640 px wide):
     only to an endpoint on this machine, or one added with allow_media=True. `prompt` may say what to listen for."""
-    from . import _soundgen                      # experimental, and the only way in to nl.models from here (D55)
+    from . import _soundgen  # experimental, and the only way in to nl.models from here (D55)
     path, note, cached = _soundgen.foley(Path(clip).expanduser(), prompt, start=start, seconds=seconds,
                                          endpoint=endpoint, seed=seed, refresh=refresh)
     return GeneratedSound(path, note, cached)

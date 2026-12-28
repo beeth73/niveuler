@@ -16,8 +16,8 @@ same file is never transcribed twice. The source file is only read.
 from __future__ import annotations
 
 import json
-import re
 import os
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -25,8 +25,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import _ff
-from . import cache, integrations
+from . import _ff, cache, integrations
 from .catalog import sha256
 from .result import Result
 

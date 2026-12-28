@@ -281,6 +281,7 @@ def test_no_shared_part_names_remain():
 def test_config_lock_clears_stale_and_waits_for_live(tmp_path):
     import os
     import time
+
     from niveuler import config
     f = tmp_path / "x.json"
     lock = tmp_path / "x.json.lock"

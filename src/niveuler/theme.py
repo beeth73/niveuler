@@ -14,10 +14,9 @@ one look and one loudness without repeating arguments. Explicit arguments always
 """
 from __future__ import annotations
 
-from typing import Any
-
 import contextlib
 from dataclasses import asdict, dataclass, fields, replace
+from typing import Any
 
 
 @dataclass(frozen=True)

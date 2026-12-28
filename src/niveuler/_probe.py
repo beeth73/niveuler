@@ -14,6 +14,7 @@ from fractions import Fraction
 from pathlib import Path
 
 from PIL import ExifTags, Image
+
 from . import _ff
 
 # Camera RAW: developed with LibRaw (the `raw` extra), see _decode (decision D24).

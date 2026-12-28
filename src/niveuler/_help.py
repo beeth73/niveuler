@@ -189,6 +189,7 @@ def html() -> str:
 def open_page(show: bool = True):
     """Write the guide (html()) into niveuler's cache and open it in the browser; returns its path."""
     import niveuler as nl
+
     from . import cache, config
     out = cache.root() / "help" / f"niveuler-{nl.__version__}.html"
     out.parent.mkdir(parents=True, exist_ok=True)

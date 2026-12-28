@@ -98,17 +98,17 @@ def write_ambix_plan(amb, path, *, sr: int = audio.SR, overwrite: bool = False) 
         raise ValueError(f"AmbiX is written as .wav, not {out.suffix or 'a name without an extension'}")
 
     def run():
-        from .config import new_temp
+        from .config import temp_beside
         s = np.clip(np.nan_to_num(a), -1, 1 - 2 ** -23)
         q = (s * 2 ** 23).astype("<i4")
-        raw = q.astype("<i4").view(np.uint8).reshape(-1, 4)[:, :3].tobytes()   # little-endian 24-bit
+        raw = q.view(np.uint8).reshape(-1, 4)[:, :3].tobytes()   # little-endian 24-bit
         buf = io.BytesIO()
         with wave.open(buf, "wb") as w:            # plain PCM: no channel mask, so no speaker names
             w.setnchannels(4)
             w.setsampwidth(3)
             w.setframerate(sr)
             w.writeframes(raw)
-        tmp = new_temp(out.parent, f".{out.stem}.", ".part.wav")
+        tmp = temp_beside(out)
         try:
             tmp.write_bytes(buf.getvalue())
             tmp.replace(out)
@@ -217,10 +217,18 @@ def hrirs(path, *, sr: int = audio.SR, left_positive: bool = False) -> HRIRs:
             raise ImportError("reading a .sofa file needs h5py (pip install h5py); or export the responses as a "
                               "folder of WAV files named by angle") from None
         with h5py.File(src, "r") as h:
-            ir = np.asarray(h["Data.IR"], np.float32)                    # (measurements, 2 ears, samples)
-            pos = np.asarray(h["SourcePosition"], np.float64)            # azimuth, elevation, distance
+            d = h.get("Data.IR")
+            if not isinstance(d, h5py.Dataset) or d.ndim != 3 or d.shape[1] != 2:
+                raise ValueError(f"{src.name} is not a two-ear SOFA set (SimpleFreeFieldHRIR)")
+            if d.external or getattr(d, "is_virtual", False) or d.shape[0] > 20_000:
+                raise ValueError(f"{src.name} keeps its responses in other files, or holds over 20,000 of them: "
+                                 f"not read")         # shape is checked before reading (security review of 0.1.3)
             rate = int(np.asarray(h["Data.SamplingRate"]).ravel()[0])
-        if ir.ndim != 3 or ir.shape[1] != 2 or pos.shape[0] != ir.shape[0]:
+            if not 8_000 <= rate <= 384_000:
+                raise ValueError(f"{src.name} gives a sampling rate of {rate} Hz, outside 8 to 384 kHz")
+            ir = np.asarray(d[:, :, : rate], np.float32)                 # at most a second per response
+            pos = np.asarray(h["SourcePosition"], np.float64)            # azimuth, elevation, distance
+        if pos.ndim != 2 or pos.shape[0] != ir.shape[0] or pos.shape[1] < 2:
             raise ValueError(f"{src.name} is not a two-ear SOFA set (SimpleFreeFieldHRIR)")
         elev = pos[:, 1]
         flat = elev[np.argmin(np.abs(elev))]

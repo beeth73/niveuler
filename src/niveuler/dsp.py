@@ -19,6 +19,7 @@ Nothing is changed in place, and no effect is applied to a file: effects work on
 """
 from __future__ import annotations
 
+import functools
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -190,7 +191,15 @@ def describe() -> str:
 
 
 def _room_ir(r: dict, channels: int, sr: int, seed: int = 7) -> np.ndarray:
-    """A synthetic impulse response: decorrelated exponentially decaying noise, darkened as it decays."""
+    """A synthetic impulse response: decorrelated exponentially decaying noise, darkened as it decays. Made once per
+    room, layout and rate (the damping runs a sample at a time, about a second for a cathedral), then shared
+    read-only."""
+    return _room_ir_cached(float(r["rt60"]), float(r["damping"]), float(r["predelay"]), channels, sr, seed)
+
+
+@functools.lru_cache(maxsize=32)
+def _room_ir_cached(rt60: float, damping: float, predelay: float, channels: int, sr: int, seed: int) -> np.ndarray:
+    r = {"rt60": rt60, "damping": damping, "predelay": predelay}
     n = int(r["rt60"] * sr * 1.1) + 1
     rng = np.random.default_rng(seed)
     t = np.arange(n) / sr
@@ -205,14 +214,16 @@ def _room_ir(r: dict, channels: int, sr: int, seed: int = 7) -> np.ndarray:
     pre = int(r["predelay"] * sr / 1000)
     ir = np.concatenate([np.zeros((pre, channels)), ir])
     ir /= np.sqrt((ir ** 2).sum(0, keepdims=True)) + 1e-12     # unit energy per channel
-    return ir.astype(np.float32)
+    out = ir.astype(np.float32)
+    out.flags.writeable = False                                # shared by the cache: never changed in place
+    return out
 
 
 def _convolve(x: np.ndarray, ir: np.ndarray) -> np.ndarray:
     """FFT convolution by overlap-add in blocks, per channel, cut to the length of `x`."""
     n, m = len(x), len(ir)
-    block = 1 << 16
-    size = 1 << int(np.ceil(np.log2(block + m - 1)))
+    size = 1 << int(np.ceil(np.log2(max((1 << 16) + m - 1, 4 * m))))   # each FFT moves at least 3/4 of its size
+    block = size - m + 1
     out = np.zeros((n + m - 1, x.shape[1]), np.float32)
     H = np.fft.rfft(ir, size, axis=0)
     for i in range(0, n, block):

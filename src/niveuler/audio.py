@@ -22,8 +22,8 @@ from pathlib import Path
 
 import numpy as np
 
-from .plan import Plan, Step
 from . import _ff, layouts
+from .plan import Plan, Step
 
 SR = 48000
 MAX_BYTES = int(os.environ.get("NIVEULER_MAX_AUDIO_BYTES", 2 * 1024**3))  # 2 GiB per array by default
@@ -230,21 +230,25 @@ def write_plan(x: np.ndarray, path, *, sr: int = SR, bits: int = 24, overwrite: 
             raise RuntimeError(r.stderr.decode(errors="replace").strip()[:200])
 
     def run():
-        from .config import new_temp                       # a name no other write uses (review finding 16)
-        tmp = new_temp(out.parent, f".{out.stem}.", ".part" + suffix)
-        lowered = 0.0
-        encode(tmp, 0.0)
-        if lossy and ceiling_db is not None:              # measured after the encode, then corrected
-            from ._render import _aac_true_peak
-            for _ in range(3):
-                tp = _aac_true_peak(tmp)
-                if tp is None or tp <= ceiling_db:
-                    break
-                lowered += tp - ceiling_db + 0.2
-                encode(tmp, lowered)
-            if lowered:
-                notes.append(f"{OUT_FORMATS[suffix]} pushed the peaks over {ceiling_db:.0f} dBTP, so the sound was "
-                             f"lowered {lowered:.1f} dB and encoded again")
+        from .config import temp_beside  # a name no other write uses (review finding 16)
+        tmp = temp_beside(out)
+        try:
+            lowered = 0.0
+            encode(tmp, 0.0)
+            if lossy and ceiling_db is not None:              # measured after the encode, then corrected
+                from ._render import _aac_true_peak
+                for _ in range(3):
+                    tp = _aac_true_peak(tmp)
+                    if tp is None or tp <= ceiling_db:
+                        break
+                    lowered += tp - ceiling_db + 0.2
+                    encode(tmp, lowered)
+                if lowered:
+                    notes.append(f"{OUT_FORMATS[suffix]} pushed the peaks over {ceiling_db:.0f} dBTP, so the sound "
+                                 f"was lowered {lowered:.1f} dB and encoded again")
+        except BaseException:                             # a failed or interrupted write leaves nothing behind
+            tmp.unlink(missing_ok=True)
+            raise
         tmp.replace(out)
 
     n = len(x) / sr

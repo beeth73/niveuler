@@ -22,11 +22,13 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from . import _ff
 from .plan import Plan, Step
 
 PROMPTS = ("$ ", ">>> ", "... ", "% ", "> ")
 CHARCOAL, AMBER, CREAM, DIM = (38, 38, 44), (255, 176, 59), (236, 232, 224), (140, 140, 150)
 MAX_LINES = 2000
+MAX_CHARS = 200_000     # all lines together: typing is planned one character at a time (security review)
 
 
 def _font(size: int):
@@ -78,6 +80,8 @@ def terminal(lines, output, *, size=(1920, 1080), fps: float = 25.0, cps: float 
         raise ValueError("lines is a list of text lines, or one text")
     if not lines or len(lines) > MAX_LINES:
         raise ValueError(f"a terminal needs 1 to {MAX_LINES} lines")
+    if sum(map(len, lines)) > MAX_CHARS:
+        raise ValueError(f"a terminal clip holds at most {MAX_CHARS:,} characters in all")
     W, H = named(size)
     fps = _num("fps", fps, 1.0, 120.0)
     cps = _num("cps", cps, 1.0, 1000.0)
@@ -88,7 +92,7 @@ def terminal(lines, output, *, size=(1920, 1080), fps: float = 25.0, cps: float 
     if out.suffix.lower() not in (".mp4", ".mov", ".mkv", ".m4v"):
         raise ValueError("a terminal clip is written to .mp4, .mov or .mkv")
     cols = 64 if W >= H else 36
-    fs = font_size or max(10, int(W * 0.9 / (cols * 0.6)))
+    fs = int(_num("font_size", font_size, 6, 400)) if font_size is not None else max(10, int(W * 0.9 / (cols * 0.6)))
     font = _font(fs)
     char_w = max(1.0, font.getlength("M"))
     pad = int(W * 0.05)
@@ -112,6 +116,9 @@ def terminal(lines, output, *, size=(1920, 1080), fps: float = 25.0, cps: float 
             ev, end = _events(list(lines), cps * k, min(0.8, pause / k), start, beat=min(2.0, 1 / k))
         hold = max(0.0, seconds - end)
     seconds = seconds if seconds is not None else end + hold     # exact when asked, even if the last line is cut
+    if seconds > 3600.0:
+        raise ValueError(f"this terminal would last {seconds / 60:.0f} minutes: a clip is at most an hour "
+                         f"(type faster with cps=, or pass seconds=)")
     n = int(round(seconds * fps))
 
     def draw(shown: int, typed: int, cursor: bool) -> bytes:
@@ -148,8 +155,8 @@ def terminal(lines, output, *, size=(1920, 1080), fps: float = 25.0, cps: float 
     enc = _encoder(out)                           # a codec the file can't carry is refused now, not mid-render
 
     def run() -> None:
-        from .config import new_temp
-        part = new_temp(out.parent, f".{out.stem}.", ".part" + out.suffix)
+        from .config import temp_beside
+        part = temp_beside(out)
         try:
             _write(part)
         except BaseException:                     # a failed or interrupted render leaves nothing behind
@@ -162,7 +169,8 @@ def terminal(lines, output, *, size=(1920, 1080), fps: float = 25.0, cps: float 
                "-r", f"{fps:g}", "-i", "-", *enc, "-an", str(part)]
         cache: dict = {}
         j = 0
-        with subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE) as p:
+        w = _ff.popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)   # the same rules and time limit
+        with w.p as p:
             assert p.stdin is not None
             try:
                 for f in range(n):
@@ -180,9 +188,11 @@ def terminal(lines, output, *, size=(1920, 1080), fps: float = 25.0, cps: float 
             except BrokenPipeError:
                 pass
             err = p.stderr.read().decode(errors="replace") if p.stderr else ""
+        w.finish()
         if p.returncode != 0:
             raise RuntimeError(f"FFmpeg could not write the terminal clip: {err.strip()[-300:]}")
 
     plan.steps.append(Step(f"{W}x{H} at {fps:g} fps, {len(lines)} lines typed at {cps:g} characters a second, "
-                           f"encoded once", [str(out)], est_seconds=seconds * 0.3, run=run))
+                           f"encoded once", [str(out)], est_bytes=int(seconds * 1_000_000), est_seconds=seconds * 0.3,
+                           run=run))
     return plan

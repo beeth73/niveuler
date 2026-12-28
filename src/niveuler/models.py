@@ -40,8 +40,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from . import _ff
-from . import _net, cache, config
+from . import _ff, _net, cache, config
 from .result import Result
 
 SEND_SIDE = 1024

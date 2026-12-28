@@ -192,3 +192,16 @@ def test_job_ids_are_not_put_in_urls_unchecked(server, monkeypatch):
     monkeypatch.setattr(_soundgen, "_request", evil)
     with pytest.raises(models.ModelError, match="job id"):
         sfx.generate("x", seconds=5)
+
+
+def test_a_playlist_is_never_kept_as_a_sound(server, monkeypatch):
+    """Security review of 0.1.3: only plain sound files are kept, so a playlist that FFmpeg would follow to other
+    local files is refused before it is written or probed."""
+    models.add("snd", server, model="m", api="sound")
+
+    def playlist(*a, **k):
+        return b"#EXTM3U\n#EXTINF:1,\nfile:///etc/hosts\n" * 4, None
+    monkeypatch.setattr(_soundgen, "_call", playlist)
+    with pytest.raises(models.ModelError, match="not a sound file"):
+        sfx.generate("a bell")
+    assert not list((nl.cache.root() / "generated-sfx").glob("*"))

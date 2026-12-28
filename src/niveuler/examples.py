@@ -21,8 +21,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import _ff, _scenes, config
-from . import audio, cache
+from . import _ff, _scenes, audio, cache, config
 
 NAMES = ("clip", "song", "photo", "portrait", "folder")
 VERSION = 6        # 6: drawn landscapes in place of gradients (0.1.2)

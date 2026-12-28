@@ -83,6 +83,17 @@ def harden(cmd: list) -> list[str]:
     return out
 
 
+def filter_path(path) -> str:
+    """A file path as a filter option value, escaped for both of FFmpeg's levels (the option parser, then the graph
+    parser) instead of quoted, so a folder named "O'Brien" or "a,b[c];d" stays one path (security review of 0.1.3)."""
+    s = Path(path).as_posix()
+    for ch in ("\\", "'", ":"):                      # level 1: the filter's own option parser
+        s = s.replace(ch, "\\" + ch)
+    for ch in ("\\", "'", "[", "]", ",", ";"):       # level 2: the filter graph around it
+        s = s.replace(ch, "\\" + ch)
+    return s
+
+
 def concat_list(entries) -> str:
     """Text for FFmpeg's concat demuxer: `entries` are paths, or (path, seconds) pairs. Quotes in paths are
     escaped the way the demuxer reads them, so any file name works."""
@@ -115,6 +126,38 @@ def run(cmd: list, *, timeout: float | None = None, **kw) -> subprocess.Complete
         inputs = [c for c in hard if c.startswith("file:")][:2]
         raise RuntimeError(f"{Path(hard[0]).name} did not finish within {limit:.0f} s on {', '.join(inputs) or 'its input'}; "
                            f"the file may be damaged. Set NIVEULER_FFMPEG_TIMEOUT for very long jobs.") from e
+
+
+class Watched:
+    """A streaming FFmpeg run (`popen`) under the same time limit as `run`: a watchdog kills it at the limit,
+    and `finish()` raises RuntimeError if it did (security review of 0.1.3, finding 3)."""
+
+    def __init__(self, cmd: list, timeout: float | None, kw: dict):
+        import threading
+        hard = harden(cmd)
+        self.limit = _limit(hard, timeout)
+        self.fired = False
+        self.what = next((c for c in hard if c.startswith("file:")), "its input")
+        self.tool = Path(hard[0]).name
+        self.p = subprocess.Popen(hard, **kw)
+
+        def kill() -> None:
+            self.fired = True
+            self.p.kill()
+        self._timer = threading.Timer(self.limit, kill)
+        self._timer.daemon = True
+        self._timer.start()
+
+    def finish(self) -> None:
+        self._timer.cancel()
+        if self.fired:
+            raise RuntimeError(f"{self.tool} did not finish within {self.limit:.0f} s on {self.what}; "
+                               f"set NIVEULER_FFMPEG_TIMEOUT for very long jobs")
+
+
+def popen(cmd: list, *, timeout: float | None = None, **kw) -> Watched:
+    """subprocess.Popen for ffmpeg/ffprobe with the rules above and a time limit; use `.p`, then `.finish()`."""
+    return Watched(cmd, timeout, kw)
 
 
 @functools.lru_cache(maxsize=1)

@@ -16,15 +16,44 @@
 """
 __version__ = "0.1.2"  # set first: modules read it while the package loads
 
-from . import accessor, audio, dsp, grade, layouts, spatial, catalog, config, critique, effects, examples, fonts, integrations, look as _look_module, manifest, mcp, picture, plan, models, scoring, sfx, sound, speech, text, theme as _theme_module, timeline, tools, quick
+from . import (
+    accessor,
+    audio,
+    catalog,
+    config,
+    critique,
+    dsp,
+    effects,
+    examples,
+    fonts,
+    grade,
+    integrations,
+    layouts,
+    manifest,
+    mcp,
+    models,
+    picture,
+    plan,
+    quick,
+    scoring,
+    sfx,
+    sound,
+    spatial,
+    speech,
+    text,
+    timeline,
+    tools,
+)
+from . import look as _look_module
+from . import theme as _theme_module
 from .catalog import scan
+from .examples import example
 from .look import look, strip
 from .manifest import Manifest
-from .examples import example
 from .quick import light, subtitle, title
+from .terminal import terminal
 from .theme import Theme, exports, recipes, set_theme, size, sizes, theme
 from .timeline import Timeline
-from .terminal import terminal
 
 
 def help(topic=None, *, open: bool = False):  # noqa: A001 - nl.help, as the roadmap promised; Python's own help() is untouched

@@ -130,6 +130,7 @@ class Song:
 
 MAX_SIDE = 8192            # pixels on a frame side (8K); title cards are drawn at this size, so it bounds memory
 MAX_SECONDS = 3600.0       # one shot or title, in seconds
+MAX_AT = 10 * 24 * 3600.0  # a place in the film, in seconds
 FPS_RANGE = (1.0, 240.0)
 # Title options a saved or agent-made timeline may carry (review finding 9): what text.card takes, minus `like`
 # (a file to measure) and with `font` limited to a family name, so JSON cannot point niveuler at other files.
@@ -192,6 +193,16 @@ def _title_options(options: dict, frame: tuple[int, int] | None = None) -> dict:
                                                      and len(options["language"]) <= 35):
         raise ValueError("language must be a language tag such as \"mr\" or \"hi-IN\"")
     return options
+
+
+def _our_cube(p: Path) -> bool:
+    """A test for check_write's `ours`: a .cube niveuler wrote for a grade (its title starts "grade:"), which an
+    export may replace; any other LUT is someone's own (security review of 0.1.3, finding 1)."""
+    try:
+        with p.open("r", encoding="ascii", errors="replace") as f:
+            return f.readline().startswith('TITLE "grade:')
+    except OSError:
+        return False
 
 
 def _check_song_start(music) -> None:
@@ -273,7 +284,7 @@ class Timeline(Result):
             raise FileNotFoundError(f"{src} is not a file")
         if seconds is not None:
             seconds = _num("seconds", seconds, 0.0, MAX_SECONDS, lo_open=True)
-        start = _num("start", start, 0.0, 10 * 24 * 3600.0)
+        start = _num("start", start, 0.0, MAX_AT)
         kind = _probe.kind_of(src, probe=True)
         if kind == "photo":
             self._check_still(src)
@@ -317,7 +328,7 @@ class Timeline(Result):
         src = Path(source).expanduser().resolve()
         if not src.is_file():
             raise FileNotFoundError(f"{src} is not a file")
-        self.music = Song(str(src), _num("song start", start, 0.0, 10 * 24 * 3600.0), _num("gain_db", gain_db, -60.0, 24.0))
+        self.music = Song(str(src), _num("song start", start, 0.0, MAX_AT), _num("gain_db", gain_db, -60.0, 24.0))
         _check_song_start(self.music)
         return self
 
@@ -337,8 +348,8 @@ class Timeline(Result):
         info = _probe.av_fields(src)
         if info.get("acodec") is None:
             raise ValueError(f"{src.name} has no sound to narrate with")
-        at = _num("narration at", at, 0.0, 10 * 24 * 3600.0)
-        start = _num("narration start", start, 0.0, 10 * 24 * 3600.0)
+        at = _num("narration at", at, 0.0, MAX_AT)
+        start = _num("narration start", start, 0.0, MAX_AT)
         if seconds is not None:
             seconds = _num("narration seconds", seconds, 0.0, MAX_SECONDS * 6, lo_open=True)
         dur = info.get("dur_s")
@@ -363,15 +374,22 @@ class Timeline(Result):
         return self
 
     def subtitles_plan(self, path, *, overwrite: bool = False):
-        """Write the narration's captions (from narrate(..., subtitles=True)) as SRT or WebVTT, by the extension.
-        Returns the written path."""
+        """A plan to write the narration's captions (from narrate(..., subtitles=True)) as SRT or WebVTT, by the
+        extension; `.apply()` writes them. Like every plan it writes nothing until then (security review of 0.1.3:
+        it used to write at once)."""
         import pandas as pd
 
+        from .plan import Plan, Step
         from .text import write_subtitles
         if not self.captions:
             raise ValueError("there are no captions: narrate(..., subtitles=True) makes them from the voice")
+        out = Path(path).expanduser().resolve()
+        if out.suffix.lower() not in (".srt", ".vtt"):
+            raise ValueError(f"captions are written as .srt or .vtt, not {out.suffix or 'a name without an extension'!r}")
         df = pd.DataFrame(self.captions, columns=["start_s", "end_s", "text"])
-        return write_subtitles(df, path, overwrite=overwrite)
+        return Plan(f"write {len(df)} captions to {out.name}", overwrite=overwrite,
+                    steps=[Step(f"{len(df)} captions as {out.suffix[1:].upper()}", [str(out)], est_bytes=60 * len(df),
+                                est_seconds=0.1, run=lambda: write_subtitles(df, out, overwrite=True))])
 
     def room(self, level_db: float | None = -18.0, *, room: str = "hall", tracks=("music", "effects")) -> Timeline:
         """A room in the rear speakers (0.1.3): the reverb of `tracks` sent to the surrounds only, `level_db` under
@@ -403,7 +421,7 @@ class Timeline(Result):
         if not isinstance(words, str):
             raise ValueError(f"title words must be text, not {type(words).__name__}")
         within = shot is not None and (at is not None or seconds is not None)
-        at = _num("title at", 0.5 if at is None else at, 0.0, 10 * 24 * 3600.0)
+        at = _num("title at", 0.5 if at is None else at, 0.0, MAX_AT)
         secs = _num("title seconds", pick(seconds, "title_seconds"), 0.0, MAX_SECONDS, lo_open=True)
         opts = _title_options(dict(options), self.size)
         from .text import check_fits
@@ -633,6 +651,7 @@ class Timeline(Result):
         twice in a row, close in time), repeated pictures, and shots that would fill little of the frame.
         Returns a critique.Review (issues with severity "problem" or "look"), without rendering anything."""
         import pandas as pd
+
         from . import _decode
         from .critique import COLS, Review, Rules
         from .effects import _video_info
@@ -725,7 +744,7 @@ class Timeline(Result):
         for v in ts + gs:
             if isinstance(v, bool) or not isinstance(v, (int, float, np.number)):
                 raise ValueError("volume times and gains are numbers")
-        ts = [_num("volume time", t, 0.0, 10 * 24 * 3600.0) for t in ts]
+        ts = [_num("volume time", t, 0.0, MAX_AT) for t in ts]
         gs = [_num("volume gain_db", g, -60.0, 24.0) for g in gs]
         if any(b < a for a, b in zip(ts, ts[1:])):
             raise ValueError("volume times must be in order")
@@ -773,7 +792,7 @@ class Timeline(Result):
             credit = credit[:497] + "..."             # a long prompt still saves and loads (load allows 500)
         if licence is not None and (not isinstance(licence, str) or len(licence) > 500):
             raise ValueError("licence must be text of at most 500 characters")
-        self.cues.append(Cue(str(path.resolve()), _num("at", at, 0.0, 10 * 24 * 3600.0), _num("gain_db", gain_db, -60.0, 24.0),
+        self.cues.append(Cue(str(path.resolve()), _num("at", at, 0.0, MAX_AT), _num("gain_db", gain_db, -60.0, 24.0),
                              _pan_value(pan), align, round(offset, 4),
                              None if seconds is None else _num("seconds", seconds, 0.0, MAX_SECONDS, lo_open=True),
                              licence, credit))
@@ -928,7 +947,7 @@ class Timeline(Result):
         for i, s in enumerate(shots, 1):
             if not isinstance(s.source, str):
                 raise ValueError(f"shot {i}: source must be a path")
-            s.start = _num(f"shot {i} start", s.start, 0.0, 10 * 24 * 3600.0)
+            s.start = _num(f"shot {i} start", s.start, 0.0, MAX_AT)
             s.seconds = _num(f"shot {i} seconds", s.seconds, 0.0, MAX_SECONDS, lo_open=True)
             s.still, s.sound, s.voice = bool(s.still), bool(s.sound), bool(s.voice)
             s.lead = _num(f"shot {i} lead", s.lead, 0.0, 30.0)
@@ -947,7 +966,7 @@ class Timeline(Result):
         for i, t in enumerate(titles, 1):
             if not isinstance(t.words, str) or len(t.words) > MAX_WORDS:
                 raise ValueError(f"title {i}: words must be text of at most {MAX_WORDS} characters")
-            t.at = _num(f"title {i} at", t.at, 0.0, 10 * 24 * 3600.0)
+            t.at = _num(f"title {i} at", t.at, 0.0, MAX_AT)
             t.seconds = _num(f"title {i} seconds", t.seconds, 0.0, MAX_SECONDS, lo_open=True)
             if t.options is not None and not isinstance(t.options, dict):
                 raise ValueError(f"title {i}: options must be an object")   # found by fuzzing (0.1.1)
@@ -959,16 +978,16 @@ class Timeline(Result):
             t.within = bool(t.within) and t.shot is not None
         music = fields(Song, d["song"], "song") if d.get("song") else None
         if music is not None:
-            music.start = _num("song start", music.start, 0.0, 10 * 24 * 3600.0)
+            music.start = _num("song start", music.start, 0.0, MAX_AT)
             music.gain_db = _num("song gain_db", music.gain_db, -60.0, 24.0)
-            if Path(music.source).is_file():
-                _check_song_start(music)
-        if from_agent:
-            from . import config
+        if from_agent:                                      # before any file is looked at, so an error never
+            from . import config  # tells an agent what exists outside its folders
             for src in [s.source for s in shots] + ([music.source] if music else []):
                 ok, why = config.allowed_for_agents(src)
                 if not ok:
                     raise ValueError(f"refused: {why}")
+        if music is not None and Path(music.source).is_file():
+            _check_song_start(music)
         tl.shots, tl.titles, tl.music = shots, titles, music
         tl.snapped = d.get("snapped") if isinstance(d.get("snapped"), str) else None
         notes = d.get("notes", [])
@@ -1018,7 +1037,7 @@ class Timeline(Result):
             c = fields(Cue, raw, "sound")
             if not isinstance(c.source, str):
                 raise ValueError(f"sound {i}: source must be a path")
-            c.at = _num(f"sound {i} at", c.at, 0.0, 10 * 24 * 3600.0)
+            c.at = _num(f"sound {i} at", c.at, 0.0, MAX_AT)
             c.gain_db = _num(f"sound {i} gain_db", c.gain_db, -60.0, 24.0)
             c.offset = _num(f"sound {i} offset", c.offset, 0.0, MAX_SECONDS)
             if c.seconds is not None:
@@ -1044,8 +1063,8 @@ class Timeline(Result):
             v = fields(Voice, raw, "narration")
             if not isinstance(v.source, str):
                 raise ValueError(f"narration {i}: source must be a path")
-            v.at = _num(f"narration {i} at", v.at, 0.0, 10 * 24 * 3600.0)
-            v.start = _num(f"narration {i} start", v.start, 0.0, 10 * 24 * 3600.0)
+            v.at = _num(f"narration {i} at", v.at, 0.0, MAX_AT)
+            v.start = _num(f"narration {i} start", v.start, 0.0, MAX_AT)
             v.gain_db = _num(f"narration {i} gain_db", v.gain_db, -60.0, 24.0)
             if v.seconds is not None:
                 v.seconds = _num(f"narration {i} seconds", v.seconds, 0.0, MAX_SECONDS * 6, lo_open=True)
@@ -1061,8 +1080,8 @@ class Timeline(Result):
         for i, c in enumerate(caps, 1):
             if not (isinstance(c, list) and len(c) == 3 and isinstance(c[2], str) and len(c[2]) <= MAX_WORDS):
                 raise ValueError(f"caption {i} must be [start, end, words]")
-            a = _num(f"caption {i} start", c[0], 0.0, 10 * 24 * 3600.0)
-            b = _num(f"caption {i} end", c[1], a, 10 * 24 * 3600.0, lo_open=True)
+            a = _num(f"caption {i} start", c[0], 0.0, MAX_AT)
+            b = _num(f"caption {i} end", c[1], a, MAX_AT, lo_open=True)
             tl.captions.append((a, b, c[2]))
         amb = d.get("room")
         if amb is not None:
@@ -1149,7 +1168,7 @@ class Timeline(Result):
         out = export(self, p, name=name)
         look, bars = self._grading()
         if look is not None:
-            cube = p.with_suffix(".cube")
+            cube = check_write(p.with_suffix(".cube"), overwrite=overwrite, ours=_our_cube)   # never someone's own LUT
             look.save_plan(cube, overwrite=True).apply()
             self.notes.append(f"the grade ({look}) is in {cube.name}: apply it to the whole timeline in your editor")
         if bars:

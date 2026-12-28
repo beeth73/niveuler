@@ -173,6 +173,7 @@ def test_missing_program_is_explained():
 
 def test_keys_never_follow_a_redirect_to_another_host():
     import urllib.request
+
     from niveuler import _net
     req = urllib.request.Request("https://api.example.com/v1", data=b"{}", method="POST",
                                  headers={"x-api-key": "SECRET"})
@@ -207,6 +208,7 @@ def test_mcp_server_survives_malformed_messages():
     """Review finding 3: no message may crash the server; each gets a JSON-RPC error and the next works."""
     import io
     import json as _json
+
     from niveuler import mcp
     bad = ['5', '"x"', 'null', '[1]', '[]', '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":[1]}',
            '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"find","arguments":"abc"}}',
@@ -227,6 +229,7 @@ def test_mcp_server_survives_malformed_messages():
 def test_mcp_client_reader_survives_a_non_object_line(tmp_path):
     """Review finding 15: a server line that is valid JSON but not an object must not kill the reader."""
     import sys
+
     from niveuler import mcp
     srv = tmp_path / "srv.py"
     srv.write_text(

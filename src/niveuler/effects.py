@@ -28,8 +28,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import _color, _ff
-from . import _decode, _probe, cache, config, integrations
+from . import _color, _decode, _ff, _probe, cache, config, integrations
 from .plan import Plan, Step
 from .result import Result
 

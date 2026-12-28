@@ -8,7 +8,6 @@
 from __future__ import annotations
 
 import os
-
 import tempfile
 from pathlib import Path
 
@@ -52,6 +51,7 @@ def _fitted_still(source, W: int, H: int, fit: str, trim: bool = False) -> Path:
     photo held at full size in a filter graph costs hundreds of MB; at frame size it costs a few (T11).
     Never enlarged here: FFmpeg's scale does that, so small pictures are not resampled twice."""
     import hashlib
+
     from . import _decode, cache
     src = _decode.as_png(source)
     st = Path(src).stat()
@@ -136,7 +136,7 @@ def mix(tl, path: Path, ceiling_db: float | None = None, codec: str | None = Non
             # a J cut starts the sound before the picture, an L cut runs it on: only as far as the clip and the
             # cut allow (0.1.3)
             lead = min(s.lead, s.start, t)
-            tail = min(s.tail, max(0.0, tl._room(s) - 0.0), tl.duration - t - s.seconds)
+            tail = min(s.tail, max(0.0, tl._room(s)), tl.duration - t - s.seconds)
             if lead < s.lead - 0.01 or tail < s.tail - 0.01:
                 tl.notes.append(f"shot {i + 1}'s sound leads by {lead:.2f} s and trails by {tail:.2f} s (asked "
                                 f"{s.lead:g} and {s.tail:g}): the clip or the cut has no more")
@@ -447,7 +447,7 @@ def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
             else:
                 acodec = ["-an"]
             venc = _encoder(out, draft=draft)              # before the temporary file exists (newcomer test 6)
-            from .config import new_temp                   # a name no other render or file uses (review finding 16)
+            from .config import new_temp  # a name no other render or file uses (review finding 16)
             part = new_temp(out.parent, f".{out.stem}.", ".part" + out.suffix)
             cmd += ["-filter_complex", ";".join(graph), *maps, *venc, *acodec, "-r", R,
                     "-t", f"{tl.duration:.4f}", str(part)]
