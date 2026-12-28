@@ -623,6 +623,14 @@ class Mix:
                 notes.append(f"limited peaks by up to {depth:.1f} dB to stay under {ceiling_db:.0f} dBFS")
         else:
             x *= np.float32(10 ** (gain / 20))
+        if out.n > 2 and get().protect_fold_down:   # what a phone or TV playing stereo hears stays under the ceiling too
+            g = limiter_gain(layouts.convert(x, "stereo", out), ceiling_db, self.sr)
+            if g is not None:
+                x *= g[:, None]
+                depth = float(-20 * np.log10(max(float(g.min()), 1e-9)))
+                if depth > 0.05:
+                    notes.append(f"held the stereo fold-down under {ceiling_db:.0f} dBFS too: every channel limited "
+                                 f"by up to {depth:.1f} dB where the folded speakers add up (protect_fold_down)")
         L = audio.loudness(x, self.sr)
         got = L["integrated_lufs"]
         # measured after the limiter, which takes loudness away with the peaks (review finding 11)
@@ -667,20 +675,29 @@ def true_peaks(x: np.ndarray, taps: int = 16) -> np.ndarray:
     return peak
 
 
+def limiter_gain(x: np.ndarray, ceiling_db: float, sr: int = audio.SR, window_s: float = 0.02) -> np.ndarray | None:
+    """The limiter's gain for each sample (1 where nothing is over `ceiling_db`), or None when no peak is over.
+    `limit` applies it; the fold-down guard applies the gain worked out on the stereo fold to every channel."""
+    c = np.float32(10 ** (ceiling_db / 20))
+    peak = true_peaks(x)
+    need = np.maximum(0, 1 - c / np.maximum(peak, 1e-9)).astype(np.float32)   # gain reduction each sample needs
+    if need.max() <= 0:
+        return None
+    L = max(1, int(window_s * sr))
+    r = _max_filter(need, 2 * L)
+    k = np.ones(L, np.float32) / L
+    r = np.convolve(r, k, mode="same")   # a centred average of a 2L max always covers the need
+    return (1 - np.minimum(r, 1)).astype(np.float32)
+
+
 def limit(x: np.ndarray, ceiling_db: float, sr: int = audio.SR, window_s: float = 0.02) -> tuple[np.ndarray, float]:
     """A transparent true-peak limiter: the gain is lowered smoothly around each peak (20 ms look-ahead and
     release), never more than the peak needs, judging peaks between samples too. Returns the audio and
     the deepest reduction in dB."""
     c = np.float32(10 ** (ceiling_db / 20))
-    peak = true_peaks(x)
-    need = np.maximum(0, 1 - c / np.maximum(peak, 1e-9)).astype(np.float32)   # gain reduction each sample needs
-    if need.max() <= 0:
+    g = limiter_gain(x, ceiling_db, sr, window_s)
+    if g is None:
         return x, 0.0
-    L = max(1, int(window_s * sr))
-    r = _max_filter(need, 2 * L)
-    k = np.ones(L, np.float32) / L
-    r = np.convolve(r, k, mode="same")   # a centred average of a 2L max always covers the need
-    g = (1 - np.minimum(r, 1)).astype(np.float32)
     y = x * (g[:, None] if x.ndim == 2 else g)
     np.clip(y, -c, c, out=y)  # guard against rounding at the very edge
     return y, float(-20 * np.log10(max(g.min(), 1e-9)))

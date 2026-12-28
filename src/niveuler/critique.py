@@ -3,7 +3,8 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-"""Review a rendered film: black stretches, flash cuts, long freezes and loudness, in one decode.
+"""Review a rendered film: black stretches, flash cuts, long freezes and loudness, in one decode; for surround
+sound also silent speakers, phase, the LFE and the stereo fold-down (0.1.3, see niveuler._surround).
 
     >>> r = review("film.mp4")
     >>> print(r)              # a short written verdict
@@ -51,12 +52,16 @@ class Review(Result):
     cuts: list[float]
     loudness: dict
     issues: pd.DataFrame = field(default_factory=lambda: pd.DataFrame(columns=COLS))
+    channels: pd.DataFrame | None = None   # surround sound only: each speaker's level, peak and seconds of sound (0.1.3)
 
     kind = "review"
 
     def _fields(self) -> dict:
-        return {"path": self.path, "ok": self.ok, "duration_s": self.duration_s, "loudness": self.loudness,
-                "issues": self.issues, "cuts": self.cuts}
+        d = {"path": self.path, "ok": self.ok, "duration_s": self.duration_s, "loudness": self.loudness,
+             "issues": self.issues, "cuts": self.cuts}
+        if self.channels is not None:
+            d["channels"] = self.channels
+        return d
 
     @property
     def problems(self) -> pd.DataFrame:
@@ -81,7 +86,11 @@ class Review(Result):
         L = self.loudness
         if L.get("integrated_lufs") is not None:
             lines.append(f"loudness {L['integrated_lufs']:.1f} LUFS, range {L.get('range_lu', float('nan')):.1f} LU, "
-                         f"true peak {L.get('true_peak_db', float('nan')):.1f} dB")
+                         f"true peak {L.get('true_peak_db', float('nan')):.1f} dB"
+                         + (f" ({L['layout']})" if L.get("layout") else ""))
+        if L.get("stereo_lufs") is not None:
+            lines.append(f"folded to stereo {L['stereo_lufs']:.1f} LUFS, true peak "
+                         f"{L.get('stereo_true_peak_db') if L.get('stereo_true_peak_db') is not None else float('nan'):.1f} dB")
         n_look = int((self.issues.severity == "look").sum())
         lines.append("no problems found" if self.ok else f"{len(self.problems)} problem(s)")
         if n_look:
@@ -95,7 +104,10 @@ class Review(Result):
 _NUM = r"(-?\d+(?:\.\d+)?)"
 # "look": may be intended (a dip to black), check it by eye. "problem": wrong whatever the intent.
 SEVERITY = {"black": "look", "flash": "problem", "freeze": "problem", "loudness": "problem", "peak": "problem",
-            "colour": "look"}
+            "colour": "look",
+            # surround sound (0.1.3, D70)
+            "silent channel": "look", "phase": "problem", "fold-down": "problem", "lfe": "look",
+            "fold-down clip": "problem", "fold-down peak": "look"}
 
 
 def _run_ffmpeg(path: str, rules: Rules, has_audio: bool, has_video: bool = True) -> str:
@@ -182,6 +194,14 @@ def review(path: str | os.PathLike, rules: Rules = Rules()) -> Review:
                                            f"± {rules.lufs_tolerance:.0f}"))
     if L["true_peak_db"] is not None and L["true_peak_db"] > ceiling:
         rows.append((0.0, dur, "peak", f"true peak {L['true_peak_db']:.1f} dB, limit {ceiling:.0f} dB"))
+    table = None
+    if (info.get("channels") or 0) > 2 and info["acodec"] is not None:   # surround: what stereo and the LFE get
+        from . import _surround
+        got = _surround.check(path, int(info["channels"]), ceiling)
+        if got is not None:
+            more, table, extra = got
+            rows += [(a, b if b is not None else dur, k, d) for a, b, k, d in more]
+            L = {**L, **extra}
     colour = info.get("color")
     if colour and colour.startswith(("HDR", "wide gamut")):   # untagged is common and plays as Rec.709; these do not
         rows.append((0.0, dur, "colour", f"picture is {colour}: on ordinary screens and Instagram it looks washed out or "
@@ -189,4 +209,4 @@ def review(path: str | os.PathLike, rules: Rules = Rules()) -> Review:
     issues = pd.DataFrame(rows, columns=["start_s", "end_s", "kind", "detail"])
     issues.insert(2, "severity", issues.kind.map(SEVERITY))
     issues = issues[COLS].sort_values("start_s", kind="stable")
-    return Review(path, dur, p["cuts"], L, issues.reset_index(drop=True))
+    return Review(path, dur, p["cuts"], L, issues.reset_index(drop=True), table)

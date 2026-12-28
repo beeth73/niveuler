@@ -124,5 +124,30 @@ print(tv.shape, nl.audio.loudness(tv)["integrated_lufs"])
 
 ## Checking
 
-Loudness is measured with ITU-R BS.1770 weights in the film's own layout: surrounds count 1.5 dB more, the LFE not
-at all. These results have been measured, not listened to on a surround system; listen before delivering.
+`nl.critique.review` (and `tl.check`) measure loudness with ITU-R BS.1770 weights in the film's own layout:
+surrounds count 1.5 dB more, the LFE not at all. For sound in more than two channels it also checks what people
+hear on phones, televisions and subwoofers:
+
+```python
+r = nl.critique.review("film.mov")
+print(r)              # with the loudness and true peak of the stereo fold-down
+print(r.channels)     # each speaker's level, peak and seconds of sound
+```
+
+- **Silent speakers:** a speaker that never sounds is marked "look". A music mix may leave the surrounds empty on
+  purpose. An empty LFE is normal and isn't reported.
+- **Phase:** a pair of speakers out of phase is a problem. The two cancel in the fold-down and sound hollow between
+  the speakers.
+- **Cancelling:** sound that loses more than 4 dB when folded to stereo, for two seconds or more, is a problem.
+  This happens, for example, when the centre is opposite in phase to the fronts.
+- **The LFE:** sound above 120 Hz (a subwoofer's usual crossover) is marked "look". So is bass that is only in the
+  LFE: the fold-down leaves the LFE out, so stereo listeners never hear it.
+- **The fold-down's peak:** a fold-down over full scale is a problem, because a player folding it to stereo may
+  clip. One over the theme's ceiling but under full scale is a "look".
+
+niveuler's own mixes keep the fold-down under the ceiling. A mix with sound in every speaker can meet its own
+ceiling and still add up past it when folded: one such test mix folded to +1.3 dBTP. So the limiter also works on
+the fold-down, lowering every channel together around those peaks only, and the notes say by how much. That test
+mix lost 0.2 dB of loudness. `nl.set_theme(protect_fold_down=False)` turns this off.
+
+These results have been measured, not listened to on a surround system. Listen before delivering.

@@ -46,6 +46,7 @@ class Theme:
     channels: str = "stereo"           # the mix's channel layout: mono, stereo, quad, 5.1 or 7.1 (0.1.3)
     max_channels: str | None = None    # the widest layout the destination plays; a wider mix is folded down to it
                                        # (ITU gains, with a note), e.g. "stereo" for Instagram (0.1.3)
+    protect_fold_down: bool = True     # a surround mix's stereo fold-down kept under the ceiling too (0.1.3)
     audio_codec: str = "auto"          # auto (AAC in .mp4, PCM in .mov and .mkv), aac, ac3, eac3 or pcm (0.1.3)
     dialogue_effects: tuple = ()       # named nl.dsp settings on the voice track of every cut (0.1.3)
     music_effects: tuple = ()          # and on the song

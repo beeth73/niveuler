@@ -720,3 +720,35 @@ problems found; an Instagram reel mixed in 5.1 is stereo AAC with the note; 7.1 
 note. FFmpeg labels the AC-3 layout 5.1(side): AC-3 has one pair of surrounds, and the labels change, not the
 channels. Not listened to on a surround system or a television.
 
+## D70. The critic for surround sound, and a fold-down that stays under the ceiling (2026-12-28)
+
+**Decided:** `critique.review` runs `niveuler._surround.check` on sound with more than two channels (quad, 5.1,
+7.1). The sound is streamed from FFmpeg in one-second blocks at 12 kHz, read into niveuler's layout (an AC-3
+file's side surrounds land in the back channels). It reports:
+- each speaker's level, peak and seconds of sound (`Review.channels`);
+- speakers that never sound, other than the LFE (a "look", below -70 dB);
+- pairs (FL/FR, BL/BR, SL/SR) correlated below -0.5 for a second or more (a problem: out of phase);
+- blocks where the stereo fold-down holds 4 dB less than its parts' summed power, for two seconds or more (a
+  problem: cancelling);
+- LFE energy above 120 Hz over -20 dB of the LFE's total, and LFE bass 6 dB over the mains' bass (both "look");
+- the fold-down's loudness and true peak, measured at the file's own rate by FFmpeg with niveuler's fold matrix:
+  over 0 dBTP is a problem, over the theme's ceiling a "look".
+
+`Mix.render` also holds the fold-down under the ceiling when it delivers more than two channels
+(`protect_fold_down`, on by default). The limiter's gain is worked out on the stereo fold and applied to every
+channel, so the image does not shift. `sound.limiter_gain` is split out of `limit` for this.
+
+**Why:** the user chose the critic next and asked for the work to be checked and improved (2026-12-28). Most
+people hear a 5.1 film folded to stereo, so the fold is where a surround mix fails unseen. Building the critic
+found such a failure in niveuler itself: five copies of the example song round the room at -14 LUFS met the -1 dB
+ceiling in every speaker but folded to +1.3 dBTP. Thresholds are set to catch clear faults, not taste: an empty
+surround pair or LFE can be meant.
+
+**Evidence:** `tests/test_surround_critic.py` (9 tests), each file built with one fault: a clean 5.1 mix passes
+and lists six speakers; front-only is a "look" naming BL, BR and not the LFE; FL against -FL is a phase problem;
+a centre opposite the fronts cancels in the fold-down; a 1 kHz LFE and bass only in the LFE are both "look";
+loud sound in every speaker clips the fold (over 0 dBTP); quad and 7.1 are checked; stereo files are untouched. The
+render guard: the room mix folds to +1.3 dBTP without it and to -1.0 dBTP with it, losing 0.2 dB of loudness (by
+hand). On niveuler's own 5.1 renders (AC-3, E-AC-3, YouTube 5.1) the critic found no problems and marked the empty
+surrounds. Not listened to.
+

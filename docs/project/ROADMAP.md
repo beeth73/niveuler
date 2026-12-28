@@ -88,8 +88,9 @@ own result.
       left, at 12.4 s")
 - [x] Effects on any track or bus: EQ (high and low cuts, shelves, bands), compressor, gate, de-esser, reverb,
       delay, each with named settings for people who do not know the knobs ("voice clarity", "small room") (D66)
-- [ ] The critic for multichannel sound: loudness over every channel (ITU BS.1770 weights, LFE left out), the
-      stereo fold-down (does a TV's downmix cancel anything), phase, silent channels, the LFE level
+- [x] The critic for multichannel sound: loudness over every channel (ITU BS.1770 weights, LFE left out), the
+      stereo fold-down (does a TV's downmix cancel anything), phase, silent channels, the LFE level (D70); and
+      the mixer keeps the fold-down under the ceiling (`protect_fold_down`)
 - [ ] SFX made by models, opt-in through `nl.models`: text to sound (Stable Audio Open / 3.0 Small-SFX) and Foley
       generated from a shot's own video (MMAudio, ThinkSound and others); never bundled; each generated sound placed
       like any SFX, its model and licence written into the mix's events and credits; non-commercial weights said so
