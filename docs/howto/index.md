@@ -8,7 +8,9 @@ Each guide takes one job from start to finish. They assume the [tutorial](../tut
 
 own-media
 destinations
+cinematic
 surround
+mixing
 sound-effects
 subtitles
 resolve

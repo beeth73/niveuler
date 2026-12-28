@@ -609,3 +609,51 @@ set of design records: nothing taught niveuler step by step, and nothing listed 
 28 public names had no docstring; two descriptions in the first drafts were wrong (titles in an .otio export, what
 `day_breaks` does) and were caught by reading the code before publishing. 97 pages build with no warnings.
 
+## D66. Effects for sound: FFmpeg's filters, a room of our own, names in files (2026-12-28)
+
+**Decided:** `nl.dsp` gives EQ, cuts, shelves, compressor, gate, de-esser and delay as FFmpeg audio filters, run on
+the mixer's arrays through a pipe (neighbouring filters in one pass), and a reverb made in numpy: decorrelated noise
+decaying to -60 dB over the room's RT60, darkened as it decays, convolved by FFT in blocks. In surround each
+speaker's room is fed half by its own channel and half by all of them, and the LFE gets none. Effects on a track
+run before its volume (a desk's inserts); effects on a bus run after its tracks are summed. Results are cached per
+track and bus until a placement or setting changes. A timeline stores effect names only (`nl.dsp.SETTINGS` and
+`ROOMS`), never filter text; custom chains live in code on a `sound.Mix`.
+
+**Why:** the 0.1.3 sound part asks for a desk's effects with named settings. FFmpeg's filters are tested and
+already a dependency; its `aecho` is an echo, not a room, so the reverb is ours. Names only in files keeps a
+timeline from someone else (or an agent) from running an FFmpeg filter of its choosing (amovie and similar read
+files).
+
+**Evidence:** `tests/test_cinema013.py`: "telephone" takes 100 Hz and 8 kHz more than 25 dB under 1 kHz; a +9 dB
+band lifts its band over twice; the compressor halves the loud-to-quiet ratio; each room's measured decay (T30,
+doubled) is within 20% of its RT60; a left-only sound's room reaches the surrounds, not the LFE; a timeline naming
+`amovie=/etc/passwd` is refused on load. Not judged by listening tests.
+
+## D67. Grading, LUTs, letterbox and recipes: one LUT for everything (2026-12-28)
+
+**Decided:** `nl.grade` compiles a grade (an optional .cube LUT, a named look, controls, a strength) into one 3D
+LUT of 33 points (a larger custom LUT keeps its size up to 65), baked into the cache by its content's hash and run by
+FFmpeg's `lut3d` (tetrahedral) in 16-bit RGB. The preview, the render and a saved .cube are the same table. Looks are
+written as small functions on Rec.709 values with curves that keep 0 and 1 in place, so no look clips or reverses
+the greys. .cube files are parsed here (3D and 1D, sizes 2 to 129, domains, every row counted, finite values) and a
+broken one is refused before a render. A shot's own LUT runs first, on the source as it is, and the frames are
+retagged Rec.709 after it (a camera LUT's output is Rec.709); the cut's grade runs on the joined picture, under the
+titles. Letterbox bars are drawn over the picture, never squeezing it. Recipes are theme changes (look, letterbox,
+fps, fades, still motion, voice and music effects) applied on top of a destination preset. Agents can name looks,
+recipes and bars in `propose_cut`; a LUT path in an agent's timeline must be inside the media roots.
+
+**Why:** the user asked for "all cinematic stuff, recipes, custom LUTs" (2026-12-28). One LUT keeps the render to one
+filter however many parts a grade has, and lets the same grade travel to Resolve as a .cube, since OTIO carries no
+colour. Parsing .cube ourselves gives a reason in words instead of an FFmpeg error mid-render, and lets a 1D LUT
+(which `lut3d` cannot take) be baked to 3D.
+
+**Evidence:** `tests/test_cinema013.py`: every look keeps greys in order within 0 to 1; a near-identity grade on a
+lossless render moves the average pixel by under 0.2 of a level with no channel shift (0.24% of pixels, colours
+outside RGB in the source, clip by up to 20 levels, as any RGB LUT clips them); a saved .cube reads back within 0.02
+of the grade; five kinds of broken .cube are refused with the reason; paths with spaces, colons and quotes render; a
+shot's inverting 1D LUT gives a negative (correlation below -0.9); bars are black; an agent's LUT outside the media
+roots is refused; a graded .otio export writes its .cube. The looks were judged by eye on the example media only:
+a sheet of every look on a still and a clip found that the preview divided by 255 twice (every picture black; the
+test now checks both halves are pictures), that "cool night" did not read as night (now a stop and a half darker,
+bluer, with less colour) and that "noir" left a blue sky light (its red filter now weighs red 0.75, green 0.25).
+

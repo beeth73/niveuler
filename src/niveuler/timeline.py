@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 from PIL import Image
@@ -31,6 +32,9 @@ from . import _probe
 from .plan import Plan
 from .result import Result
 from .theme import get, pick
+
+if TYPE_CHECKING:
+    from .grade import Grade
 
 
 @dataclass
@@ -41,6 +45,7 @@ class Shot:
     still: bool = False
     sound: bool = True          # keep this clip's own sound (under the song)
     voice: bool = False         # its sound is the point (someone speaking): full level, the song ducks under it
+    lut: str | None = None      # a .cube LUT for this shot alone, e.g. a camera's log to Rec.709 (0.1.3)
 
 
 @dataclass
@@ -162,16 +167,24 @@ class Timeline(Result):
         self.mixed = None            # the last render's mix, for stems_plan() (0.1.3)
         self._kept: list[str] = []   # notes from building the timeline, carried into every plan (0.1.1)
         self.dissolves: dict[int, float] = {}   # cut number (1 = between shots 1 and 2) -> seconds
+        self.sound_effects: dict[str, list[str]] = {}   # track -> named nl.dsp settings and rooms (0.1.3)
+        self.grading: Grade | None = None        # an nl.grade.Grade for the whole cut; None = the theme's look (0.1.3)
+        self.bars: str | None = None            # a letterbox shape such as "2.39"; None = the theme's (0.1.3)
 
     # ------------------------------------------------------------ building
 
     def add(self, source, *, start: float = 0.0, seconds: float | None = None, sound: bool = True,
-            voice: bool | str = False) -> Timeline:
+            voice: bool | str = False, lut=None) -> Timeline:
         """Append a shot: a stretch of a clip, or a still (shown theme.photo_seconds unless told).
         `voice=True` marks a clip whose own sound is the point (someone speaking): it plays at full level
         and the song dips under it by theme.duck_db, easing down and back over theme.duck_ramp.
         `voice="auto"` decides from the clip's local transcript (Whisper on this machine, cached after the
-        first time): a voice if anyone speaks for at least half a second within the shot."""
+        first time): a voice if anyone speaks for at least half a second within the shot. `lut` is a .cube file
+        for this shot alone, run before anything else (a camera's log-to-Rec.709 LUT, or a shot's own look)."""
+        if lut is not None:
+            from . import grade
+            lut = str(Path(lut).expanduser().resolve())
+            grade.read_cube(lut)                                   # refused now, not mid-render
         src = Path(source).expanduser().resolve()
         if not src.is_file():
             raise FileNotFoundError(f"{src} is not a file")
@@ -181,7 +194,7 @@ class Timeline(Result):
         kind = _probe.kind_of(src, probe=True)
         if kind == "photo":
             self._check_still(src)
-            self.shots.append(Shot(str(src), 0.0, pick(seconds, "photo_seconds"), still=True, sound=False))
+            self.shots.append(Shot(str(src), 0.0, pick(seconds, "photo_seconds"), still=True, sound=False, lut=lut))
         elif kind == "video":
             from .effects import _video_info
             info = _video_info(src)
@@ -194,7 +207,8 @@ class Timeline(Result):
                 voice = has and self._speaks(src, float(start), float(secs))
             if voice and not has:
                 raise ValueError(f"{src.name} has no sound, so it cannot carry a voice")
-            self.shots.append(Shot(str(src), float(start), float(secs), sound=bool((sound or voice) and has), voice=bool(voice and has)))
+            self.shots.append(Shot(str(src), float(start), float(secs), sound=bool((sound or voice) and has),
+                                   voice=bool(voice and has), lut=lut))
         else:
             raise ValueError(f"{src.name} is {kind}, not a picture; use song() for sound")
         return self
@@ -490,6 +504,58 @@ class Timeline(Result):
         issues = pd.DataFrame(rows, columns=COLS).sort_values("start_s", kind="stable").reset_index(drop=True)
         return Review("(timeline, not rendered)", round(self.duration, 3), [round(c, 3) for c in self.cuts()], {}, issues)
 
+    def grade(self, look=None, **settings) -> Timeline:
+        """Grade the whole cut (titles stay as designed): a look by name ("warm film", "teal and orange" ...), a
+        .cube file as `lut=`, controls (exposure, contrast, saturation, warmth, tint) and `strength`; or an
+        nl.grade.Grade. `tl.grade(None)` with nothing else goes back to the theme's look. See nl.grade.describe()."""
+        from . import grade
+        self.grading = None if look is None and not settings else grade.make(look, **settings)
+        return self
+
+    def letterbox(self, shape=None) -> Timeline:
+        """Black bars masking the picture to a wider (or narrower) shape: "2.39", "1.85", "2:1", "4:3" ...
+        The picture is not squeezed or cropped; the bars cover it, as a camera's frame lines would. Titles sit
+        over them. "none" means no bars even if the theme has them; None goes back to the theme's letterbox."""
+        from . import grade
+        if isinstance(shape, str) and shape.strip().lower() == "none":
+            shape = "none"
+        elif shape is not None:
+            grade.ratio(shape)
+            shape = str(shape)
+        self.bars = shape
+        return self
+
+    def _grading(self):
+        """The grade and letterbox in force: the timeline's, else the theme's."""
+        from . import grade
+        from .theme import get
+        g = self.grading if self.grading is not None else (grade.Grade(get().look) if get().look else None)
+        bars = self.bars if self.bars is not None else get().letterbox
+        return (None if g is None or g.is_identity else g), (None if bars == "none" else bars)
+
+    SOUND_TRACKS = ("music", "dialogue", "clips")
+
+    def effects(self, track: str, *settings: str) -> Timeline:
+        """Effects on one of the cut's sound tracks: "music" (the song), "dialogue" (clips marked voice=True) or
+        "clips" (other clips' own sound), by name: `tl.effects("dialogue", "voice clarity", "small room")`.
+        Names are `nl.dsp.SETTINGS` and `nl.dsp.ROOMS`; no names clears the track. A timeline holds names only, never
+        raw FFmpeg filters, so a timeline file from someone else cannot run a filter of its choosing (D66)."""
+        from . import dsp
+        if track not in self.SOUND_TRACKS:
+            raise ValueError(f"no sound track called {track!r}; a cut's tracks are {', '.join(self.SOUND_TRACKS)}")
+        names = []
+        for n in settings:
+            if not isinstance(n, str):
+                raise TypeError("a timeline's effects are setting names (nl.dsp.SETTINGS, nl.dsp.ROOMS); "
+                                "custom effects go on a sound.Mix in code")
+            dsp.chain(n)                                            # an unknown name is refused here, with the list
+            names.append(n.strip().lower())
+        if names:
+            self.sound_effects[track] = names
+        else:
+            self.sound_effects.pop(track, None)
+        return self
+
     def stems_plan(self, folder, *, bits: int = 24, suffix: str = ".wav", overwrite: bool = False):
         """A plan to write the last render's sound as stems: `music`, `dialogue` (clips marked voice=True) and
         `clips` (the other clips' own sound), at the film's loudness gain and in its layout (0.1.3)."""
@@ -528,7 +594,9 @@ class Timeline(Result):
         return {"size": list(self.size), "fps": self.fps, "snapped": self.snapped,
                 "shots": [asdict(s) for s in self.shots], "titles": [asdict(t) for t in self.titles],
                 "song": asdict(self.music) if self.music else None, "duration_s": round(self.duration, 3), "notes": self.notes,
-                "dissolves": {str(k): v for k, v in sorted(self.dissolves.items())}}
+                "dissolves": {str(k): v for k, v in sorted(self.dissolves.items())},
+                "sound_effects": {k: list(v) for k, v in self.sound_effects.items()},
+                "grade": self.grading.to_dict() if self.grading is not None else None, "letterbox": self.bars}
 
     @staticmethod
     def _check_still(src: Path) -> None:
@@ -600,6 +668,11 @@ class Timeline(Result):
             s.start = _num(f"shot {i} start", s.start, 0.0, 10 * 24 * 3600.0)
             s.seconds = _num(f"shot {i} seconds", s.seconds, 0.0, MAX_SECONDS, lo_open=True)
             s.still, s.sound, s.voice = bool(s.still), bool(s.sound), bool(s.voice)
+            if s.lut is not None:
+                from . import grade
+                if not isinstance(s.lut, str):
+                    raise ValueError(f"shot {i}: lut must be a path to a .cube file")
+                grade.read_cube(s.lut)
         titles = [fields(Title, t, "title") for t in d.get("titles", [])]
         for i, t in enumerate(titles, 1):
             if not isinstance(t.words, str) or len(t.words) > MAX_WORDS:
@@ -637,6 +710,27 @@ class Timeline(Result):
         if not isinstance(dis, dict):
             raise ValueError("dissolves must be an object")
         tl.dissolves = {int(k): _num(f"dissolve {k}", v, 0.0, 10.0, lo_open=True) for k, v in dis.items()}
+        fx = d.get("sound_effects", {})
+        if not isinstance(fx, dict) or not all(isinstance(v, list) for v in fx.values()):
+            raise ValueError("sound_effects must be an object of track names to lists of setting names")
+        for track, names in fx.items():
+            tl.effects(str(track), *names)                          # names only, each checked (D66)
+        g = d.get("grade")
+        if g is not None:
+            if not isinstance(g, dict) or set(g) - {"look", "lut", "strength", "exposure", "contrast", "saturation",
+                                                     "warmth", "tint"}:
+                raise ValueError("grade must be an object of look, lut, strength, exposure, contrast, saturation, "
+                                 "warmth and tint")
+            tl.grade(**g)
+        if d.get("letterbox") is not None:
+            tl.letterbox(d["letterbox"])
+        if from_agent:
+            from . import config
+            luts = [s.lut for s in shots if s.lut] + ([tl.grading.lut] if tl.grading is not None and tl.grading.lut else [])
+            for lut in luts:
+                ok, why = config.allowed_for_agents(lut)
+                if not ok:
+                    raise PermissionError(f"an agent may not use the LUT {lut}: {why}")
         return tl
 
     def __str__(self) -> str:
@@ -693,11 +787,24 @@ class Timeline(Result):
 
     def to_otio(self, path, *, name: str = "niveuler cut", overwrite: bool = False) -> Path:
         """Write the cut as an OpenTimelineIO file (.otio) for DaVinci Resolve and other editors (see _otio).
-        Same rules as save(): never among originals; replaces an earlier .otio, other files only with overwrite."""
+        Same rules as save(): never among originals; replaces an earlier .otio, other files only with overwrite.
+        OTIO carries no colour: a grade on the cut is written beside it as a .cube of the same name (load it on
+        the timeline's node in Resolve), and shots' own LUTs are listed in the notes."""
         from ._otio import export
         from .plan import check_write, json_with
         p = check_write(path, overwrite=overwrite, ours=json_with("OTIO_SCHEMA"))
-        return export(self, p, name=name)
+        out = export(self, p, name=name)
+        look, bars = self._grading()
+        if look is not None:
+            cube = p.with_suffix(".cube")
+            look.save_plan(cube, overwrite=True).apply()
+            self.notes.append(f"the grade ({look}) is in {cube.name}: apply it to the whole timeline in your editor")
+        if bars:
+            self.notes.append(f"add a {bars} letterbox in your editor (OTIO has no frame lines)")
+        luts = sorted({Path(s.lut).name for s in self.shots if s.lut})
+        if luts:
+            self.notes.append(f"shots use their own LUTs, which OTIO cannot carry: {', '.join(luts)}")
+        return out
 
     def _mix(self, path: Path, ceiling_db: float | None = None) -> None:
         from ._render import mix

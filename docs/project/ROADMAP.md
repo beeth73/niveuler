@@ -86,8 +86,8 @@ own result.
       dialogue, music, SFX and the master; each bus exported as a stem
 - [x] Surround panning by angle round the listener, and sources that move; SFX placed in space ("a door, rear
       left, at 12.4 s")
-- [ ] Effects on any track or bus: EQ (high and low cuts, shelves, bands), compressor, gate, reverb, delay, each with
-      named settings for people who do not know the knobs ("voice clarity", "small room")
+- [x] Effects on any track or bus: EQ (high and low cuts, shelves, bands), compressor, gate, de-esser, reverb,
+      delay, each with named settings for people who do not know the knobs ("voice clarity", "small room") (D66)
 - [ ] The critic for multichannel sound: loudness over every channel (ITU BS.1770 weights, LFE left out), the
       stereo fold-down (does a TV's downmix cancel anything), phase, silent channels, the LFE level
 - [ ] SFX made by models, opt-in through `nl.models`: text to sound (Stable Audio Open / 3.0 Small-SFX) and Foley
@@ -100,6 +100,20 @@ own result.
 - Not in 0.1.3: Dolby Atmos (proprietary, licensed tools; the open spatial formats above instead) and a visual
   mixer (the API comes first; an HTML mixer view in a notebook may follow)
 - Verified by measurement (layouts, per-channel loudness, fold-down, phase), not by listening on a surround system
+
+### Picture: a cinematic look
+
+Asked for on 2026-12-28 ("all cinematic stuff, recipes, custom LUTs"). Decided in D67.
+
+- [x] Colour looks by name (warm film, teal and orange, bleach bypass, cool night, golden hour, faded, matte, vivid,
+      black and white, noir, sepia) with exposure, contrast, saturation, warmth, tint and strength; a before and
+      after preview
+- [x] Custom .cube LUTs (3D and 1D, read and checked here): a creative LUT on the whole cut, a camera's log LUT on
+      its own shots; any grade saved as a .cube for Resolve, Premiere or Final Cut, and beside an .otio export
+- [x] Letterbox to any shape (2.39, 1.85, 2:1, 4:3 ...), under the titles
+- [x] Recipes: film, trailer, documentary, noir, vintage, music video, night, golden; each sets a look, bars,
+      fades, still motion and voice effects, on top of a destination
+- Not in 0.1.3: HDR and wide-gamut delivery, film grain and halation, motion blur
 
 ### Fixes and release work
 

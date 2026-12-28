@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from . import _color, _ff, audio, text
+from . import _color, _ff, audio, grade, text
 from .plan import Plan, Step
 from .theme import get
 
@@ -143,6 +143,11 @@ def mix(tl, path: Path, ceiling_db: float | None = None) -> None:
             curve = (ts, dbs)
         mix.place(x, 0.0, gain_db=tl.music.gain_db, fade_out=min(th.song_fade, tl.duration / 4), curve=curve,
                   label=Path(tl.music.source).name, track="music")
+    fx = {k: list(v) for k, v in (("dialogue", get().dialogue_effects), ("music", get().music_effects)) if v}
+    fx.update(tl.sound_effects)                              # the timeline's own choice wins over the theme's
+    for track, names in fx.items():                          # named nl.dsp settings on the cut's tracks (0.1.3)
+        if names and track in mix.tracks:
+            mix.track(track, effects=names)
     done = mix.render(ceiling_db=ceiling_db)
     tl.mixed = done                                   # kept for tl.stems_plan(): the parts of what was just heard
     if ceiling_db is not None and ceiling_db < th.ceiling_db:   # the lossy margin, explained (newcomer test 13)
@@ -206,6 +211,8 @@ def plan(tl, output, *, overwrite: bool = False) -> Plan:
                 # picture is resampled every frame, so it moves smoothly, without zoompan's whole-pixel steps
                 z = f"(1+0.06*t/{length:.4f})"
                 shape += (f",scale=w='trunc({W}*{z}/2)*2':h='trunc({H}*{z}/2)*2':eval=frame,crop={W}:{H}")
+            if s.lut:                                   # the shot's own LUT first, on the source as it is (0.1.3)
+                shape = f"{grade.lut_filter(grade.shot_lut(s.lut))},{shape}"
             hold = ""
             if pad_head > 0 or pad_tail > 0:
                 hold = f",tpad=start_duration={pad_head:.4f}:start_mode=clone:stop_duration={pad_tail:.4f}:stop_mode=clone"
@@ -242,6 +249,15 @@ def plan(tl, output, *, overwrite: bool = False) -> Plan:
         inputs = ["-f", "concat", "-safe", "0", "-i", "@PIECES@"]
         graph = [f"[0:v]setpts=PTS-STARTPTS,{tb}[base]"]
     last, k = "base", (n if len(pieces) == 1 else 1)
+    look, shape_bars = tl._grading()
+    if look is not None or shape_bars:                  # the grade and bars on the picture, under the titles (0.1.3)
+        steps = []
+        if look is not None:
+            steps += [grade.lut_filter(look.cube_file()), "scale=out_color_matrix=bt709:out_range=tv,format=yuv444p"]
+        if shape_bars:
+            steps.append(grade.letterbox_filter((W, H), shape_bars))
+        graph.append(f"[base]{','.join(steps)},{_color.TAG_FRAMES}[graded]")
+        last = "graded"
     cards = []
     titles, title_notes = tl._fitted_titles()
     for j, ti in enumerate(titles):
@@ -263,6 +279,12 @@ def plan(tl, output, *, overwrite: bool = False) -> Plan:
     ends = tl._song_runs_out()
     tl.notes = list(getattr(tl, "_kept", [])) + ([ends[1]] if ends else []) + [f"shot {j} shows the same picture as shot {i} ({Path(tl.shots[j - 1].source).name} and "
                   f"{Path(tl.shots[i - 1].source).name})" for i, j in tl.repeats()] + title_notes
+    if shape_bars:
+        bt, bs = grade.bars((W, H), shape_bars)
+        covered = 1 - (H - 2 * bt) * (W - 2 * bs) / (W * H)
+        if covered > 0.4:                          # e.g. scope bars in a vertical frame (0.1.3)
+            tl.notes.append(f"the {shape_bars} letterbox covers {covered:.0%} of this {W}x{H} frame; "
+                            f'tl.letterbox("none") drops it')
     tl.notes = list(dict.fromkeys(tl.notes))   # a note kept while building and found again here is said once
     plan = Plan(f"render a {tl.duration:.1f} s cut of {n} shots to {out.name}", overwrite=overwrite)
 

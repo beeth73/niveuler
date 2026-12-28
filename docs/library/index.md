@@ -34,6 +34,7 @@ timeline
 quick
 scoring
 theme
+grade
 effects
 text
 fonts
@@ -46,6 +47,7 @@ fonts
 
 audio
 sound
+dsp
 layouts
 sfx
 speech

@@ -288,7 +288,8 @@ def song(folder: str, id: str) -> dict:
 
 @tool
 def propose_cut(folder: str, ids: list, song: str = "", song_start: float = 0.0, seconds: float = 2.0,
-                snap: str = "beat", dissolve: str = "", titles: list | None = None, preset: str = "") -> dict:
+                snap: str = "beat", dissolve: str = "", titles: list | None = None, preset: str = "",
+                recipe: str = "", look: str = "", letterbox: str = "") -> dict:
     """Propose an edit: shots in the given order cut to a song, with titles, plus an editor's review of it.
 
     Use when: you are asked to make or suggest a cut; this writes no media. Show the person the timeline and
@@ -307,7 +308,23 @@ def propose_cut(folder: str, ids: list, song: str = "", song_start: float = 0.0,
             title stays on that shot (1 = the first), in after its start and out before its end.
         preset: optional: where the film is going, which sets frame, rate, fit and loudness: instagram (1080x1920
             reel, cropped to fill), youtube (1920x1080), broadcast (EBU R128), master (ProRes). Default 1920x1080.
+        recipe: optional: how the film looks and sounds, on top of the preset: film, trailer, documentary, noir,
+            vintage, music video, night or golden (a look, letterbox, fades and voice effects together).
+        look: optional colour grade by name: warm film, teal and orange, bleach bypass, cool night, golden hour,
+            faded, matte, vivid, black and white, noir, sepia (or neutral, for none).
+        letterbox: optional black bars to a shape: 2.39, 1.85, 2:1, 4:3 (or none).
     """
+    from . import grade as _grade
+    from .theme import RECIPES
+    if recipe and recipe not in RECIPES:
+        raise ToolError(f"no recipe called {recipe!r}; recipes are {', '.join(RECIPES)}")
+    if look and look.strip().lower() not in _grade.LOOKS:
+        raise ToolError(f"no look called {look!r}; looks are {', '.join(_grade.LOOKS)}")
+    if letterbox and letterbox.strip().lower() != "none":
+        try:
+            _grade.ratio(letterbox)
+        except ValueError as e:
+            raise ToolError(str(e)) from None
     from .timeline import Timeline
     lib = scan(folder)
     root = Path(lib.attrs["root"])
@@ -326,12 +343,16 @@ def propose_cut(folder: str, ids: list, song: str = "", song_start: float = 0.0,
     rows = _rows(lib, ids)            # in the order given
     from .theme import theme as _theme
     import contextlib
-    with _theme(preset) if preset else contextlib.nullcontext():
+    with _theme(preset or None, recipe=recipe or None) if (preset or recipe) else contextlib.nullcontext():
         tl = Timeline()               # the preset's frame and rate, else the house default
-        return _propose(tl, lib, root, rows, song, song_start, seconds, snap, dissolve, pairs, preset)
+        if look:
+            tl.grade(look)
+        if letterbox:
+            tl.letterbox(letterbox)
+        return _propose(tl, lib, root, rows, song, song_start, seconds, snap, dissolve, pairs, preset, recipe)
 
 
-def _propose(tl, lib, root, rows, song, song_start, seconds, snap, dissolve, pairs, preset) -> dict:
+def _propose(tl, lib, root, rows, song, song_start, seconds, snap, dissolve, pairs, preset, recipe="") -> dict:
     for r in rows.itertuples():
         if r.kind not in ("photo", "video"):
             raise ToolError(f"{r.path} is {r.kind}; only photos and clips can be shots.")
@@ -354,7 +375,8 @@ def _propose(tl, lib, root, rows, song, song_start, seconds, snap, dissolve, pai
     load = "nl.Timeline.load(timeline, from_agent=True).plan(path).apply()"
     return {"timeline": tl.to_dict(), "summary": str(tl), "review": review,
             "notes": list(tl.notes) + tl._fitted_titles()[1],
-            "render_with": f"with nl.theme({preset!r}): {load}" if preset else load,
+            "render_with": (f"with nl.theme({preset or None!r}{f', recipe={recipe!r}' if recipe else ''}): {load}"
+                            if preset or recipe else load),
             "load_with": "nl.Timeline.load(timeline, from_agent=True)  # checks every value and file again"}
 
 

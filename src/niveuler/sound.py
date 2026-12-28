@@ -429,18 +429,26 @@ class Mix:
         audio.check_size(n, self.layout.n, f"a {duration_s:.0f} s mix")
         self.sr, self.duration_s, self.n = sr, duration_s, n
         self._buffers: dict[str, np.ndarray] = {}       # one per track, made when a clip first lands on it
+        self._version: dict[str, int] = {}               # bumped on every placement, so effects rerun only on change
+        self._fx_cache: dict = {}
         self.tracks: dict[str, Track] = {}
+        self.bus_fx: dict[str, tuple] = {}               # effects on a bus, after its tracks are summed (0.1.3)
         self.events: list[dict] = []
 
     def track(self, name: str = "main", *, gain_db: float | None = None, mute: bool | None = None,
               solo: bool | None = None, bus: str | None = None,
-              automation: tuple[list[float], list[float]] | None = None) -> Track:
+              automation: tuple[list[float], list[float]] | None = None, effects=None) -> Track:
         """A track's settings, made or changed: volume (dB), mute, solo (when any track is soloed only soloed tracks
-        play), the bus it feeds (its own name unless set), and volume automation (times in seconds from the start of
-        the mix, gains in dB, joined linearly and held at the ends). Unset arguments keep what the track had."""
+        play), the bus it feeds (its own name unless set), volume automation (times in seconds from the start of
+        the mix, gains in dB, joined linearly and held at the ends), and `effects` (`nl.dsp` effects or setting
+        names, run in order before the volume, as a desk's inserts are; `[]` removes them). Unset arguments keep
+        what the track had."""
+        from . import dsp
         t = self.tracks.get(name) or Track(name)
         changes: dict[str, object] = {k: v for k, v in dict(gain_db=gain_db, mute=mute, solo=solo, bus=bus,
                                                              automation=automation).items() if v is not None}
+        if effects is not None:
+            changes["effects"] = tuple(dsp.chain(effects))
         if automation is not None:
             ts, dbs = automation
             if len(ts) != len(dbs) or not len(ts) or any(b < a for a, b in zip(ts, ts[1:])):
@@ -449,10 +457,27 @@ class Mix:
         self.tracks[name] = t
         return t
 
+    def bus_effects(self, name: str, effects) -> tuple:
+        """Effects on bus `name` (a reverb shared by every effects track, a compressor on the dialogue), run after
+        its tracks are summed and before it joins the mix. `[]` removes them."""
+        from . import dsp
+        self.bus_fx[name] = tuple(dsp.chain(effects))
+        return self.bus_fx[name]
+
+    def _with_fx(self, key, x: np.ndarray, fx: tuple) -> np.ndarray:
+        if not fx:
+            return x
+        if key not in self._fx_cache:
+            from . import dsp
+            self._fx_cache = {k: v for k, v in self._fx_cache.items() if k[0] != key[0]}   # one result per track/bus
+            self._fx_cache[key] = dsp.apply(x, list(fx), self.sr)
+        return self._fx_cache[key]
+
     def _track_audio(self, name: str) -> np.ndarray:
         t, x = self.tracks[name], self._buffers.get(name)
         if x is None:
             return np.zeros((self.n, self.layout.n), np.float32)
+        x = self._with_fx(("track:" + name, self._version.get(name, 0), t.effects), x, t.effects)
         g = np.float32(10 ** (t.gain_db / 20))
         if t.automation is not None:
             ts, dbs = t.automation
@@ -468,10 +493,15 @@ class Mix:
         """Each bus as it plays in the mix (track volumes, automation, mute and solo applied), before the mix's
         loudness gain and limiter. The stems add up to `bus`."""
         out: dict[str, np.ndarray] = {}
+        feeds: dict[str, list] = {}
         for name in self._playing():
             b = self.tracks[name].bus or name
             x = self._track_audio(name)
             out[b] = out[b] + x if b in out else x
+            feeds.setdefault(b, []).append((name, self._version.get(name, 0), self.tracks[name]))
+        for b, fx in self.bus_fx.items():
+            if b in out and fx:
+                out[b] = self._with_fx(("bus:" + b, tuple(feeds[b]), fx), out[b], fx)
         return out
 
     @property
@@ -512,6 +542,7 @@ class Mix:
         assert g.shape == (len(x), 1), g.shape  # a wrong shape here once broadcast a mix to 31 GB
         if track not in self._buffers:
             self._buffers[track] = np.zeros((self.n, self.layout.n), np.float32)
+        self._version[track] = self._version.get(track, 0) + 1
         self._buffers[track][a + lo:a + hi] += x[lo:hi] * g[lo:hi]
         ev = {"label": label, "source": source, "at_s": round(at_s, 4), "track": track,
               "pan": pan if pan is None or isinstance(pan, (int, float, str)) else [list(pan[0]), list(pan[1])],
@@ -546,7 +577,9 @@ class Mix:
             target_lufs = get().loudness
         ceiling_db = pick(ceiling_db, "ceiling_db")
         stems = self.stems()
-        x = self.bus
+        x = np.zeros((self.n, self.layout.n), np.float32)
+        for st in stems.values():
+            x += st
         notes, gain = [], 0.0
         if target_lufs is not None:
             L = audio.loudness(x, self.sr)
@@ -646,6 +679,7 @@ class Track:
     solo: bool = False
     bus: str | None = None                                  # None: the track is its own bus
     automation: tuple[list[float], list[float]] | None = None
+    effects: tuple = ()                                     # nl.dsp effects, run before the volume
 
 
 class MixResult(Result):

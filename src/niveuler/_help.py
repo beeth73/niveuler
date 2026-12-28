@@ -28,6 +28,14 @@ TOPICS: dict[str, tuple[str, str, list[str]]] = {
               'nl.sound.analyze("song.mp3"); nl.set_theme("cinema")      # 5.1',
               ["sound.analyze", "sound.Mix", "layouts.get", "layouts.convert", "layouts.fold_down", "sfx",
                "layouts.pan_gains", "Timeline.stems_plan", "speech.transcribe"]),
+    "mixing": ("EQ, compression, reverb and delay by name or by knob, on sound, tracks, buses and a cut.",
+               'tl.effects("dialogue", "voice clarity", "small room"); print(nl.dsp.describe())',
+               ["dsp.apply", "dsp.eq", "dsp.compressor", "dsp.reverb", "sound.Mix.track", "sound.Mix.bus_effects",
+                "Timeline.effects"]),
+    "look": ("A cinematic look: recipes, colour looks, your own .cube LUTs and letterbox bars.",
+             'nl.set_theme("youtube", recipe="film"); tl.grade("teal and orange").letterbox("2.39")',
+             ["recipes", "grade.Grade", "grade.Grade.preview", "grade.Grade.save_plan", "Timeline.grade",
+              "Timeline.letterbox", "grade.read_cube"]),
     "shapes": ("One word sets a destination: frame, frame rate, fit and loudness.",
                'with nl.theme("instagram"): tl.plan("reel.mp4").apply()',
                ["set_theme", "theme", "Theme"]),
@@ -50,7 +58,10 @@ TOPICS: dict[str, tuple[str, str, list[str]]] = {
 ALIASES = {"scan": "folder", "table": "folder", "timeline": "cut", "edit": "cut", "text": "titles",
            "subtitles": "titles", "audio": "sound", "music": "sound", "presets": "shapes", "theme": "shapes",
            "aspect": "shapes", "surround": "sound", "channels": "sound", "5.1": "sound", "critic": "check", "review": "check", "plan": "safety", "mcp": "agents",
-           "tools": "agents", "ai": "models", "light": "effects"}
+           "tools": "agents", "ai": "models", "light": "effects",
+           "eq": "mixing", "reverb": "mixing", "compressor": "mixing", "dsp": "mixing", "grade": "look",
+           "grading": "look", "lut": "look", "luts": "look", "colour": "look", "color": "look", "recipe": "look",
+           "recipes": "look", "letterbox": "look", "cinematic": "look"}
 
 
 def _resolve(name: str):

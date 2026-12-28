@@ -44,6 +44,8 @@ class Theme:
     song_fade: float = 1.5             # the song fades out over this many seconds at the end of a cut
     picture_fade: float = 0.0          # seconds the picture fades up from black at the start and down at the end (0.1.2)
     channels: str = "stereo"           # the mix's channel layout: mono, stereo, quad, 5.1 or 7.1 (0.1.3)
+    dialogue_effects: tuple = ()       # named nl.dsp settings on the voice track of every cut (0.1.3)
+    music_effects: tuple = ()          # and on the song
     duck_db: float = -12.0             # how far the song dips under a shot marked voice=True
     duck_ramp: float = 0.35            # seconds the dip takes to go down and come back
     # pictures
@@ -54,6 +56,8 @@ class Theme:
                                        # (whole, over a soft blurred copy of itself, as reels and news do; 0.1.2)
     still_motion: str = "none"         # stills: none (held), or push (a slow 6% push-in, so photos breathe; 0.1.2)
     trim_borders: bool = False         # cut a plain black or white mount from stills (scans, museum photos; 0.1.2)
+    look: str | None = None            # a built-in nl.grade look on every cut, e.g. "warm film" (0.1.3)
+    letterbox: str | None = None       # bars to a shape on every cut, e.g. "2.39" (0.1.3)
     photo_seconds: float = 3.0         # how long a still stays on screen in a timeline
     shortest_shot: float = 0.6         # snapping to the beat never makes a shot shorter than this
 
@@ -76,6 +80,30 @@ PRESETS: dict[str, dict[str, Any]] = {
     # a theatre is calibrated by sound pressure, not LUFS, so this is the level for screens at home (D63)
     "cinema": dict(frame=(1920, 1080), fps=24.0, fit="contain", master=".mov", loudness=-24.0, ceiling_db=-2.0,
                    channels="5.1"),
+}
+
+# How the film feels, as a cinematographer and a sound mixer would set it up (0.1.3, D67). A recipe changes only
+# picture and sound style, so it goes on top of a destination: set_theme("instagram", recipe="film").
+RECIPES: dict[str, tuple[str, dict[str, Any]]] = {
+    "film": ("a feature film: 24 fps, 2.39 scope bars, warm print film, slow fades, photos that breathe",
+             dict(fps=24.0, look="warm film", letterbox="2.39", picture_fade=1.0, song_fade=3.0, still_motion="push",
+                  dialogue_effects=("voice clarity",))),
+    "trailer": ("a trailer: 24 fps, scope bars, teal and orange, quick fades, bright music",
+                dict(fps=24.0, look="teal and orange", letterbox="2.39", picture_fade=0.5, still_motion="push",
+                     music_effects=("music bright",), dialogue_effects=("voice clarity",))),
+    "documentary": ("a documentary: natural colour with a soft matte, 1.85 bars, clear voices",
+                    dict(look="matte", letterbox="1.85", picture_fade=0.75, dialogue_effects=("voice clarity",),
+                         music_effects=("music under dialogue",))),
+    "noir": ("film noir: hard black and white, 1.85 bars, long fades",
+             dict(fps=24.0, look="noir", letterbox="1.85", picture_fade=1.5, song_fade=3.0)),
+    "vintage": ("an old print: faded colour in a 4:3 frame, a warm voice",
+                dict(fps=24.0, look="faded", letterbox="4:3", picture_fade=1.0, dialogue_effects=("voice warm",))),
+    "music video": ("a music video: vivid colour, scope bars, every frame filled, photos that push in",
+                    dict(look="vivid", letterbox="2.39", fit="cover", still_motion="push", picture_fade=0.25)),
+    "night": ("a night film: cool and dark, scope bars",
+              dict(fps=24.0, look="cool night", letterbox="2.39", picture_fade=1.0)),
+    "golden": ("late-sun warmth: golden highlights, 2:1 bars, gentle fades",
+               dict(fps=24.0, look="golden hour", letterbox="2:1", picture_fade=1.0, still_motion="push")),
 }
 
 _current = Theme()
@@ -135,16 +163,45 @@ def _check(t: Theme) -> None:
     num("photo_seconds", 0, lo_open=True)
     num("shadow", 0, 1)
     num("scrim", 0, 1, none=True)
+    if t.look is not None or t.letterbox is not None:
+        from . import grade
+        if t.look is not None:
+            grade.Grade(t.look)
+        if t.letterbox is not None:
+            grade.ratio(t.letterbox)
+    for name in ("dialogue_effects", "music_effects"):
+        v = getattr(t, name)
+        if not isinstance(v, (tuple, list)) or not all(isinstance(e, str) for e in v):
+            raise ValueError(f"{name} must be a list of effect setting names (nl.dsp.SETTINGS), not {v!r}")
+        from . import dsp
+        dsp.chain(list(v))
     if not isinstance(t.subtitle_chars, int) or isinstance(t.subtitle_chars, bool) or t.subtitle_chars < 8:
         raise ValueError(f"subtitle_chars must be a whole number of 8 or more, not {t.subtitle_chars!r}")
 
 
-def set_theme(theme: Theme | str | None = None, **changes) -> Theme:
+def recipes() -> str:
+    """Every recipe, in words."""
+    return "\n".join(f"{k:<12} {why}" for k, (why, _) in RECIPES.items())
+
+
+def set_theme(theme: Theme | str | None = None, *, recipe: str | None = None, **changes) -> Theme:
     """Change the house style for the rest of the session. With no arguments, back to the defaults.
     A preset name sets what a destination needs, on top of the defaults: "instagram" (1080x1920, 30 fps,
     other shapes whole over a blurred fill, .mp4), "youtube" (1920x1080 .mp4, the same fill), "broadcast" (ProRes at EBU R128's -23 LUFS),
-    "master" (ProRes, level left alone), "cinema" (5.1 sound at -24 LUFS, 24 fps, ProRes). Further keyword changes apply on top of the preset."""
+    "master" (ProRes, level left alone), "cinema" (5.1 sound at -24 LUFS, 24 fps, ProRes). Further keyword changes apply on top of the preset.
+    `recipe` sets how the film looks and sounds, on top of the preset: "film", "trailer", "documentary", "noir",
+    "vintage", "music video", "night" or "golden" (`nl.recipes()` says what each does). A recipe name alone, as
+    the first argument, works too."""
     global _current
+    if isinstance(theme, str) and theme not in PRESETS and theme in RECIPES and recipe is None:
+        theme, recipe = None, theme
+    if recipe is not None:
+        if recipe not in RECIPES:
+            raise ValueError(f"no recipe called {recipe!r}; recipes are {', '.join(RECIPES)}")
+        if isinstance(theme, str) and theme not in PRESETS:
+            raise ValueError(f"no preset called {theme!r}; presets are {', '.join(PRESETS)}")
+        base = replace(Theme(), **PRESETS[theme]) if isinstance(theme, str) else (theme or Theme())
+        return set_theme(replace(base, **RECIPES[recipe][1]), **{"fit": RECIPES[recipe][1].get("fit", base.fit), **changes})
     if isinstance(theme, str):
         if theme not in PRESETS:
             raise ValueError(f"no preset called {theme!r}; presets are {', '.join(PRESETS)}")
@@ -174,11 +231,11 @@ def set_theme(theme: Theme | str | None = None, **changes) -> Theme:
 
 
 @contextlib.contextmanager
-def theme(preset: str | None = None, **changes):
-    """Change the house style inside a `with` block only (a preset name too)."""
+def theme(preset: str | None = None, *, recipe: str | None = None, **changes):
+    """Change the house style inside a `with` block only (a preset or recipe name too)."""
     global _current
     before = _current
-    set_theme(preset, **changes)
+    set_theme(preset, recipe=recipe, **changes)
     try:
         yield _current
     finally:
