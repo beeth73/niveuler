@@ -4,39 +4,57 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
-### Added
-- Channel layouts from mono to 7.1 (`nl.layouts`): mono, stereo, quad, 5.1 and 7.1, in FFmpeg's speaker order. `set_theme(channels="5.1")` carries a layout through reading, mixing, metering, limiting and writing; WAV and FLAC files say which speaker each channel is, and a 5.1 .mp4 carries six AAC channels. Moving between layouts invents nothing: stereo stays in the front pair, mono goes to the centre speaker, and folding down to stereo is the ITU one (centre and surrounds -3 dB, LFE left out).
-- A `cinema` preset: 5.1 at -24 LUFS and -2 dBTP, 24 fps, ProRes.
-- In a layout with a centre speaker, a clip marked `voice=True` plays from the centre, as dialogue does in film.
-- `audio.write_plan` writes FLAC for a `.flac` name.
-- Surround panning: `Mix.place(..., pan=)` puts a sound at an angle or a named place ("rear left", "behind"), or moves it along keyframes, with equal-power panning between neighbouring speakers (`layouts.pan_gains`); `sfx.place` takes `pan=` too.
-- Tracks and buses in the mixer: `place(..., track=)`, and `Mix.track()` sets volume, mute, solo, volume automation and the bus a track feeds. `MixResult.stems` and `stems_plan(folder)` give each bus as its own file. A rendered cut keeps its mix on music, dialogue and clips tracks, and `Timeline.stems_plan(folder)` writes them.
-- Documentation laid out as Python's own is, built with Sphinx: a tutorial in eight chapters, how-to guides (your own media, destinations, 5.1, sound effects, subtitles, DaVinci Resolve, vision models), setup and usage (installing, the `niveuler` command, configuration and every environment variable, troubleshooting), a library reference made from the docstrings with a page for every module, a glossary, what's new, and a general index and search. Every example in the tutorial and the guides runs in the tests, and every public name has a docstring (a test keeps both true). `pip install "niveuler[docs]"` installs what building it needs.
+**In short:** one edit, mixed in 5.1 and delivered to a television (AC-3), a phone (stereo), headphones and a
+360-degree player; sound effects, EQ, compression and reverb in the mixer; colour looks, your own LUTs, letterbox bars
+and recipes; your own fonts and Google Fonts. A notebook, *A room of sound*, shows it all in one short film.
 
-- Effects for sound (`nl.dsp`): high and low cuts, EQ bands and shelves, compressor, gate, de-esser, delay, and a reverb with five rooms (small room, room, hall, cathedral, plate). Twelve named settings ("voice clarity", "podcast", "telephone", "far away", "music under dialogue" ...) need no knowledge of the knobs. Effects go on a mixer's tracks (`Mix.track(effects=)`) and buses (`Mix.bus_effects`), on a cut's music, dialogue and clips tracks (`Timeline.effects`), and on every cut through the theme (`dialogue_effects`, `music_effects`).
-- Colour grading (`nl.grade`): twelve looks by name, with exposure, contrast, saturation, warmth, tint and strength; `Grade.preview` shows before and after. `Timeline.grade()` grades a whole cut under its titles; the theme's `look` grades every cut.
-- Custom LUTs: .cube files (3D and 1D) are read and checked, and refused with the reason when broken. A creative LUT goes on a cut (`tl.grade(lut=)`), a camera's log LUT on its own shots (`tl.add(..., lut=)`). Any grade saves as a .cube (`Grade.save_plan`), and `to_otio` writes the cut's grade beside the .otio.
-- Letterbox bars to any shape: `Timeline.letterbox("2.39")`, or the theme's `letterbox`.
-- Recipes: `set_theme("youtube", recipe="film")` sets a look, letterbox, fades, still motion and voice effects on top of a destination; eight recipes (film, trailer, documentary, noir, vintage, music video, night, golden), listed by `nl.recipes()`.
-- The `propose_cut` agent tool takes `recipe`, `look` and `letterbox`.
-- Your own fonts: `nl.fonts.add()` takes a font file or a folder (.ttf, .otf, .ttc, .otc, .woff, .woff2); `keep=True` remembers it for later sessions and `nl.fonts.forget()` undoes it. Web fonts are converted once in the cache (WOFF2 needs `brotli`). A variable font becomes a real Regular and Bold, so a bold title is bold. `nl.fonts.available()` says where each font came from (system, yours, google).
-- Google Fonts: `nl.fonts.google("Playfair Display")` fetches a family once over https, with its licence and a note of where it came from, and returns the name to pass as `font=`. Only this call fetches fonts. Agents can name a fetched font but cannot fetch one.
-- `niveuler fonts`: list fonts by source, `add` and `forget` a path, `google FAMILY [--italic]`.
-- A how-to guide, "Fonts: your own, and Google Fonts", and `nl.help("fonts")`.
-- AC-3 and E-AC-3 sound: the theme's `audio_codec` ("auto", "aac", "ac3", "eac3", "pcm") picks the codec for a cut, in .mp4, .mov or .mkv. The dialogue level is set to the theme's loudness, and the downmix levels to niveuler's ITU fold-down, so a television's stereo of the 5.1 matches `layouts.fold_down`. A 7.1 mix is folded to 5.1, which AC-3 carries at most. Peaks are measured after encoding and corrected, as for AAC. `audio.write_plan` writes `.ac3` and `.eac3` files.
-- `Timeline.sound` puts sound effects on a cut: a file, a pack row or a made sound, placed by its hit, panned or moving in the room, saved with the timeline, on an `effects` track that takes `tl.effects("effects", ...)` and comes out as its own stem.
-- A recipe's letterbox is left off a frame it would mostly cover (scope bars on a vertical reel), with a note; bars set on the timeline stay.
-- A showcase notebook, *A room of sound*: a 5.1 film delivered as AAC 5.1, AC-3, a stereo reel, binaural and AmbiX.
-- Spatial sound (`nl.spatial`): `ambisonics` turns any speaker mix into first-order AmbiX for 360-degree video, `encode` places one sound at any direction and height, `write_ambix_plan` writes the four channels as a plain 24-bit WAV, and `binaural` renders a mix for headphones through a spherical-head model.
-- *Experimental:* sound effects made by models. `nl.sfx.generate("a door slams", seconds=3)` asks an endpoint added with `nl.models.add(..., api=)`: ElevenLabs (`"elevenlabs"`), Stable Audio 2.5 / 2.0 (`"stability"`), Stable Audio 3.0 (`"stability-3"`), or a server on your machine speaking niveuler's small protocol (`"sound"`). `nl.sfx.foley(clip, ...)` makes sound for a shot's own picture on such a server. Sounds are cached by what was asked, placed by their hit (`GeneratedSound.place`), and listed with model, prompt and licence by `nl.sfx.credits`, which now works without a library. A non-commercial licence is warned about first; a shot's picture leaves the machine only for an endpoint with `allow_media=True`.
-- The critic checks surround sound: silent speakers, pairs out of phase, sound that cancels in the stereo fold-down, an LFE with sound above 120 Hz or bass found only there, and the fold-down's loudness and true peak. `Review.channels` lists each speaker's level, peak and seconds of sound.
-- A surround mix's stereo fold-down is held under the ceiling too (`protect_fold_down`, on by default): a mix with sound in every speaker could meet its own ceiling yet fold to over full scale.
-- A destination's channel limit: the theme's `max_channels` folds a wider mix down before its loudness and peaks are set, with a note. The `instagram` preset plays stereo only, so a 5.1 mix sent there arrives as stereo at -14 LUFS. `Mix.render(deliver=, codec=)` and `layouts.delivered` do the same for your own mixes.
+### Added: surround sound
+- **5.1 and 7.1, start to finish.** `set_theme(channels="5.1")` carries a layout through reading, mixing, measuring, limiting and writing. A 5.1 .mp4 has six AAC channels, and WAV and FLAC files name each speaker. Moving between layouts invents nothing: stereo stays in the front pair, mono goes to the centre, and folding down to stereo uses the ITU gains (`nl.layouts`).
+- **A `cinema` preset:** 5.1 at -24 LUFS and -2 dBTP, 24 fps, ProRes.
+- **Voices in the centre:** a clip marked `voice=True` plays from the centre speaker, as dialogue does in film.
+- **Sound placed in the room:** `pan=` puts a sound at an angle or a named place ("rear left", "behind"), or moves it along keyframes, with equal-power panning (`Mix.place`, `sfx.place`). A named place is that place in the room you mix for: "rear left" in 5.1 is the rear-left speaker itself.
+- **Delivery to a television:** AC-3 and E-AC-3 through the theme's `audio_codec`, with the dialogue level set to the film's loudness and the downmix levels set to niveuler's fold-down. A television's stereo then matches the stereo you checked.
+- **Delivery to stereo-only places:** the theme's `max_channels` folds a wider mix down before its loudness is set, so a 5.1 mix sent to Instagram arrives as stereo at -14 LUFS. A surround mix's stereo fold-down is held under the ceiling too (`protect_fold_down`).
+- **Headphones and 360-degree video** (`nl.spatial`): `binaural` renders a mix for headphones through a model head, and `ambisonics` makes first-order AmbiX. `encode` places one sound at any direction and height.
+- **The critic checks surround sound:** silent speakers, pairs out of phase, sound that cancels when folded to stereo, the LFE, and the fold-down's loudness and peak. `Review.channels` lists every speaker.
+
+### Added: the mixer and sound effects
+- **Tracks and buses:** `place(..., track=)`, and `Mix.track()` for volume, mute, solo, volume automation and the bus a track feeds. Each bus comes out as a stem (`stems_plan`); a rendered cut writes its music, dialogue, clips and effects stems (`Timeline.stems_plan`).
+- **Effects** (`nl.dsp`): EQ, high and low cuts, shelves, compressor, gate, de-esser, delay, and reverb with five rooms. Twelve named settings ("voice clarity", "podcast", "telephone", "far away" ...) need no knowledge of the knobs. Effects go on tracks, buses, a cut's tracks (`Timeline.effects`) or every cut (the theme's `dialogue_effects` and `music_effects`).
+- **Sound effects on a cut:** `Timeline.sound` places a file, a pack sound or a made sound so its hit lands on the time given, still or moving in the room. It saves with the timeline and has its own stem.
+- **Credits:** `nl.sfx.credits` names every sound used, with its licence: pack sounds, your own files and made sounds.
+- `nl.audio.info(path)` says what a file's sound is (codec, channels, speaker layout) without reading it. `audio.write_plan` writes FLAC, AC-3 and E-AC-3.
+- *Experimental:* **sounds made by models.** `nl.sfx.generate("a door slams", seconds=3)` asks ElevenLabs, Stable Audio, or a server on your own machine (`nl.models.add(..., api=)`). `nl.sfx.foley(clip, ...)` makes sound for a shot's picture. Sounds are cached and placed by their hit, and their model, prompt and licence are credited. A non-commercial licence is warned about first, and a shot's picture leaves your machine only for an endpoint with `allow_media=True`.
+
+### Added: picture
+- **Colour looks** (`nl.grade`): twelve by name, with exposure, contrast, saturation, warmth, tint and strength. `Grade.preview` shows before and after. Grade a cut with `Timeline.grade()`, or every cut with the theme's `look`.
+- **Your own LUTs:** .cube files (3D and 1D) are checked, and refused with the reason when broken. A creative LUT goes on a cut (`tl.grade(lut=)`), and a camera's log LUT on its own shots (`tl.add(..., lut=)`). Any grade saves as a .cube, and `to_otio` writes it beside the .otio.
+- **Letterbox bars** to any shape: `Timeline.letterbox("2.39")`, or the theme's `letterbox`. A recipe's bars are left off a frame they would mostly cover, such as a vertical reel; bars you set yourself stay.
+- **Recipes:** `set_theme("youtube", recipe="film")` sets a look, bars, fades, still motion and voice effects on top of a destination. There are eight recipes, and `nl.recipes()` lists them. The `propose_cut` agent tool takes `recipe`, `look` and `letterbox`.
+- **One edit, many frames:** `Timeline.copy(size=...)` makes the same cut, with its titles and sounds, at another size, such as a 9:16 reel of a 16:9 film.
+
+### Added: fonts
+- **Your own fonts:** `nl.fonts.add()` takes a font file or a folder (.ttf, .otf, .ttc, .woff, .woff2). `keep=True` remembers it, and `nl.fonts.forget()` undoes it. A variable font becomes a real Regular and Bold, so a bold title is bold.
+- **Google Fonts:** `nl.fonts.google("Playfair Display")` fetches a family once, with its licence, and returns the name to use as `font=`. It is the only call that fetches fonts. Agents can use a fetched font but can't fetch one.
+- `niveuler fonts` lists fonts by where they came from, and adds, forgets or fetches them. `nl.fonts.available()` shows the same.
+
+### Added: documentation
+- Documentation laid out as Python's own is, built with Sphinx:
+  - a tutorial in eight chapters;
+  - how-to guides: your own media, destinations, 5.1, sound effects, mixing, cinematic looks, fonts, subtitles, DaVinci Resolve and vision models;
+  - setup and usage;
+  - a reference page for every module;
+  - a glossary, and search.
+- Every example runs in the tests.
+- Two notebooks: *Moonlight* and *A room of sound*.
 
 ### Changed
+- A sound effect's `attack` is its first hit (the first moment at 30% of its loudest), not its steepest rise: a knock of three thuds now lands by its first thud. Sound packs are measured again once.
 - `set_theme` checks every setting when it is set: a wrong `title_position`, `title_color`, `master`, frame size, frame rate, loudness or time is refused with the allowed values named, instead of failing later in a render.
 
 ### Fixed
+- A sound pack's `LICENCES.txt` written as `door.wav: CC-BY 4.0, by A. Foley` was not read, so its sounds had no licence; that form is read now, as well as the spaced columns.
+- Placing many sounds on a long mix grew slower with every one, because each placement summed the whole mix.
 - A bold title in an installed variable font (macOS ships several, such as Playfair Display) was drawn in its Regular; the Bold is now made from the variable font once and used.
 - `niveuler mcp --help` started the server and waited for input; it now prints help, as `niveuler doctor --help` does too.
 - The critic judged every film against -14 LUFS and -1 dBTP, so a `broadcast` film at its own -23 LUFS was reported as a loudness problem; it now uses the theme's loudness and ceiling unless `Rules` says otherwise, and skips loudness when the theme leaves the level alone.

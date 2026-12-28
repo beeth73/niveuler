@@ -144,8 +144,16 @@ def mix(tl, path: Path, ceiling_db: float | None = None, codec: str | None = Non
         mix.place(x, 0.0, gain_db=tl.music.gain_db, fade_out=min(th.song_fade, tl.duration / 4), curve=curve,
                   label=Path(tl.music.source).name, track="music")
     for c in tl.cues:                                        # sound effects on the cut (0.1.3)
-        x = audio.read(c.source, sr=mix.sr, dur=None if c.seconds is None else c.offset + c.seconds)
         pan = c.pan if c.pan is None or isinstance(c.pan, (int, float, str)) else (c.pan[0], c.pan[1])
+        from ._probe import av_fields
+        own = av_fields(Path(c.source)).get("channels") or 2
+        x = audio.read(c.source, sr=mix.sr, dur=None if c.seconds is None else c.offset + c.seconds,
+                       **({"channels": min(int(own), 8)} if pan is not None else {"layout": mix.layout.name}))
+        # read in its own channels: a mono effect panned stays at its level, a 5.1 one unpanned keeps its speakers
+        end = c.at - c.offset + len(x) / mix.sr
+        if end > tl.duration + 0.05:
+            tl.notes.append(f"the sound {Path(c.source).name} at {c.at:.2f} s runs {end - tl.duration:.1f} s past the "
+                            f"end of the cut and is cut off; move it earlier, shorten it (seconds=) or lengthen the cut")
         try:
             mix.place(x, c.at - c.offset, gain_db=c.gain_db, fade_out=0.05, label=Path(c.source).stem,
                       source=c.credit or c.source, licence=c.licence, track="effects", pan=pan)

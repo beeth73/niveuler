@@ -4,6 +4,9 @@ Titles and subtitles can use any font on your machine, a font file or folder you
 [Google Fonts](https://fonts.google.com). Once a font is known, you name it by its family, such as
 `font="Playfair Display"`. That works in a title, in the house style and in a saved timeline.
 
+Only `nl.fonts.google` uses the network, and only the first time for each family. Everything else on this page
+works offline.
+
 ## What is here already
 
 ```python

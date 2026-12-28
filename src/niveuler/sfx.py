@@ -33,15 +33,20 @@ from .catalog import absolute, scan
 from .result import Result
 
 LICENCE_FILES = ("LICENCES.txt", "LICENSES.txt", "LICENCE.txt", "LICENSE.txt", "CREDITS.txt", "credits.txt")
-FORMAT = 1
+FORMAT = 2                      # 2: the attack is the first hit, not the steepest (D74)
 HSR = 22050
 
 
 def parse_licences(text: str) -> dict[str, dict]:
-    """Lines of `file  credit  licence` (fields separated by two or more spaces or a tab).
-    The first field is the file name, the last the licence, anything between the credit or source."""
+    """Lines of `file  credit  licence` (fields separated by two or more spaces or a tab; the first field is the
+    file name, the last the licence, anything between the credit or source), or `file: licence, credit`."""
     out = {}
     for line in text.splitlines():
+        m = re.match(r"^\s*([^:\t]+\.\w+):\s+(.+?)\s*$", line)
+        if m:                                           # door.wav: CC-BY 4.0, by A. Foley
+            lic, _, credit = m.group(2).partition(",")
+            out[m.group(1).strip()] = {"licence": lic.strip(), "credit": credit.strip()}
+            continue
         parts = [p.strip() for p in re.split(r"\t+|\s{2,}", line.strip()) if p.strip()]
         if len(parts) >= 2 and "." in parts[0]:
             out[parts[0]] = {"licence": parts[-1], "credit": "  ".join(parts[1:-1])}
@@ -49,7 +54,9 @@ def parse_licences(text: str) -> dict[str, dict]:
 
 
 def hit_points(x: np.ndarray, sr: int = HSR) -> tuple[float, float]:
-    """(attack_s, peak_s) of a mono sound: the steepest rise and the loudest 20 ms."""
+    """(attack_s, peak_s) of a mono sound: the first hit and the loudest 20 ms. The first hit is the first
+    millisecond at 30% of the sound's loudest, so a knock of three thuds lands by its first thud, as an editor
+    means, not by whichever thud rises fastest (D74)."""
     step = max(1, sr // 1000)
     n = len(x) // step
     if n < 3:
@@ -57,8 +64,8 @@ def hit_points(x: np.ndarray, sr: int = HSR) -> tuple[float, float]:
     e = np.abs(x[: n * step]).reshape(n, step).max(1)
     smooth = np.convolve(e, np.ones(20) / 20, mode="same")
     peak = int(np.argmax(smooth))
-    d = np.diff(np.convolve(e, np.ones(3) / 3, mode="same"), prepend=0)
-    attack = int(np.argmax(d[: peak + 1])) if peak > 0 else 0
+    top = e.max()
+    attack = int(np.argmax(e >= 0.3 * top)) if top > 0 else 0
     return attack / 1000.0, peak / 1000.0
 
 
@@ -170,19 +177,33 @@ def credits(events: pd.DataFrame, lib: SfxLibrary | None = None) -> list[str]:
     sounds (from `lib`) and sounds made by models (nl.sfx.generate, nl.sfx.foley; 0.1.3)."""
     used = events.dropna(subset=["source"]).source.unique() if len(events) else []
     t = lib.table.set_index("path") if lib is not None else pd.DataFrame()
+    root = Path(lib.root).resolve() if lib is not None else None
     out = []
-    lic = events.set_index("source").licence if len(events) and "licence" in events else pd.Series(dtype=object)
+    lics = events.set_index("source").licence if len(events) and "licence" in events else pd.Series(dtype=object)
+
+    def given(s):
+        got = lics.get(s)
+        got = got.dropna().iloc[0] if isinstance(got, pd.Series) and got.notna().any() else got
+        return got if isinstance(got, str) else None
     for s in used:
-        if isinstance(s, str) and s.startswith(GENERATED):
-            got = lic.get(s)
-            got = got.iloc[0] if isinstance(got, pd.Series) else got
-            out.append(f"{s[len(GENERATED):]} ({got if isinstance(got, str) else 'NO LICENCE'})")
+        if not isinstance(s, str):
             continue
-        if s in t.index:
-            r = t.loc[s]
+        if s.startswith(GENERATED):
+            out.append(f"{s[len(GENERATED):]} ({given(s) or 'NO LICENCE'})")
+            continue
+        key = s
+        if root is not None and Path(s).is_absolute():      # a pack sound placed on a timeline keeps its full path
+            try:
+                key = str(Path(s).resolve().relative_to(root))
+            except ValueError:
+                pass
+        if key in t.index:
+            r = t.loc[key]
             credit = r.credit if isinstance(r.credit, str) and r.credit else "no credit recorded"
-            lic = r.licence if isinstance(r.licence, str) else "NO LICENCE"
-            out.append(f"{Path(s).name}: {credit} ({lic})")
+            row_lic = r.licence if isinstance(r.licence, str) else (given(s) or "NO LICENCE")
+            out.append(f"{Path(key).name}: {credit} ({row_lic})")
+        else:                                                # a file of your own: named, with its licence if given
+            out.append(f"{Path(s).name}: {given(s) or 'NO LICENCE RECORDED'}")
     return out
 
 

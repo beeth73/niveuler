@@ -75,6 +75,9 @@ def decode(amb, layout="quad") -> np.ndarray:
         raise ValueError("AmbiX audio has four channels: W, Y, Z, X")
     lay = layouts.get(layout)
     out = np.zeros((len(a), lay.n), np.float32)
+    if lay.name == "mono":
+        out[:, 0] = a[:, 0]                          # one speaker hears the omni part only
+        return out
     spk = [k for k, g in enumerate(lay.angles) if g is not None]
     for k in spk:
         az = np.radians(-float(lay.angles[k] or 0.0))

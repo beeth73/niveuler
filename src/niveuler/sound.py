@@ -20,6 +20,7 @@ beats by Ellis's dynamic programming), rewritten on numpy alone and cached by fi
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -456,6 +457,7 @@ class Mix:
             ts, dbs = automation
             if len(ts) != len(dbs) or not len(ts) or any(b < a for a, b in zip(ts, ts[1:])):
                 raise ValueError("automation is (times, gains in dB): the same number of each, times in order")
+            changes["automation"] = (tuple(float(v) for v in ts), tuple(float(v) for v in dbs))   # hashable
         t = replace(t, **changes)                       # type: ignore[arg-type]
         self.tracks[name] = t
         return t
@@ -527,6 +529,8 @@ class Mix:
         angles) for a sound that moves; angles are joined linearly as written, so (0, 270) turns right round the
         back while (0, -90) turns left. The clip is summed to mono first, then panned with equal power."""
         from . import layouts
+        if pan is not None and not isinstance(pan, str) and np.ndim(pan) == 0:
+            pan = float(pan)  # type: ignore[arg-type]  # a numpy number is an angle, not keyframes
         if pan is None:
             x = layouts.convert(x, self.layout)
         else:
@@ -534,7 +538,7 @@ class Mix:
         if track not in self.tracks:
             self.track(track)
         a = int(round(at_s * self.sr))
-        lo, hi = max(0, -a), min(len(x), len(self.bus) - a)
+        lo, hi = max(0, -a), min(len(x), self.n - a)
         if hi <= lo:
             raise ValueError(f"'{label or 'clip'}' at {at_s:.2f} s does not overlap the {self.duration_s:.1f} s mix")
         g = env(len(x), int(fade_in * self.sr), int(fade_out * self.sr)) * np.float32(10 ** (gain_db / 20))
@@ -559,9 +563,9 @@ class Mix:
         n = len(mono)
         out = np.empty((n, self.layout.n), np.float32)
         if isinstance(pan, (int, float, str)):
-            return mono * layouts.pan_gains(self.layout, [layouts.direction(pan)])
+            return mono * layouts.pan_gains(self.layout, [layouts.place(self.layout, pan)])
         ts, angs = pan
-        angs = [layouts.direction(v) for v in angs]
+        angs = [layouts.place(self.layout, v) for v in angs]
         if len(ts) != len(angs) or not len(ts) or any(b < a for a, b in zip(ts, ts[1:])):
             raise ValueError("pan keyframes are (times, angles): the same number of each, times in order")
         step = self.sr                                   # a second at a time, so a long moving sound stays small
@@ -636,7 +640,7 @@ class Mix:
         # measured after the limiter, which takes loudness away with the peaks (review finding 11)
         goal = None if target_lufs is None else float(target_lufs)
         if goal is not None and got is not None and got < goal - 0.5:
-            notes = [n for n in notes if not n.startswith("held ")]
+            notes = [n for n in notes if not re.match(r"held \d", n)]   # the fold-down's note stays
             notes.append(f"{got:.1f} LUFS, {goal - got:.1f} dB below the target of {goal:.0f} LUFS: "
                          f"the peaks allow no more (QA 3.1 expects within 1 dB, or this note)")
         k = np.float32(10 ** (gain / 20))

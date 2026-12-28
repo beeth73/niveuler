@@ -179,3 +179,23 @@ A 60-second explainer cut with niveuler, and every gap it shows fixed in the lib
 - [ ] Stabilisation (needs an FFmpeg with vidstab); grouping by place
 - [ ] Perceptual duplicate finder; labels that survive rescans
 - [ ] Visual regression tests; a performance budget in CI (see QA.md, "Not covered yet")
+
+### After 0.1.3: compute, then VFX (agreed 2026-12-28, in this order)
+
+The guard for both: *a film is waiting; niveuler finds it.* Compute makes the core faster before it enables heavy
+features, and VFX serves finding the film (a subject cut out to put a title behind them), not turning niveuler into
+a compositor. The rule for compute: the same result on any hardware, only faster; where a Mac and a CUDA machine
+differ, the tests say exactly where.
+
+1. [ ] Compute detection and hardware drafts:
+       - `niveuler doctor` reports Apple Silicon (Metal/MLX), NVIDIA (CUDA), AMD or Intel GPUs, the CPU cores and
+         the memory.
+       - Drafts encode on the hardware (VideoToolbox, NVENC; often 3 to 10 times faster). Final masters keep the
+         software encoder unless chosen, because hardware encoders look slightly worse at the same bitrate.
+       - Plans state the time and memory a job will take before it runs ("about 4 minutes and 9 GB"), and job
+         sizes follow the memory there is: one heavy job at a time, with heat watched.
+2. [ ] Models on MLX and CUDA: transcription, Foley and sound-effect models, face and shot scoring.
+3. [ ] Masks and tracking: cutting out a subject (a SAM-style model on MLX or CUDA) for titles behind people,
+       selective grades and cut-out shots; stabilisation and reframing on the same footing.
+4. [ ] CGI through Blender: text and objects composited into real footage, rendered on whatever GPU there is,
+       built on the Blender light effects and on the VFX recipes above.

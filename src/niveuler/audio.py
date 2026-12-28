@@ -49,6 +49,21 @@ def duration(path) -> float | None:
     return av_fields(Path(path))["dur_s"]
 
 
+def info(path) -> dict:
+    """What a file's sound is, without reading it: codec, channels, speaker layout (as FFmpeg names it), sample
+    rate and length. `{"codec": "ac3", "channels": 6, "layout": "5.1(side)", ...}`; None values where it has none."""
+    from ._probe import ffprobe
+    path = Path(path).expanduser()
+    if not path.is_file():
+        raise FileNotFoundError(path)
+    d = ffprobe(path)
+    a: dict = next((s for s in d.get("streams", []) if s.get("codec_type") == "audio"), {})
+    dur = d.get("format", {}).get("duration") or a.get("duration")
+    return {"codec": a.get("codec_name"), "channels": a.get("channels"), "layout": a.get("channel_layout"),
+            "sample_rate": int(a["sample_rate"]) if a.get("sample_rate") else None,
+            "seconds": round(float(dur), 3) if dur else None}
+
+
 def read(path, *, sr: int = SR, channels: int = 2, start: float = 0.0, dur: float | None = None,
          layout: str | None = None) -> np.ndarray:
     """Decode audio from any file FFmpeg reads, as float32 (samples, channels). The file is only read.

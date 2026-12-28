@@ -46,16 +46,20 @@ for e in mix.events:                                               # one record 
 
 `at_s` is where the *hit* goes: the file itself starts earlier by however much silence or swell it begins with.
 
-## On every cut
+## On many moments
 
-`nl.sfx.on_times(mix, sfx, sound, times)` places the same effect on many moments, such as every cut of a timeline:
+`nl.sfx.on_times(mix, sfx, sound, times)` places the same effect on many moments. Choose moments the picture gives
+a reason for: a click on every cut is the cliché editors avoid, but a soft whoosh that peaks as each title arrives
+carries the eye to the words:
 
 ```python
 lib = nl.scan(nl.example("folder"))
 tl = lib.nl.timeline(song=nl.example("song"), seconds=2)
-cuts = nl.sound.Mix(tl.duration)
-nl.sfx.on_times(cuts, sfx, shutter, tl.cuts(), gain_db=-12)
-print(len(cuts.events), "clicks")
+tl.title("Summer", shot=1).title("The lake", shot=3)
+arrivals = nl.sound.Mix(tl.duration)
+whoosh = sfx.find("whoosh").iloc[0]
+nl.sfx.on_times(arrivals, sfx, whoosh, [t.at for t in tl.titles], align="peak", gain_db=-14)
+print(len(arrivals.events), "whooshes")
 ```
 
 ## On the cut itself

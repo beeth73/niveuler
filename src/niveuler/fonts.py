@@ -141,6 +141,13 @@ def _read(path: Path) -> list[dict]:
 _FACES: list[Face] | None = None
 
 
+def _rescan() -> None:
+    """Read the font folders again after a change, keeping the on-disk index (which notices changed files by date)."""
+    global _FACES
+    _FACES = None
+    faces()
+
+
 def faces(refresh: bool = False) -> list[Face]:
     """Every font face found, with the characters it has (cached on disk by file path and date)."""
     global _FACES
@@ -526,9 +533,11 @@ def _make_static(path: Path) -> list[Path]:
     """A web font as an ordinary font; a variable font as static Regular and Bold (within its weight range)."""
     from fontTools.ttLib import TTFont
     out_dir = _made_dir(path)
-    done = sorted(p for p in out_dir.glob("*") if p.suffix in (".ttf", ".otf")) if out_dir.is_dir() else []
-    if done:
-        return done
+    complete = out_dir / "complete"                   # written last: a half-made conversion is made again
+    if complete.is_file():
+        done = sorted(p for p in out_dir.glob("*") if p.suffix in (".ttf", ".otf"))
+        if done:
+            return done
     try:
         f = TTFont(str(path))
     except ImportError as e:          # fontTools reads WOFF2 only with brotli installed
@@ -536,6 +545,18 @@ def _make_static(path: Path) -> list[Path]:
                         f"pip install brotli ({e})") from None
     except Exception as e:
         raise FontError(f"{path.name} is not a font niveuler can read ({type(e).__name__}: {e})") from None
+    try:
+        made = _convert(f, path, out_dir)
+    except FontError:
+        raise
+    except Exception as e:            # instancer or a missing table: one bad font must never break every lookup
+        raise FontError(f"{path.name} could not be made into a static font ({type(e).__name__}: {e})") from None
+    complete.write_text("1", encoding="utf-8")
+    return made
+
+
+def _convert(f, path: Path, out_dir: Path) -> list[Path]:
+    from fontTools.ttLib import TTFont
     if "fvar" not in f:
         f.flavor = None
         return [_save(f, out_dir, path.stem)]
@@ -620,7 +641,7 @@ def add(path, *, keep: bool = False) -> list[str]:
         kept = [str(x) for x in _kept()]
         if str(p) not in kept:
             config.write_json(_kept_file(), {"format": 1, "paths": kept + [str(p)]})
-    faces(refresh=True)
+    _rescan()
     return families
 
 
@@ -635,7 +656,7 @@ def forget(path) -> bool:
         from . import config
         config.write_json(_kept_file(), {"format": 1, "paths": [k for k in kept if k != str(p)]})
         known = True
-    faces(refresh=True)
+    _rescan()
     return known
 
 
@@ -718,8 +739,9 @@ def google(family: str, *, weights=(400, 700), italic: bool = False, refresh: bo
     if note.is_file() and not refresh:
         try:
             have = json.loads(note.read_text(encoding="utf-8"))
-            if set(ws) <= set(have.get("weights", [])) and (not italic or have.get("italic")):
-                faces(refresh=True)
+            known = set(have.get("weights", [])) | set(have.get("asked_weights", []))   # asked, even if absent
+            if set(ws) <= known and (not italic or have.get("italic") or have.get("asked_italic")):
+                _rescan()
                 return have["family"]
         except (ValueError, KeyError, TypeError):
             pass
@@ -773,7 +795,15 @@ def google(family: str, *, weights=(400, 700), italic: bool = False, refresh: bo
         config.write_text_atomic(folder / "LICENCE.txt", text.decode("utf-8", "replace"))
         licence, licence_name = "LICENCE.txt", lname
         break
-    config.write_json(note, {"family": name, "asked": family, "weights": sorted({w for _, w in got}),
+    if folder.is_dir() and not refresh and note.is_file():
+        try:                                       # weights asked before, and found missing, stay known
+            old = json.loads(note.read_text(encoding="utf-8"))
+            ws = sorted(set(ws) | set(old.get("asked_weights", [])))
+            italic = italic or bool(old.get("asked_italic"))
+        except (ValueError, TypeError):
+            pass
+    config.write_json(note, {"family": name, "asked": family, "asked_weights": ws, "asked_italic": bool(italic),
+                             "weights": sorted({w for _, w in got}),
                              "italic": any(s == "italic" for s, _ in got), "files": files,
                              "missing": missing, "licence": licence_name, "licence_file": licence,
                              "source": f"https://fonts.google.com/specimen/{urllib.parse.quote(family)}",
@@ -782,5 +812,5 @@ def google(family: str, *, weights=(400, 700), italic: bool = False, refresh: bo
         import warnings
         warnings.warn(f"{family} has no {', '.join(missing)} on Google Fonts; the nearest weights are used",
                       stacklevel=2)
-    faces(refresh=True)
+    _rescan()
     return name

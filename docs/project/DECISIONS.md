@@ -862,3 +862,54 @@ Not listened to on headphones, and not tried in a 360-degree player.
 - The notebook builds from scratch: 3.6 MB page, critic "no problems found", files probed as AAC 5.1, AC-3 5.1,
   AAC stereo, 24-bit binaural and 4-channel AmbiX.
 
+## D74. The first review round of 0.1.3: what a code review and Pompo and Gene found (2026-12-28)
+
+**Decided** (each with a test in `tests/test_review013.py`, or as listed):
+
+- **Effect timing and placement**
+  - A sound effect's attack is its first hit (the first millisecond at 30% of its loudest), not its steepest rise.
+    The sfx cache format goes to 2, so packs are measured again.
+  - A named place snaps to the layout's own speaker when one is within 30 degrees (`layouts.place`): "rear left"
+    in 5.1 is the rear-left speaker, at -110. Angles given as numbers stay exact.
+- **Credits and licences**
+  - `sfx.credits` no longer crashes on a mix of pack and made sounds. It credits pack sounds placed by full path,
+    and your own files with their licence.
+  - A `LICENCES.txt` line `file: licence, credit` is read (the sound-effects guide's own example wasn't).
+  - A cached made sound takes the endpoint's current licence.
+- **Mixer**
+  - `Mix.place` no longer sums the whole mix to find its length.
+  - Track automation is stored as tuples, so bus effects can cache on it.
+  - The fold-down's note survives when a mix lands below target.
+- **Timeline**
+  - A cue's credit is cut to 500 characters, so a long prompt still loads.
+  - Cues may sit anywhere in a long film.
+  - Numpy angles are accepted, and bad pan or grade values in JSON are ValueErrors.
+  - An agent's LUT is refused before it is opened.
+  - `to_otio` says that effects aren't carried.
+  - A cue is read in its own channels, so a panned mono effect keeps its level.
+  - A cue that runs past the end of the cut is cut off with a note.
+  - `Timeline.copy(size=, fps=)` re-delivers one edit to another frame.
+- **Fonts**
+  - `fonts.google` remembers the weights it was asked for, so a family without a Bold is offline the second time.
+  - A variable-font conversion counts only once it is marked complete.
+  - A conversion error is a FontError, so one bad font can't break every title.
+  - After a change, the fonts are re-read without throwing away the on-disk index.
+- **Other**
+  - A mono AmbiX decode is the omni part.
+  - `nl.audio.info` reports a file's codec, channels and layout.
+
+**Why:**
+- A code review of all 0.1.3 modules found four serious and five important faults.
+- Pompo and Gene measured the showcase film and found the knock 0.3 s early, a whoosh never heard from front left,
+  steps cut off by the end, a rear-left knock leaking 10 dB into the rear right, a reel that lost its title, and a
+  portrait sitting as a postage stamp in a scope frame.
+- A "tame peaks" effect setting was tried for the reel's loudness and dropped: the song's own peaks set the limit,
+  and it changed nothing. The notebook's effects were 6 LU louder than its song, a mixing fault, now corrected.
+
+**Evidence:**
+- The rebuilt notebook measures every placement: the knock's first thud at 3.003 s, loudest in BL; the whoosh FL
+  then BR; the steps BL then BR.
+- The reel is at -14.7 LUFS (within QA 3.1's 1 dB), with its title.
+- The film uses wide pictures only, with `fit="cover"`.
+- 455 tests passed before the notebook and guide changes.
+

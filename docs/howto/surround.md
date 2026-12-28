@@ -1,20 +1,8 @@
 # Delivering 5.1 sound
 
-niveuler mixes in mono, stereo, quad, 5.1 and 7.1. This guide makes a 5.1 film, places sound round the room,
-writes stems and checks the result.
-
-## The layouts
-
-```python
-import niveuler as nl
-
-for name in ("stereo", "quad", "5.1", "7.1"):
-    print(nl.layouts.get(name))
-```
-
-Speaker names and order are FFmpeg's, which are the WAV and SMPTE orders: in 5.1, front left, front right, centre,
-LFE (the subwoofer channel), back left and back right. Every file niveuler writes says which speaker each channel
-is.
+niveuler mixes in mono, stereo, quad, 5.1 and 7.1. This guide makes a 5.1 film, places sound round the room and
+checks it, then delivers it: to a television as AC-3, to a phone as stereo, to headphones, to a 360-degree player,
+and as stems for another editor.
 
 ## A 5.1 film
 
@@ -23,6 +11,8 @@ from the centre speaker, where dialogue sits in film, and the song stays in the 
 speakers it was not mixed for.
 
 ```python
+import niveuler as nl
+
 nl.set_theme("cinema")
 tl = nl.Timeline(size=(640, 360)).song(nl.example("song"))
 tl.add(nl.example("photo"), seconds=3).add(nl.example("clip"), seconds=3, voice=True)
@@ -32,6 +22,83 @@ nl.set_theme()
 ```
 
 For an .mp4, `nl.set_theme("youtube", channels="5.1")` gives six AAC channels.
+
+## Placing sounds in the room
+
+`pan=` takes an angle in degrees (0 ahead, -90 left, 180 behind), a name (`"left"`, `"rear right"`, `"behind"`,
+`"side left"` ...), or keyframes for a sound that moves. Panning is equal-power between the two nearest speakers,
+so a moving sound keeps its loudness. A name means that place in this room: in 5.1, `"rear left"` is the rear-left
+speaker itself (at -110 degrees), and in 7.1 the back-left one. An angle given as a number is kept exactly.
+
+Here a knock sits behind on the left and a whoosh crosses the room, left to right:
+
+```python
+import numpy as np
+
+sr = 48000
+knock = np.zeros(sr // 2, np.float32)
+knock[:400] = np.hanning(400) * 0.8
+n = 4 * sr
+whoosh = (np.random.default_rng(0).standard_normal(n) * np.sin(np.pi * np.arange(n) / n) * 0.2).astype(np.float32)
+
+mix = nl.sound.Mix(6.0, layout="5.1")
+mix.place(knock, 0.5, pan="rear left", track="effects")
+mix.place(whoosh, 1.0, pan=([0, 4], [-90, 90]), track="effects")
+mix.place(nl.audio.read(nl.example("song"), dur=6), 0.0, gain_db=-6, track="music")
+done = mix.render(target_lufs=-24, ceiling_db=-2)
+print(done)
+```
+
+Angles are joined as written: `[0, 270]` turns right round the back, `[0, -90]` turns left.
+
+On a cut, `tl.sound(file, at, pan=...)` does the same; keyframe times count from the sound file's start:
+
+```python
+nl.audio.write_plan(whoosh, "whoosh.wav", overwrite=True).apply()
+nl.set_theme("cinema")
+tl = nl.Timeline(size=(640, 360)).add(nl.example("photo"), seconds=6)
+tl.sound("whoosh.wav", 1.0, align="start", pan=([0, 4], [-110, -250]))   # rear left, behind, rear right
+tl.plan("behind.mov", overwrite=True).apply()
+nl.set_theme()
+```
+
+## Checking
+
+`nl.critique.review` (and `tl.check`) measure loudness with ITU-R BS.1770 weights in the film's own layout:
+surrounds count 1.5 dB more, the LFE not at all. For sound in more than two channels it also checks what people
+hear on phones, televisions and subwoofers:
+
+```python
+r = nl.critique.review("film.mov")
+print(r)              # with the loudness and true peak of the stereo fold-down
+print(r.channels)     # each speaker's level, peak and seconds of sound
+```
+
+- **Silent speakers:** a speaker that never sounds is marked "look". A music mix may leave the surrounds empty on
+  purpose. An empty LFE is normal and isn't reported.
+- **Phase:** a pair of speakers out of phase is a problem. The two cancel in the fold-down and sound hollow between
+  the speakers.
+- **Cancelling:** sound that loses more than 4 dB when folded to stereo, for two seconds or more, is a problem.
+  This happens, for example, when the centre is opposite in phase to the fronts.
+- **The LFE:** sound above 120 Hz (a subwoofer's usual crossover) is marked "look". So is bass that is only in the
+  LFE: the fold-down leaves the LFE out, so stereo listeners never hear it.
+- **The fold-down's peak:** a fold-down over full scale is a problem, because a player folding it to stereo may
+  clip. One over the theme's ceiling but under full scale is a "look".
+
+niveuler's own mixes keep the fold-down under the ceiling. A mix with sound in every speaker can meet its own
+ceiling and still add up past it when folded: one such test mix folded to +1.3 dBTP. So the limiter also works on
+the fold-down, lowering every channel together around those peaks only, and the notes say by how much. That test
+mix lost 0.2 dB of loudness. `nl.set_theme(protect_fold_down=False)` turns this off.
+
+### What a stereo listener hears
+
+Phones, laptops and most televisions play 5.1 as stereo. `nl.layouts.fold_down` gives that stereo (centre and
+surrounds 3 dB down, LFE left out, as ITU-R BS.775 sets out), so it can be checked before delivery:
+
+```python
+tv = nl.layouts.fold_down(done.audio)
+print(tv.shape, nl.audio.loudness(tv)["integrated_lufs"])
+```
 
 ## AC-3 and E-AC-3
 
@@ -82,56 +149,6 @@ Set `max_channels` yourself for any destination, such as `nl.set_theme("youtube"
 mix is never spread into more channels than it was mixed in, so `max_channels="5.1"` leaves a stereo mix as it is.
 `Mix.render(deliver="stereo")` does the same for a mix you build yourself.
 
-## Placing sounds in the room
-
-`pan=` takes an angle in degrees (0 ahead, -90 left, 180 behind), a name (`"left"`, `"rear right"`, `"behind"`,
-`"side left"` ...), or keyframes for a sound that moves. Panning is equal-power between the two nearest speakers,
-so a moving sound keeps its loudness.
-
-```python
-mix = nl.sound.Mix(6.0, layout="5.1")
-bang = nl.audio.read(nl.example("clip"), dur=1)
-mix.place(bang, 0.5, pan="rear left", track="effects")
-mix.place(nl.audio.read(nl.example("clip"), dur=4), 1.0, pan=([0, 4], [-90, 90]), track="effects")
-mix.place(nl.audio.read(nl.example("song"), dur=6), 0.0, gain_db=-6, track="music")
-done = mix.render(target_lufs=-24, ceiling_db=-2)
-print(done)
-```
-
-Angles are joined as written: `[0, 270]` turns right round the back, `[0, -90]` turns left.
-
-On a cut, `tl.sound(file, at, pan=...)` does the same: keyframe times count from the sound file's start.
-
-```python
-nl.set_theme("cinema")
-tl = nl.Timeline(size=(640, 360)).add(nl.example("photo"), seconds=4)
-tl.sound(nl.example("clip"), 1.0, align="start", seconds=2, pan=([0, 2], [-110, -250]))   # left, behind, right
-tl.plan("behind.mov", overwrite=True).apply()
-nl.set_theme()
-```
-
-## Stems
-
-Each track's bus comes out as a stem, at the mix's loudness gain:
-
-```python
-done.stems_plan("stems", bits=32, overwrite=True).apply()
-print(sorted(p.name for p in __import__("pathlib").Path("stems").iterdir()))
-```
-
-Stems are not limited (only the whole mix is), so they add up to the mix before its limiter; 32-bit float keeps
-their peaks. After a render, `tl.stems_plan(folder)` writes a film's `music`, `dialogue` and `clips` stems.
-
-## What a stereo listener hears
-
-Phones, laptops and most televisions play 5.1 as stereo. `nl.layouts.fold_down` gives that stereo (centre and
-surrounds 3 dB down, LFE left out, as ITU-R BS.775 sets out), so it can be checked before delivery:
-
-```python
-tv = nl.layouts.fold_down(done.audio)
-print(tv.shape, nl.audio.loudness(tv)["integrated_lufs"])
-```
-
 ## Headphones and 360-degree video
 
 `nl.spatial.binaural` renders a mix as headphones should hear it. Each speaker becomes a virtual speaker round a
@@ -156,32 +173,31 @@ front plays at the fold-down's level.
 **For YouTube.** An AmbiX WAV still needs Google's spatial-media metadata tool to be marked as Ambisonics before
 upload, because FFmpeg doesn't write that mark.
 
-## Checking
+## Stems
 
-`nl.critique.review` (and `tl.check`) measure loudness with ITU-R BS.1770 weights in the film's own layout:
-surrounds count 1.5 dB more, the LFE not at all. For sound in more than two channels it also checks what people
-hear on phones, televisions and subwoofers:
+Each track's bus comes out as a stem, at the mix's loudness gain:
 
 ```python
-r = nl.critique.review("film.mov")
-print(r)              # with the loudness and true peak of the stereo fold-down
-print(r.channels)     # each speaker's level, peak and seconds of sound
+done.stems_plan("stems", bits=32, overwrite=True).apply()
+print(sorted(p.name for p in __import__("pathlib").Path("stems").iterdir()))
 ```
 
-- **Silent speakers:** a speaker that never sounds is marked "look". A music mix may leave the surrounds empty on
-  purpose. An empty LFE is normal and isn't reported.
-- **Phase:** a pair of speakers out of phase is a problem. The two cancel in the fold-down and sound hollow between
-  the speakers.
-- **Cancelling:** sound that loses more than 4 dB when folded to stereo, for two seconds or more, is a problem.
-  This happens, for example, when the centre is opposite in phase to the fronts.
-- **The LFE:** sound above 120 Hz (a subwoofer's usual crossover) is marked "look". So is bass that is only in the
-  LFE: the fold-down leaves the LFE out, so stereo listeners never hear it.
-- **The fold-down's peak:** a fold-down over full scale is a problem, because a player folding it to stereo may
-  clip. One over the theme's ceiling but under full scale is a "look".
+Stems are not limited (only the whole mix is), so they add up to the mix before its limiter; 32-bit float keeps
+their peaks. After a render, `tl.stems_plan(folder)` writes a film's stems: `music`, `dialogue`, `clips` and `effects`, each one the film has.
 
-niveuler's own mixes keep the fold-down under the ceiling. A mix with sound in every speaker can meet its own
-ceiling and still add up past it when folded: one such test mix folded to +1.3 dBTP. So the limiter also works on
-the fold-down, lowering every channel together around those peaks only, and the notes say by how much. That test
-mix lost 0.2 dB of loudness. `nl.set_theme(protect_fold_down=False)` turns this off.
+## The layouts, for reference
 
-These results have been measured, not listened to on a surround system. Listen before delivering.
+```python
+for name in ("stereo", "quad", "5.1", "7.1"):
+    print(nl.layouts.get(name))
+```
+
+Speaker names and order are FFmpeg's, which are the WAV and SMPTE orders: in 5.1, front left, front right, centre,
+LFE (the subwoofer channel), back left and back right. Every file niveuler writes says which speaker each channel
+is.
+
+## What has and hasn't been tried
+
+Everything here is measured. The AC-3 downmix levels were checked with FFmpeg's own decoder, whose stereo matched
+niveuler's fold-down. Nothing has been listened to on a 5.1 system, played through a television's or receiver's
+AC-3 decoder, or heard on headphones by a person. Listen before you deliver.

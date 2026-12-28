@@ -182,6 +182,20 @@ def direction(where: float | str) -> float:
     return a
 
 
+def place(layout: Layout | str | int, where: float | str) -> float:
+    """The angle a sound placed at `where` gets in `layout`. A name ("rear left") means that place in this room: it
+    snaps to the layout's own speaker when one is within 30 degrees, so "rear left" in 5.1 is the rear-left speaker
+    at -110, not a phantom between the two rear speakers at -135. An angle given as a number is kept exactly."""
+    a = direction(where)
+    if not isinstance(where, str):
+        return a
+    spk = [ang for ang in get(layout).angles if ang is not None]
+    if not spk:
+        return a
+    near = min(spk, key=lambda s: _gap(s, a))
+    return float(near) if _gap(near, a) < 30 else a
+
+
 def pan_gains(layout: Layout | str | int, angles) -> np.ndarray:
     """Gains, shaped (len(angles), channels), that place a mono sound at each angle: equal-power panning between
     the two speakers either side of it (pairwise, as VBAP does in a plane), so a sound moving round the room keeps

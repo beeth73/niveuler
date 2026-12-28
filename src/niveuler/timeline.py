@@ -55,8 +55,8 @@ def _check_pan(pan) -> None:
         return
     if isinstance(pan, bool):
         raise ValueError("pan is an angle, a place such as \"rear left\", or keyframes ([times], [angles])")
-    if isinstance(pan, (int, float, str)):
-        layouts.direction(pan)
+    if isinstance(pan, str) or (np.ndim(pan) == 0 and isinstance(pan, (int, float, np.number))):
+        layouts.direction(pan if isinstance(pan, str) else float(pan))
         return
     if not (isinstance(pan, (list, tuple)) and len(pan) == 2 and all(isinstance(v, (list, tuple)) for v in pan)):
         raise ValueError("pan keyframes are ([times], [angles])")
@@ -64,16 +64,20 @@ def _check_pan(pan) -> None:
     if len(ts) != len(angs) or not ts or len(ts) > 1000:
         raise ValueError("pan keyframes need the same number of times and angles (1 to 1000)")
     for t in ts:
+        if isinstance(t, bool) or not isinstance(t, (int, float, np.number)):
+            raise ValueError("pan keyframe times are numbers of seconds")
         _num("pan time", t, 0.0, MAX_SECONDS)
     if any(b < a for a, b in zip(ts, ts[1:])):
         raise ValueError("pan keyframe times must be in order")
     for a in angs:
-        if isinstance(a, bool):
+        if isinstance(a, bool) or not isinstance(a, (int, float, str, np.number)):
             raise ValueError("pan angles are numbers or place names")
-        layouts.direction(a)
+        layouts.direction(a if isinstance(a, str) else float(a))
 
 
 def _pan_value(pan):
+    if pan is not None and not isinstance(pan, str) and np.ndim(pan) == 0:
+        return float(pan)                            # numpy numbers save as plain JSON
     if pan is None or isinstance(pan, (int, float, str)):
         return pan
     return [list(pan[0]), list(pan[1])]
@@ -618,7 +622,11 @@ class Timeline(Result):
             raise ValueError(f"{path.name} has no sound")
         attack, peak = sfx.hit_points(mono, sfx.HSR)
         offset = {"attack": attack, "peak": peak, "start": 0.0}[align]
-        self.cues.append(Cue(str(path.resolve()), _num("at", at, 0.0, MAX_SECONDS), _num("gain_db", gain_db, -60.0, 24.0),
+        if credit is not None and len(credit) > 500:
+            credit = credit[:497] + "..."             # a long prompt still saves and loads (load allows 500)
+        if licence is not None and (not isinstance(licence, str) or len(licence) > 500):
+            raise ValueError("licence must be text of at most 500 characters")
+        self.cues.append(Cue(str(path.resolve()), _num("at", at, 0.0, 10 * 24 * 3600.0), _num("gain_db", gain_db, -60.0, 24.0),
                              _pan_value(pan), align, round(offset, 4),
                              None if seconds is None else _num("seconds", seconds, 0.0, MAX_SECONDS, lo_open=True),
                              licence, credit))
@@ -707,6 +715,20 @@ class Timeline(Result):
         except Exception as e:
             raise ValueError(f"{src.name} cannot be read as a picture: {str(e)[:160]}") from None
 
+    def copy(self, *, size: tuple[int, int] | None = None, fps: float | None = None) -> Timeline:
+        """The same cut (shots, titles, song, sound effects, grade and dissolves), checked again, at another frame size
+        or frame rate: one edit delivered as a 16:9 film and a 9:16 reel (0.1.3).
+
+            >>> reel = tl.copy(size=(1080, 1920))                    # then render it under the instagram theme"""
+        d = json.loads(json.dumps(self.to_dict(), default=str))
+        if size is not None:
+            d["size"] = list(size)
+        if fps is not None:
+            d["fps"] = fps
+        out = type(self).load(d)
+        out.notes, out._kept = list(self._kept), list(self._kept)
+        return out
+
     def save(self, path, *, overwrite: bool = False) -> Path:
         """Write the timeline as JSON. Never inside a folder of originals; replaces an earlier timeline file,
         but any other existing file only with overwrite=True."""
@@ -762,6 +784,11 @@ class Timeline(Result):
                 from . import grade
                 if not isinstance(s.lut, str):
                     raise ValueError(f"shot {i}: lut must be a path to a .cube file")
+                if from_agent:                              # refused before the file is opened at all
+                    from . import config
+                    ok, why = config.allowed_for_agents(s.lut)
+                    if not ok:
+                        raise PermissionError(f"an agent may not use the LUT {s.lut}: {why}")
                 grade.read_cube(s.lut)
         titles = [fields(Title, t, "title") for t in d.get("titles", [])]
         for i, t in enumerate(titles, 1):
@@ -811,6 +838,17 @@ class Timeline(Result):
                                                      "warmth", "tint"}:
                 raise ValueError("grade must be an object of look, lut, strength, exposure, contrast, saturation, "
                                  "warmth and tint")
+            for k in ("look", "lut"):
+                if g.get(k) is not None and not isinstance(g[k], str):
+                    raise ValueError(f"grade {k} must be text")
+            for k in ("strength", "exposure", "contrast", "saturation", "warmth", "tint"):
+                if g.get(k) is not None and (isinstance(g[k], bool) or not isinstance(g[k], (int, float))):
+                    raise ValueError(f"grade {k} must be a number")
+            if from_agent and isinstance(g.get("lut"), str):
+                from . import config
+                ok, why = config.allowed_for_agents(g["lut"])
+                if not ok:
+                    raise PermissionError(f"an agent may not use the LUT {g['lut']}: {why}")
             tl.grade(**g)
         if d.get("letterbox") is not None:
             tl.letterbox(d["letterbox"])
@@ -821,7 +859,7 @@ class Timeline(Result):
             c = fields(Cue, raw, "sound")
             if not isinstance(c.source, str):
                 raise ValueError(f"sound {i}: source must be a path")
-            c.at = _num(f"sound {i} at", c.at, 0.0, MAX_SECONDS)
+            c.at = _num(f"sound {i} at", c.at, 0.0, 10 * 24 * 3600.0)
             c.gain_db = _num(f"sound {i} gain_db", c.gain_db, -60.0, 24.0)
             c.offset = _num(f"sound {i} offset", c.offset, 0.0, MAX_SECONDS)
             if c.seconds is not None:
@@ -922,6 +960,9 @@ class Timeline(Result):
         luts = sorted({Path(s.lut).name for s in self.shots if s.lut})
         if luts:
             self.notes.append(f"shots use their own LUTs, which OTIO cannot carry: {', '.join(luts)}")
+        if self.cues:
+            self.notes.append(f"{len(self.cues)} sound effect(s) placed with tl.sound are not in the OTIO file; "
+                              f"render the cut and use its effects stem (tl.stems_plan)")
         return out
 
     def _mix(self, path: Path, ceiling_db: float | None = None, codec: str | None = None) -> None:

@@ -160,6 +160,9 @@ def make(ep, prompt: str, seconds: float, *, seed: int | None, loop: bool, video
             note = json.loads(note_file.read_text(encoding="utf-8"))
             f = folder / note["file"]
             if f.is_file():
+                if note.get("licence") != lic:              # the endpoint's licence was set or changed since
+                    note["licence"] = lic
+                    config.write_json(note_file, note)
                 return f, note, True
         except (ValueError, KeyError, TypeError):
             pass
