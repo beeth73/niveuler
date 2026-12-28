@@ -23,6 +23,9 @@ TOPICS: dict[str, tuple[str, str, list[str]]] = {
     "titles": ("Titles and subtitles in any script, kept inside one shot, refused rather than drawn wrong.",
                'tl.title("मेरा साल", shot=1)   # or nl.title("clip.mp4", "Day one")',
                ["Timeline.title", "title", "subtitle", "text.card", "fonts"]),
+    "fonts": ("Your own font files and folders (web and variable fonts too), and families from Google Fonts.",
+              'nl.fonts.google("Playfair Display"); tl.title("Our year", font="Playfair Display", bold=True)',
+              ["fonts.add", "fonts.google", "fonts.forget", "fonts.available", "fonts.generic"]),
     "sound": ("The song analysed for beats and drops, the mix at a measured loudness with its peaks held, in any "
               "layout from mono to 7.1.",
               'nl.sound.analyze("song.mp3"); nl.set_theme("cinema")      # 5.1',
@@ -55,7 +58,7 @@ TOPICS: dict[str, tuple[str, str, list[str]]] = {
                 'nl.light("clip.mp4", "leak")',
                 ["light", "effects"]),
 }
-ALIASES = {"scan": "folder", "table": "folder", "timeline": "cut", "edit": "cut", "text": "titles",
+ALIASES = {"scan": "folder", "table": "folder", "timeline": "cut", "edit": "cut", "text": "titles", "font": "fonts", "typeface": "fonts", "google fonts": "fonts", "woff": "fonts",
            "subtitles": "titles", "audio": "sound", "music": "sound", "presets": "shapes", "theme": "shapes",
            "aspect": "shapes", "surround": "sound", "channels": "sound", "5.1": "sound", "critic": "check", "review": "check", "plan": "safety", "mcp": "agents",
            "tools": "agents", "ai": "models", "light": "effects",

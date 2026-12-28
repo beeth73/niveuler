@@ -115,6 +115,16 @@ Asked for on 2026-12-28 ("all cinematic stuff, recipes, custom LUTs"). Decided i
       fades, still motion and voice effects, on top of a destination
 - Not in 0.1.3: HDR and wide-gamut delivery, film grain and halation, motion blur
 
+### Fonts: your own and Google Fonts
+
+Asked for on 2026-12-28 ("fonts from Google Fonts and other fonts the user can provide"). Decided in D68.
+
+- [x] Your own fonts: `nl.fonts.add(file or folder, keep=)`, WOFF and WOFF2 web fonts, variable fonts as a real
+      Regular and Bold (installed variable fonts get their Bold on demand); `nl.fonts.forget`; `niveuler fonts`
+- [x] Google Fonts: `nl.fonts.google(family, weights=, italic=)`, fetched once with its licence and source, then used
+      by name in titles, the theme and saved timelines; agents may name it but never fetch
+- [ ] Try `nl.fonts.google` against the real service (so far tested against a fake server only)
+
 ### Fixes and release work
 
 - [ ] The README's first cut prints two "look" items (its title crosses a cut; the portrait fills 38% of the

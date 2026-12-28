@@ -657,3 +657,36 @@ a sheet of every look on a still and a clip found that the preview divided by 25
 test now checks both halves are pictures), that "cool night" did not read as night (now a stop and a half darker,
 bluer, with less colour) and that "noir" left a blue sky light (its red filter now weighs red 0.75, green 0.25).
 
+## D68. Your own fonts and Google Fonts: names in files, files only from Python (2026-12-28)
+
+**Decided:** `nl.fonts.add(path, keep=False)` takes a font file or folder; `keep=True` records the path in
+`fonts.json` in the settings folder. Your fonts (added, kept, `$NIVEULER_FONTS`, fetched) are read before the
+system's. A WOFF or WOFF2 file, or a variable font of yours, is converted once into the cache (`fonts/made/<hash of
+path, date and size>/`): web fonts to plain TrueType or CFF, variable fonts to static instances at weight 400 and 700
+(clamped to the axis), other axes at their defaults, named "<family>" + "Regular" / "Bold" (or the italics). An
+installed variable font is left as it is, and its Bold is made only when a bold title asks for a family with no
+static Bold. `nl.fonts.google(family, weights=(400, 700), italic=False)` uses Google's public CSS API (no key):
+an unrecognised user agent is served TrueType. Each font URL must be https on fonts.gstatic.com; the licence comes
+from Google's font repository (ofl, apache or ufl folder); files are checked with fontTools before they are moved
+into `fonts/google/<family>/`, and `source.json` records family, weights, files, licence, source and date. The
+family name must be letters, digits and spaces. Saved timelines and agents still name families only (QA round 3,
+finding 5), so a file reaches niveuler only from the person's own Python or command line; agents get no fetch tool.
+
+**Why:** the user asked for "fonts from Google Fonts and also other fonts that user can provide" (2026-12-28). Brand
+fonts often arrive as web fonts and new families as variable fonts, which Pillow draws at their default weight: a
+bold title in Playfair Display, installed on macOS as a variable font, was drawn in its Regular. Converting once
+keeps drawing on the plain path FreeType reads everywhere. Fetching through the CSS API needs no key and gives the
+same files fonts.google.com serves; the licence is kept beside them because the OFL asks that it travel with the
+font. Names in files keep a shared timeline from pointing niveuler at a path or a download.
+
+**Evidence:** `tests/test_fonts013.py` (17 tests; fonts built with fontTools, Google a fake server): a file and a
+folder (including fonts dropped in later) are found by family and drawn; WOFF becomes TrueType and the original is
+untouched; WOFF2 without brotli is refused with `pip install brotli`; a variable font gives a static Regular and Bold
+(weight class 700, more than 1.5 times the ink); an installed variable font gets its Bold on demand; `keep` lasts
+into a new session and `forget` undoes it; broken files, empty folders and non-fonts are refused with the reason;
+Google: fetched once with licence and source then offline, italic, a missing weight warned, an unknown family and
+odd names (paths, CSS syntax, empty, 80 letters) refused, a font URL off fonts.gstatic.com refused before any
+request, http refused. By hand on macOS: a copy of the system's Google Sans Code (variable, weight 300 to 800) drew a
+true Bold; Georgia saved as WOFF was added and drawn; Playfair Display's bold title now uses a made Bold. Not yet
+tried: the real Google service (needs the person's go for a download), WOFF2 (brotli is not installed here).
+

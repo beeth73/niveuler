@@ -19,11 +19,16 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 - Letterbox bars to any shape: `Timeline.letterbox("2.39")`, or the theme's `letterbox`.
 - Recipes: `set_theme("youtube", recipe="film")` sets a look, letterbox, fades, still motion and voice effects on top of a destination; eight recipes (film, trailer, documentary, noir, vintage, music video, night, golden), listed by `nl.recipes()`.
 - The `propose_cut` agent tool takes `recipe`, `look` and `letterbox`.
+- Your own fonts: `nl.fonts.add()` takes a font file or a folder (.ttf, .otf, .ttc, .otc, .woff, .woff2); `keep=True` remembers it for later sessions and `nl.fonts.forget()` undoes it. Web fonts are converted once in the cache (WOFF2 needs `brotli`). A variable font becomes a real Regular and Bold, so a bold title is bold. `nl.fonts.available()` says where each font came from (system, yours, google).
+- Google Fonts: `nl.fonts.google("Playfair Display")` fetches a family once over https, with its licence and a note of where it came from, and returns the name to pass as `font=`. Only this call fetches fonts. Agents can name a fetched font but cannot fetch one.
+- `niveuler fonts`: list fonts by source, `add` and `forget` a path, `google FAMILY [--italic]`.
+- A how-to guide, "Fonts: your own, and Google Fonts", and `nl.help("fonts")`.
 
 ### Changed
 - `set_theme` checks every setting when it is set: a wrong `title_position`, `title_color`, `master`, frame size, frame rate, loudness or time is refused with the allowed values named, instead of failing later in a render.
 
 ### Fixed
+- A bold title in an installed variable font (macOS ships several, such as Playfair Display) was drawn in its Regular; the Bold is now made from the variable font once and used.
 - `niveuler mcp --help` started the server and waited for input; it now prints help, as `niveuler doctor --help` does too.
 - The critic judged every film against -14 LUFS and -1 dBTP, so a `broadcast` film at its own -23 LUFS was reported as a loudness problem; it now uses the theme's loudness and ceiling unless `Rules` says otherwise, and skips loudness when the theme leaves the level alone.
 - The critic failed on a sound-only file (it always asked for a picture); a WAV or FLAC mix now gets the sound checks.

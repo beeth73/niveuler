@@ -29,7 +29,7 @@ print(nl.config.media_roots())
 | `NIVEULER_CONFIG` | the settings folder |
 | `NIVEULER_CACHE` | the cache folder |
 | `NIVEULER_MEDIA_ROOTS` | folders agents may read, separated by the system's path separator (`:` or `;`) |
-| `NIVEULER_FONTS` | extra font folders, separated the same way |
+| `NIVEULER_FONTS` | extra font folders, separated the same way (or `nl.fonts.add(folder, keep=True)`) |
 | `NIVEULER_FFMPEG_TIMEOUT` | seconds before a stuck FFmpeg run is stopped (so a corrupt file cannot hang a scan) |
 | `NIVEULER_WHISPER_CLI` | the whisper.cpp program, if it is not `whisper-cli` on the PATH |
 | `NIVEULER_WHISPER_MODEL` | the whisper.cpp model file; else the largest in `~/.cache/whisper-cpp` or `~/.cache/whisper` |

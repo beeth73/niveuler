@@ -6,7 +6,7 @@ Start with `niveuler doctor`: it lists what this machine has and what each missi
 
 niveuler refuses a title it cannot draw correctly rather than draw it wrong. In Indic, Arabic or Hebrew script it
 needs text shaping (FriBiDi; see [Installing](install.md)) and a font with the script; a missing font is named in
-the message, with where to get a free one (Noto). Point `NIVEULER_FONTS` at a folder of fonts to add your own.
+the message, with where to get a free one (Noto). `nl.fonts.add(folder)` adds your own fonts, and `nl.fonts.google("Noto Sans Devanagari")` fetches a free one (see [Fonts](../howto/fonts.md)).
 
 ## A plan is refused
 

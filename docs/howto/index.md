@@ -13,6 +13,7 @@ surround
 mixing
 sound-effects
 subtitles
+fonts
 resolve
 models
 ```

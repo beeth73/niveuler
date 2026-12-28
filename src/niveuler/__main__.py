@@ -15,6 +15,7 @@
   niveuler mcp       serve niveuler's tools over MCP (stdio)
   niveuler tools     list the tools
   niveuler doctor    which outside tools this machine has
+  niveuler fonts [add PATH | google FAMILY [--italic] | forget PATH]   fonts found, yours added, Google's fetched
   niveuler protected [--release FOLDER]   folders holding originals (plans never write there)
   niveuler --version"""
 from __future__ import annotations
@@ -86,6 +87,8 @@ def main(argv: list[str] | None = None) -> int:
         from . import integrations
         print(integrations.available())
         return 0
+    if cmd == "fonts":
+        return _fonts(args[1:])
     if cmd in ("help", "-h", "--help"):
         if cmd == "help" and len(args) > 1:            # niveuler help cut: the same as nl.help("cut") (0.1.2)
             from . import _help
@@ -100,6 +103,43 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     print(f"niveuler: unknown command {cmd!r}\n", file=sys.stderr)
     print(__doc__, file=sys.stderr)
+    return 2
+
+
+FONTS_USAGE = """usage: niveuler fonts                       font families found, by source (system, yours, google)
+       niveuler fonts add PATH              use a font file or a folder of them (.ttf .otf .ttc .woff .woff2),
+                                            remembered for later runs; `forget PATH` undoes it
+       niveuler fonts google FAMILY [--italic]   fetch a family from Google Fonts once, with its licence"""
+
+
+def _fonts(argv: list[str]) -> int:
+    from . import fonts
+    prog = "niveuler fonts"
+    if any(a in ("-h", "--help") for a in argv):
+        print(FONTS_USAGE)
+        return 0
+    try:
+        if not argv:
+            t = fonts.available().table
+            for (fam, src), g in t.groupby(["family", "source"]):
+                print(f"{fam:<40} {src:<7} {', '.join(sorted(set(g['style'])))}")
+            return 0
+        if argv[0] in ("add", "forget") and len(argv) == 2:
+            if argv[0] == "forget":
+                print("forgotten" if fonts.forget(argv[1]) else f"{argv[1]} was not added, so nothing changed")
+                return 0
+            for fam in fonts.add(argv[1], keep=True):
+                print(f"added {fam}")
+            return 0
+        if argv[0] == "google" and len(argv) >= 2:
+            italic = "--italic" in argv[1:]
+            name = " ".join(a for a in argv[1:] if a != "--italic")
+            fam = fonts.google(name, italic=italic)
+            print(f"ready: {fam} (use font=\"{fam}\")")
+            return 0
+    except (OSError, ValueError) as e:
+        return _fail(prog, str(e), 1)
+    print(FONTS_USAGE, file=sys.stderr)
     return 2
 
 
