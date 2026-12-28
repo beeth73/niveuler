@@ -217,7 +217,8 @@ def test_public_snapshot_handles_spaces_in_binary_file_names(tmp_path):
 def test_docs_carry_no_future_dates():
     import datetime
     import re
-    today = datetime.date.today()
+    # the latest date anywhere now (UTC+14): a release dated where its maintainer lives passes on UTC machines
+    today = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=14)).date()
     bad = []
     for f in [*(SRC.parents[1] / "docs").glob("*.md"), SRC.parents[1] / "CHANGELOG.md"]:
         for m in re.finditer(r"\b(20\d\d)-(\d\d)-(\d\d)\b", f.read_text(encoding="utf-8")):
