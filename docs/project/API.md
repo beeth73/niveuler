@@ -1,6 +1,6 @@
 # Public API and stability
 
-niveuler is at 0.1.2: an alpha. This page says which names are meant to last, so code and agents can rely on them, and how they will change.
+niveuler is at 0.1.3 (*Moonlight*): an alpha. This page says which names are meant to last, so code and agents can rely on them, and how they will change.
 
 ## Levels
 

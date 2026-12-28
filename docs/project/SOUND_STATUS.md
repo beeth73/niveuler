@@ -3,7 +3,7 @@
 Status of the sound part of 0.1.3, as of 2026-12-28 (updated the same day, after effects, AC-3, the surround critic, made sounds and spatial sound). The full list, with the rest of 0.1.3, is in the
 [roadmap](ROADMAP.md); each finished item has a decision entry in [DECISIONS](DECISIONS.md).
 
-**All 10 items done**, spatial sound (the stretch goal) and the showcase notebook included. Work is on the `dev` branch; `main` stays at the released 0.1.2 until 0.1.3 ships.
+**All 10 items done**, spatial sound (the stretch goal) and the showcase notebook included. Released in 0.1.3 (*Moonlight*). Work was on the `dev` branch; `main` stayed at 0.1.2 until it shipped.
 
 ## Done
 

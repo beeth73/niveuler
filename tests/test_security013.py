@@ -4,6 +4,7 @@
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 """The security review of 0.1.3 (QA 4.10, D80): each confirmed finding, and the plausible ones closed with it."""
+import os
 import shutil
 import subprocess
 
@@ -43,6 +44,8 @@ def test_otio_never_replaces_someone_elses_cube(tmp_path):
 @pytest.mark.parametrize("folder", ["O'Brien", "a,b[c];d", "x:y", "q'u,o:t[e]s;z"])
 def test_lut_paths_survive_any_folder_name(tmp_path, folder):
     """Finding 2: a quote in the cache path closed the filter's quoting, and the rest became filter syntax."""
+    if os.name == "nt" and ":" in folder:
+        pytest.skip("Windows has no folder names with a colon")
     d = tmp_path / folder
     d.mkdir()
     _cube(d / "x.cube")

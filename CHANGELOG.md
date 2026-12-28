@@ -2,7 +2,7 @@
 
 All notable changes are recorded here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow semantic versioning from 0.1.0; see docs/project/API.md for what each level of stability promises.
 
-## [Unreleased]
+## [0.1.3] *Moonlight* - 2026-12-29
 
 **Name:** *Moonlight*. From 0.1.3 each release has a name, chosen by the maintainer, and its demo
 notebook is made on that theme.

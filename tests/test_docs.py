@@ -37,6 +37,8 @@ def test_page_examples_run(page, tmp_path):
             with contextlib.redirect_stdout(io.StringIO()):
                 try:
                     exec(compile(code, f"{page.name} block {i}", "exec"), ns)  # noqa: S102 (our own docs)
+                except nl.text.NeedsShaping as e:                            # refused, as documented, where Pillow
+                    pytest.skip(f"{page.name}, block {i}: {str(e)[:60]}")    # has no FriBiDi (CI's Mac, Windows)
                 except Exception as e:                                       # say which block, then fail
                     raise AssertionError(f"{page.name}, block {i} failed: {type(e).__name__}: {e}\n{code}") from e
     finally:

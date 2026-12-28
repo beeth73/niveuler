@@ -149,3 +149,24 @@ A synthetic 40 s, 120 BPM track (accented first beat of each bar, a loud section
 - The whole notebook, including the 1080p film and the reel, rebuilds in about 3.5 minutes on a 16 GB M4 Mac
   once the media is downloaded.
 
+## T15. Moonlight delivered everywhere (2026-12-28 and 29, niveuler 0.1.3 before release)
+
+- The same paintings and recording as T14, remade with 0.1.3 by `docs/notebooks/moonlight.ipynb`, and reviewed in
+  rounds by two reviewers (a producer and a director) until both and the maintainer approved it. Each build's
+  film was kept as a dated 720p baseline, so the rounds can be compared.
+- Found by this trial: `dissolve(seconds=1.6)` with no cuts named had done nothing since 0.1.2, so every build of
+  Moonlight had cut hard. `dissolve()` now refuses that, and the film uses `dissolve(on="phrase")`: all 11 cuts
+  rise from one picture to the next over 1.6 s; the largest single-frame change fell from 19 to 50 at the hard
+  cuts to 1.9.
+- The critic now counts 12 shots, each cut found within 0.55 s of its middle (T14 counted 7). In Moonlight,
+  titles changed 3 to 23% of the frame and its dissolves 74 to 96%, which is how the two are told apart (D77).
+- A title page in three scripts (Playfair Display, Tiro Devanagari Marathi, Shippori Mincho, fetched with
+  `nl.fonts.google`): the three lines centred within a pixel, clear of the painting's moon; Devanagari conjuncts
+  (द्र, प्र) and the Marathi श shaped correctly.
+- Deliveries from one timeline, measured on the files: YouTube 1920x1080 at -14.2 LUFS, true peak -2.0 dB; the
+  reel 1080x1920 and the 4:5 post 1080x1350 with 48 px labels clear of each app's safe area; WebM VP9 1280x720;
+  5.1 at -24.0 LUFS (folded to stereo, -24.2) with a hall in the rear speakers, whose pair stayed above 0.13
+  correlation in every second (it went out of phase at 72 and 81 s before the room was half shared); and
+  binaural for headphones at -14.0 LUFS, true peak -1.0 dB.
+- The whole notebook, every delivery included, rebuilds in about 12 minutes on the same 16 GB M4 Mac.
+

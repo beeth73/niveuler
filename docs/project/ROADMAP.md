@@ -67,7 +67,7 @@ Made while cutting a real film with niveuler (the Moonlight notebook, T14), and 
       the MCP server, and the Moonlight notebook fetched from GitHub and run from scratch (done by Claude, who knew
       the changes, so not fully fresh eyes)
 
-## 0.1.3 *Moonlight* (planned): one large release
+## 0.1.3 *Moonlight* (released 2026-12-29): one large release
 
 The user decided on 2026-12-27 to stop making versions for small changes: 0.1.3 batches a lot of work, and sound
 is one part of it. No release until the whole list is in (or the user says what to drop).

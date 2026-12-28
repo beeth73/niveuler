@@ -11,7 +11,7 @@ print(nl.__version__)
 
 ## Asking what it can do
 
-`nl.help()` prints a map of niveuler in a dozen lines, one per topic. `nl.help("cut")` opens a topic, with an
+`nl.help()` shows a map of niveuler in a dozen lines, one per topic (in a notebook or the Python prompt; `print(nl.help())` in a script). `nl.help("cut")` opens a topic, with an
 example and the calls that belong to it, and `nl.help(nl.Timeline.title)` shows one call. Names are matched
 loosely, so `nl.help("subtitles")` finds the titles topic.
 

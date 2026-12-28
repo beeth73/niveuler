@@ -30,7 +30,7 @@ tl.plan("checked.mp4", overwrite=True).apply()
 r = tl.check("checked.mp4")
 print(r)
 print(r.ok, r.loudness["integrated_lufs"])
-print(r.problems)                                   # a DataFrame: start, end, kind, detail
+print(r.problems)                                   # a DataFrame: start_s, end_s, severity, kind, detail
 ```
 
 It works on any film, not only niveuler's, and on sound files too, which get the sound checks alone.

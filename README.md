@@ -21,7 +21,7 @@
 
 *niveuler* is said "nee-vu-ler". It comes from the French *niveler*, "to level", with its middle e turned into "eu" (niv·eu·ler). It is written in code as `import niveuler as nl`.
 
-Status: alpha (0.1.2). Names marked stable in the [public API](https://github.com/beeth73/niveuler/blob/main/docs/project/API.md) are meant to last; models and connectors are experimental; everything else may still change.
+Status: alpha (0.1.3, *Moonlight*). Names marked stable in the [public API](https://github.com/beeth73/niveuler/blob/main/docs/project/API.md) are meant to last; models and connectors are experimental; everything else may still change.
 
 ## Install
 
@@ -54,12 +54,12 @@ Without FriBiDi, titles in those scripts are refused rather than drawn wrongly. 
 import niveuler as nl
 
 lib = nl.scan("~/Movies/MyYear/media")            # one row per file, a pandas DataFrame
-nl.look(lib[lib.kind == "photo"].head(24))        # a numbered contact sheet
+nl.look(lib[lib.kind == "photo"].head(24))        # a numbered contact sheet (shown in a notebook; .save() it in a script)
 nl.picture.drift("fort.jpg", "fort_graded.png")   # did the grade go too far?
 print(nl.critique.review("film.mp4"))             # what a careful viewer would object to
 ```
 
-Results print in words for people (`str()`) and turn into JSON for code (`to_dict()`); measurements such as `nl.picture.measure` are plain dictionaries. No examples need your own footage: `nl.example("clip" | "song" | "photo" | "portrait" | "folder")` makes sample media on your machine. Lost? `nl.help()` maps what niveuler can do, `nl.help("cut")` opens one topic, and `niveuler help cut` does the same in a terminal.
+Results print in words for people (`str()`) and turn into JSON for code (`to_dict()`); measurements such as `nl.picture.measure` are plain dictionaries. These four lines are for your own files; the rest of this page and the tutorial need none: `nl.example("clip" | "song" | "photo" | "portrait" | "folder")` makes sample media on your machine. Lost? `nl.help()` maps what niveuler can do, `nl.help("cut")` opens one topic, and `niveuler help cut` does the same in a terminal.
 
 ## Make a cut
 
@@ -78,7 +78,7 @@ print(tl.check("cut.mp4"))                               # the finished file, me
 tl.export("reel.mp4", "instagram reel").apply()          # the same edit for a phone, 9:16, clear of the app's buttons
 ```
 
-`nl.exports()` lists every destination: presets such as `"instagram reel"` and `"cinema"`, and sizes such as `"4:5"`, `"1280x720"` or a GIF for a README.
+`nl.exports()` lists every destination: presets such as `"cinema"`, named sizes such as `"instagram reel"` and `"4:5"`, and the export choices. An output ending in `.gif` makes a GIF for a README.
 
 On your own folder, the same with your house style and pandas filters:
 
@@ -103,7 +103,7 @@ The same from a terminal:
 niveuler cut ~/Movies/MyYear/media --song song.mp3 --from 31 --for instagram --mix --pace --title "My Year" -o cut.mp4
 ```
 
-One call for the common jobs, each returning a plan you read before `apply()`:
+One call for the common jobs on your own files, each returning a plan you read before `apply()` (try them on `nl.example("clip")`):
 
 ```python
 nl.title("clip.mp4", "सह्याद्री, पावसात").apply()          # a title over a clip
@@ -116,10 +116,10 @@ nl.light("IMG_0412.RW2", "glint").apply()                # real light from Blend
 The same timeline can be mixed in 5.1 for a television, with an AC-3 track, a room round the audience in the rear speakers, and a fold-down that stays clear in stereo. `nl.spatial.binaural` turns that mix into one for headphones, and narration, sound effects and J and L cuts go on their own tracks:
 
 ```python
-nl.set_theme("cinema", audio_codec="ac3")                # 5.1, for a television
+nl.set_theme("cinema", audio_codec="ac3")                # 5.1, for a television (the cut keeps its frame size and rate)
 tl.room(-16, room="hall")                                # the room, in the rear speakers
 tl.plan("film-5.1.mp4").apply()
-print(nl.critique.review("film-5.1.mp4"))                # surround faults too: a silent centre, rears out of phase
+print(nl.critique.review("film-5.1.mp4"))                # surround checks too: rears out of phase, a silent centre to look at
 ```
 
 The [surround guide](https://github.com/beeth73/niveuler/blob/main/docs/howto/surround.md), [narration](https://github.com/beeth73/niveuler/blob/main/docs/howto/narration.md) and [exporting for any screen](https://github.com/beeth73/niveuler/blob/main/docs/howto/export.md) go further.
@@ -160,7 +160,7 @@ tools.describe()                                   # tool names, descriptions, J
 tools.call("find", {"folder": "~/Movies/MyYear/media", "kind": "photo", "limit": 5})
 ```
 
-The tools find, look, measure, review, transcribe, map songs and propose cuts. They take JSON and return JSON, and mistakes come back as explained errors, never exceptions. An agent reads only your media folders (Movies, Videos, Pictures, Music, or the ones you set with `nl.config.set_media_roots`). It never writes your files: a proposed cut is JSON that you choose to render.
+The nine tools find, look, measure, compare a grade with its original (drift), review, verify a film against its manifest, transcribe, map songs and propose cuts. They take JSON and return JSON, and mistakes come back as explained errors, never exceptions. An agent reads only your media folders (Movies, Videos, Pictures, Music, or the ones you set with `nl.config.set_media_roots`). It never writes your files: a proposed cut is JSON that you choose to render.
 
 ## Models and connectors (experimental)
 
