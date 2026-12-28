@@ -164,6 +164,9 @@ def mix(tl, path: Path, ceiling_db: float | None = None, codec: str | None = Non
     for track, names in fx.items():                          # named nl.dsp settings on the cut's tracks (0.1.3)
         if names and track in mix.tracks:
             mix.track(track, effects=names)
+    for track, (ts, gs) in tl.levels.items():                # volume automation on the cut's tracks (0.1.3)
+        if track in mix.tracks:
+            mix.track(track, automation=(ts, gs))
     done = mix.render(ceiling_db=ceiling_db, codec=codec)
     tl.mixed = done                                   # kept for tl.stems_plan(): the parts of what was just heard
     if ceiling_db is not None and ceiling_db < th.ceiling_db:   # the lossy margin, explained (newcomer test 13)
@@ -367,7 +370,12 @@ def plan(tl, output, *, overwrite: bool = False) -> Plan:
                     raise
             part.replace(out)
         plan.check = tl.check(out)   # the finished file, judged like any film
-        tl.notes += [f"after render, {r.kind} at {r.start_s:.2f} s: {r.detail}" for r in plan.check.problems.itertuples()]
+        said = any("below the target" in n for n in tl.notes)   # the mixer already explained a quiet film
+        for r in plan.check.problems.itertuples():
+            if r.kind == "loudness" and said:
+                continue
+            whole = r.start_s <= 0.05 and r.end_s >= tl.duration - 0.1
+            tl.notes.append(f"the finished file: {r.kind}{'' if whole else f' at {r.start_s:.2f} s'}: {r.detail}")
 
     how = f"in {len(pieces)} lossless pieces, " if len(pieces) > 1 else ""
     plan.steps.append(Step(f"mix sound at {get().loudness} LUFS, fit {n} shots ({fit}) {how}{len(titles)} titles, "

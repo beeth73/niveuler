@@ -21,6 +21,7 @@ and recipes; your own fonts and Google Fonts. A notebook, *A room of sound*, sho
 ### Added: the mixer and sound effects
 - **Tracks and buses:** `place(..., track=)`, and `Mix.track()` for volume, mute, solo, volume automation and the bus a track feeds. Each bus comes out as a stem (`stems_plan`); a rendered cut writes its music, dialogue, clips and effects stems (`Timeline.stems_plan`).
 - **Effects** (`nl.dsp`): EQ, high and low cuts, shelves, compressor, gate, de-esser, delay, and reverb with five rooms. Twelve named settings ("voice clarity", "podcast", "telephone", "far away" ...) need no knowledge of the knobs. Effects go on tracks, buses, a cut's tracks (`Timeline.effects`) or every cut (the theme's `dialogue_effects` and `music_effects`).
+- **Volume automation on a cut:** `Timeline.volume("music", times, gains_db)` rides a track's fader, for example to step the song back under a moment that should be heard. It saves with the timeline.
 - **Sound effects on a cut:** `Timeline.sound` places a file, a pack sound or a made sound so its hit lands on the time given, still or moving in the room. It saves with the timeline and has its own stem.
 - **Credits:** `nl.sfx.credits` names every sound used, with its licence: pack sounds, your own files and made sounds.
 - `nl.audio.info(path)` says what a file's sound is (codec, channels, speaker layout) without reading it. `audio.write_plan` writes FLAC, AC-3 and E-AC-3.
@@ -53,6 +54,8 @@ and recipes; your own fonts and Google Fonts. A notebook, *A room of sound*, sho
 - `set_theme` checks every setting when it is set: a wrong `title_position`, `title_color`, `master`, frame size, frame rate, loudness or time is refused with the allowed values named, instead of failing later in a render.
 
 ### Fixed
+- A cut's notes repeated a quiet film's loudness, already explained by the mixer, as a problem "at 0.00 s"; a problem with the whole file is now named without a time, and an explained one is not repeated.
+- A title placed on a shot with no time given filled the shot, as documented, but its note quoted a time that was never asked for.
 - A sound pack's `LICENCES.txt` written as `door.wav: CC-BY 4.0, by A. Foley` was not read, so its sounds had no licence; that form is read now, as well as the spaced columns.
 - Placing many sounds on a long mix grew slower with every one, because each placement summed the whole mix.
 - A bold title in an installed variable font (macOS ships several, such as Playfair Display) was drawn in its Regular; the Bold is now made from the variable font once and used.

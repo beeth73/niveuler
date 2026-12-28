@@ -913,3 +913,27 @@ Not listened to on headphones, and not tried in a 360-degree player.
 - The film uses wide pictures only, with `fit="cover"`.
 - 455 tests passed before the notebook and guide changes.
 
+## D75. Pompo and Gene, round 2: footsteps that can be heard (2026-12-28)
+
+**Decided:**
+- `Timeline.volume(track, times, gains_db)` is volume automation on a cut's music, dialogue, clips or effects
+  track. It is checked like the rest of a timeline, saved and loaded, and rendered through `Mix.track(automation=)`.
+  It multiplies with the automatic ducking under voices; it doesn't replace it.
+- After a render, a problem the critic finds with the whole file is named without a time. A loudness shortfall the
+  mixer has already explained isn't repeated.
+- A title that fills its shot because no time was given says so plainly, without quoting the defaults as "asked".
+
+**Why:**
+- Pompo approved round 2. Gene measured the footsteps more than 20 dB under a jump in the song at 8 s, so they
+  would be lost in the stereo fold-down.
+- Pompo's nits were a confusing title note and a duplicated loudness line.
+
+**Evidence:**
+- `test_volume_automation_dips_the_song_and_saves`: a -12 dB dip measures -12 ± 0.5 dB, and outside the dip the
+  level is unchanged.
+- In the notebook, the steps were raised to 0 dB and the song ducked by 10 dB from 8.4 to 10.3 s. Over 8.5 to
+  10.3 s the rear pair is 3.8 dB under the front (Gene asked for within 12). In the stereo fold-down each step's
+  10 ms peak stands 7.3 to 10.2 dB over the song just before it (he asked for at least 6).
+- The reel lands at -15.4 LUFS, 1.4 dB under -14, with the mixer's note. Reaching -14 would mean limiting the hits
+  by more than `max_limit_db`, and niveuler keeps the hits. The notebook says so.
+

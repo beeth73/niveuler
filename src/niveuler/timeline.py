@@ -220,6 +220,7 @@ class Timeline(Result):
         self.grading: Grade | None = None        # an nl.grade.Grade for the whole cut; None = the theme's look (0.1.3)
         self.bars: str | None = None            # a letterbox shape such as "2.39"; None = the theme's (0.1.3)
         self.cues: list[Cue] = []               # sound effects placed on the cut (0.1.3)
+        self.levels: dict[str, list[list[float]]] = {}   # track -> [times, gains in dB]: volume automation (0.1.3)
 
     # ------------------------------------------------------------ building
 
@@ -585,6 +586,30 @@ class Timeline(Result):
 
     SOUND_TRACKS = ("music", "dialogue", "clips", "effects")
 
+    def volume(self, track: str, times=(), gains_db=()) -> Timeline:
+        """Volume automation on one of the cut's sound tracks ("music", "dialogue", "clips" or "effects"): gains in
+        dB at times in seconds into the film, joined in straight lines and held at the ends (0.1.3). It dips a
+        song under a moment that should be heard, as a mixer rides a fader. No times clears it.
+
+            >>> tl.volume("music", [8.2, 8.5, 10.3, 10.8], [0, -8, -8, 0])     # the song steps back for 2 s"""
+        if track not in self.SOUND_TRACKS:
+            raise ValueError(f"no sound track called {track!r}; a cut's tracks are {', '.join(self.SOUND_TRACKS)}")
+        ts, gs = list(times), list(gains_db)
+        if not ts and not gs:
+            self.levels.pop(track, None)
+            return self
+        if len(ts) != len(gs) or len(ts) > 1000:
+            raise ValueError("volume needs the same number of times and gains (at most 1000)")
+        for v in ts + gs:
+            if isinstance(v, bool) or not isinstance(v, (int, float, np.number)):
+                raise ValueError("volume times and gains are numbers")
+        ts = [_num("volume time", t, 0.0, 10 * 24 * 3600.0) for t in ts]
+        gs = [_num("volume gain_db", g, -60.0, 24.0) for g in gs]
+        if any(b < a for a, b in zip(ts, ts[1:])):
+            raise ValueError("volume times must be in order")
+        self.levels[track] = [ts, gs]
+        return self
+
     def sound(self, source, at: float, *, gain_db: float = -6.0, pan=None, align: str = "attack",
               seconds: float | None = None, licence: str | None = None, pack=None) -> Timeline:
         """A sound effect on the cut, placed so its hit lands `at` seconds into the film, on the "effects" track
@@ -694,6 +719,7 @@ class Timeline(Result):
                 "dissolves": {str(k): v for k, v in sorted(self.dissolves.items())},
                 "sound_effects": {k: list(v) for k, v in self.sound_effects.items()},
                 "sounds": [asdict(c) for c in self.cues],
+                "volume": {k: [list(v[0]), list(v[1])] for k, v in self.levels.items()},
                 "grade": self.grading.to_dict() if self.grading is not None else None, "letterbox": self.bars}
 
     @staticmethod
@@ -852,6 +878,12 @@ class Timeline(Result):
             tl.grade(**g)
         if d.get("letterbox") is not None:
             tl.letterbox(d["letterbox"])
+        vol = d.get("volume", {})
+        if not isinstance(vol, dict) or not all(isinstance(v, list) and len(v) == 2 and all(isinstance(x, list) for x in v)
+                                                for v in vol.values()):
+            raise ValueError("volume must be an object of track names to [times, gains in dB]")
+        for track, (ts, gs) in vol.items():
+            tl.volume(str(track), ts, gs)
         cues = d.get("sounds", [])
         if not isinstance(cues, list) or len(cues) > MAX_SHOTS:
             raise ValueError(f"sounds must be a list of at most {MAX_SHOTS}")
@@ -929,8 +961,8 @@ class Timeline(Result):
                     continue
                 fitted = Title(t.words, a + pad, max(0.3, length - 2 * pad), t.options, t.shot)
                 if abs(fitted.at - t.at) > 0.05 or abs(fitted.seconds - t.seconds) > 0.05:   # newcomer re-test 3
-                    notes.append(f"the title on shot {t.shot} runs {fitted.at:.2f}-{fitted.at + fitted.seconds:.2f} s, "
-                                 f"filling its shot (asked: {t.at:.2f} s for {t.seconds:.2f} s)")
+                    notes.append(f"the title on shot {t.shot} fills its shot ({fitted.at:.2f}-"
+                                 f"{fitted.at + fitted.seconds:.2f} s); give at= or seconds= to time it yourself")
                 t = fitted
             if t.at >= D - 0.2:
                 notes.append(f"a title at {t.at:.2f} s starts after the cut ends ({D:.2f} s); left out")

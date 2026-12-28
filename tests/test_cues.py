@@ -84,3 +84,22 @@ def test_a_cut_with_only_effects_still_has_sound_and_effects_on_the_track(tmp_pa
     tail = np.abs(x[int(1.3 * SR):int(2.5 * SR)]).max()
     assert tail > 0.005                                           # the hall rings on after the knock
     assert "effects" in tl.mixed.stems
+
+
+def test_volume_automation_dips_the_song_and_saves(tmp_path):
+    nl.set_theme(loudness=None)
+    tl = nl.Timeline(size=(320, 180)).song(nl.example("song")).add(nl.example("photo"), seconds=4)
+    tl.volume("music", [1.0, 1.2, 2.8, 3.0], [0, -12, -12, 0])
+    back = nl.Timeline.load(tl.to_dict())
+    assert back.levels == {"music": [[1.0, 1.2, 2.8, 3.0], [0.0, -12.0, -12.0, 0.0]]}
+    tl.plan(tmp_path / "v.mov", overwrite=True).apply()
+    plain = nl.Timeline(size=(320, 180)).song(nl.example("song")).add(nl.example("photo"), seconds=4)
+    plain.plan(tmp_path / "p.mov", overwrite=True).apply()
+    a, b = audio.read(tmp_path / "v.mov"), audio.read(tmp_path / "p.mov")
+    rms = lambda x, s, e: np.sqrt((x[int(s * SR):int(e * SR)] ** 2).mean())   # noqa: E731
+    assert abs(20 * np.log10(rms(a, 1.5, 2.5) / rms(b, 1.5, 2.5)) + 12) < 0.5
+    assert abs(20 * np.log10(rms(a, 0.2, 0.8) / rms(b, 0.2, 0.8))) < 0.5
+    for bad in (("drums", [0], [0]), ("music", [1, 0], [0, 0]), ("music", [0], [99]), ("music", [0, 1], [0])):
+        with pytest.raises(ValueError):
+            tl.volume(*bad)
+    assert not tl.volume("music").levels
