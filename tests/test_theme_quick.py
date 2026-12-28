@@ -163,6 +163,7 @@ def test_mix_true_peak_stays_under_the_ceiling():
 @needs_ffmpeg
 def test_cut_command_dry_run_and_render(tmp_path, capsys):
     import shutil
+
     from niveuler.__main__ import main
     folder = tmp_path / "media"
     folder.mkdir()
@@ -390,7 +391,9 @@ def test_day_breaks_dissolve_only_where_the_date_changes(tmp_path):
 @needs_ffmpeg
 def test_scoring_prefers_sharp_and_well_exposed_moments(tmp_path):
     import subprocess
+
     from PIL import ImageFilter
+
     from niveuler import scoring
     sharp = _detailed()
     sharp.save(tmp_path / "sharp.jpg")
@@ -411,6 +414,7 @@ def test_scoring_prefers_sharp_and_well_exposed_moments(tmp_path):
 @needs_ffmpeg
 def test_pick_keeps_the_best_in_table_order_and_best_moves_clip_starts(tmp_path):
     import shutil
+
     from PIL import ImageFilter
     folder = tmp_path / "media"
     folder.mkdir()
@@ -485,6 +489,7 @@ def test_faces_are_opt_in_and_say_what_is_missing(tmp_path, monkeypatch):
 @needs_ffmpeg
 def test_face_scores_join_the_score(tmp_path, monkeypatch):
     import numpy as np
+
     from niveuler import scoring
 
     class Fake:                                    # a detector that sees a face covering 5% of the frame

@@ -8,14 +8,13 @@
 from __future__ import annotations
 
 import os
-
 import tempfile
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
 
-from . import _color, _ff, audio, text
+from . import _color, _ff, audio, grade, text
 from .plan import Plan, Step
 from .theme import get
 
@@ -52,6 +51,7 @@ def _fitted_still(source, W: int, H: int, fit: str, trim: bool = False) -> Path:
     photo held at full size in a filter graph costs hundreds of MB; at frame size it costs a few (T11).
     Never enlarged here: FFmpeg's scale does that, so small pictures are not resampled twice."""
     import hashlib
+
     from . import _decode, cache
     src = _decode.as_png(source)
     st = Path(src).stat()
@@ -104,24 +104,73 @@ PIECE = 12        # shots per rendered piece of a long cut
 ONE_GRAPH = 24    # up to this many shots render in one graph (about 90 MB per open input, T11); more go in pieces
 
 
-def mix(tl, path: Path, ceiling_db: float | None = None) -> None:
+def speaking(x: np.ndarray, sr: int, *, gap: float = 0.5) -> list[tuple[float, float]]:
+    """Where a voice recording speaks, in seconds: 50 ms windows within 35 dB of its loudest stretch (and above
+    -55 dBFS), joined across pauses shorter than `gap`. The song is ducked only there, so it comes back up in
+    the narration's pauses (0.1.3)."""
+    m = x.mean(1) if x.ndim == 2 else x
+    w = max(1, int(0.05 * sr))
+    k = len(m) // w
+    if k == 0:
+        return []
+    rms = 20 * np.log10(np.sqrt((m[:k * w].reshape(k, w).astype(np.float64) ** 2).mean(1)) + 1e-9)
+    on = rms > max(float(np.percentile(rms, 95)) - 35.0, -55.0)
+    spans: list[tuple[float, float]] = []
+    for i in np.flatnonzero(on):
+        a, b = i * w / sr, (i + 1) * w / sr
+        if spans and a - spans[-1][1] < gap:
+            spans[-1] = (spans[-1][0], b)
+        else:
+            spans.append((a, b))
+    return [(a, b) for a, b in spans if b - a >= 0.15]
+
+
+def mix(tl, path: Path, ceiling_db: float | None = None, codec: str | None = None) -> None:
     from . import sound
     mix = sound.Mix(tl.duration)
     th = get()
     t = 0.0
     spans = []
-    for s in tl.shots:
+    for i, s in enumerate(tl.shots):
         if s.sound and not s.still and (tl.music is None or th.clip_sound_db is not None or s.voice):
+            # a J cut starts the sound before the picture, an L cut runs it on: only as far as the clip and the
+            # cut allow (0.1.3)
+            lead = min(s.lead, s.start, t)
+            tail = min(s.tail, max(0.0, tl._room(s)), tl.duration - t - s.seconds)
+            if lead < s.lead - 0.01 or tail < s.tail - 0.01:
+                tl.notes.append(f"shot {i + 1}'s sound leads by {lead:.2f} s and trails by {tail:.2f} s (asked "
+                                f"{s.lead:g} and {s.tail:g}): the clip or the cut has no more")
             try:
-                x = audio.read(s.source, start=s.start, dur=s.seconds)
+                # a voice in a layout with a centre speaker goes there, as dialogue does in film (0.1.3)
+                centre = s.voice and mix.layout.index("FC") is not None
+                x = audio.read(s.source, start=s.start - lead, dur=s.seconds + lead + tail, channels=1 if centre else 2)
             except Exception:
                 x = None
             if x is not None and len(x):
                 gain = 0.0 if (tl.music is None or s.voice) else th.clip_sound_db
-                mix.place(x, t, gain_db=gain, fade_in=0.01, fade_out=0.01, label=Path(s.source).name)
+                mix.place(x, t - lead, gain_db=gain, fade_in=0.25 if lead else 0.01, fade_out=0.25 if tail else 0.01,
+                          label=Path(s.source).name, track="dialogue" if s.voice else "clips")
                 if s.voice:
-                    spans.append((t, t + s.seconds))
+                    spans.append((t - lead, t + s.seconds + tail))
         t += s.seconds
+    for v in tl.voices:                                      # narration over the shots (0.1.3)
+        if v.at >= tl.duration:
+            tl.notes.append(f"the narration {Path(v.source).name} starts at {v.at:.2f} s, after the cut ends; left out")
+            continue
+        centre = mix.layout.index("FC") is not None
+        most = tl.duration - v.at
+        x = audio.read(v.source, sr=mix.sr, start=v.start, dur=most if v.seconds is None else min(v.seconds, most),
+                       channels=1 if centre else 2)
+        if not len(x):
+            continue
+        full = audio.duration(v.source) or 0.0
+        asked = (full - v.start) if v.seconds is None else v.seconds
+        if asked > most + 0.05:
+            tl.notes.append(f"the narration {Path(v.source).name} runs {asked - most:.1f} s past the end of the cut "
+                            f"and is cut off; lengthen the cut or start it earlier")
+        mix.place(x, v.at, gain_db=v.gain_db, fade_in=0.01, fade_out=0.05, label=Path(v.source).name,
+                  source=v.source, track="dialogue")
+        spans += [(v.at + a, v.at + b) for a, b in speaking(x, mix.sr)]
     if tl.music:
         x = audio.read(tl.music.source, start=tl.music.start, dur=tl.duration)
         curve = None
@@ -129,7 +178,7 @@ def mix(tl, path: Path, ceiling_db: float | None = None) -> None:
             merged: list = []
             for a, b in sorted(spans):
                 if merged and a - merged[-1][1] < 2 * th.duck_ramp:
-                    merged[-1] = (merged[-1][0], b)
+                    merged[-1] = (merged[-1][0], max(merged[-1][1], b))   # a span inside another
                 else:
                     merged.append((a, b))
             ts, dbs = [0.0], [0.0]
@@ -139,29 +188,80 @@ def mix(tl, path: Path, ceiling_db: float | None = None) -> None:
                 dbs += [0.0, th.duck_db, th.duck_db, 0.0]
             curve = (ts, dbs)
         mix.place(x, 0.0, gain_db=tl.music.gain_db, fade_out=min(th.song_fade, tl.duration / 4), curve=curve,
-                  label=Path(tl.music.source).name)
-    done = mix.render(ceiling_db=ceiling_db)
+                  label=Path(tl.music.source).name, track="music")
+    for c in tl.cues:                                        # sound effects on the cut (0.1.3)
+        pan = c.pan if c.pan is None or isinstance(c.pan, (int, float, str)) else (c.pan[0], c.pan[1])
+        from ._probe import av_fields
+        own = av_fields(Path(c.source)).get("channels") or 2
+        x = audio.read(c.source, sr=mix.sr, dur=None if c.seconds is None else c.offset + c.seconds,
+                       **({"channels": min(int(own), 8)} if pan is not None else {"layout": mix.layout.name}))
+        # read in its own channels: a mono effect panned stays at its level, a 5.1 one unpanned keeps its speakers
+        end = c.at - c.offset + len(x) / mix.sr
+        if end > tl.duration + 0.05:
+            tl.notes.append(f"the sound {Path(c.source).name} at {c.at:.2f} s runs {end - tl.duration:.1f} s past the "
+                            f"end of the cut and is cut off; move it earlier, shorten it (seconds=) or lengthen the cut")
+        try:
+            mix.place(x, c.at - c.offset, gain_db=c.gain_db, fade_out=0.05, label=Path(c.source).stem,
+                      source=c.credit or c.source, licence=c.licence, track="effects", pan=pan)
+        except ValueError:
+            tl.notes.append(f"the sound {Path(c.source).name} at {c.at:.2f} s falls outside the cut; left out")
+    fx = {k: list(v) for k, v in (("dialogue", get().dialogue_effects), ("music", get().music_effects)) if v}
+    fx.update(tl.sound_effects)                              # the timeline's own choice wins over the theme's
+    for track, names in fx.items():                          # named nl.dsp settings on the cut's tracks (0.1.3)
+        if names and track in mix.tracks:
+            mix.track(track, effects=names)
+    for track, (ts, gs) in tl.levels.items():                # volume automation on the cut's tracks (0.1.3)
+        if track in mix.tracks:
+            mix.track(track, automation=(ts, gs))
+    if tl.ambience:                                          # a room in the rear speakers (0.1.3)
+        a = tl.ambience
+        if not mix.room(a["level_db"], room=a["room"], tracks=a["tracks"]):
+            tl.notes.append(f"the room was left out: a {mix.layout.name} mix has no rear speakers to put it in")
+    done = mix.render(ceiling_db=ceiling_db, codec=codec)
+    tl.mixed = done                                   # kept for tl.stems_plan(): the parts of what was just heard
     if ceiling_db is not None and ceiling_db < th.ceiling_db:   # the lossy margin, explained (newcomer test 13)
-        why = f" ({th.ceiling_db:.0f} dB, less 1 dB because AAC can push peaks up that much)"
+        from .sound import CODEC_NAMES
+        name = CODEC_NAMES.get(codec or "", "AAC")
+        why = f" ({th.ceiling_db:.0f} dB, less 1 dB because {name} can push peaks up that much)"
         tl.notes += [n.replace(f"to stay under {ceiling_db:.0f} dBFS", f"to stay under {ceiling_db:.0f} dBFS{why}")
                      for n in done.notes]
     else:
         tl.notes += list(done.notes)
-    done.write_plan(path, overwrite=True).apply()
+    written = done.write_plan(path, overwrite=True)
+    written.apply()
+    tl.notes += [n for n in written.notes if n not in tl.notes]
 
 
-def plan(tl, output, *, overwrite: bool = False) -> Plan:
+def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
     """Plan rendering the cut: every shot fitted to the frame (theme.fit), titles faded in and out,
-    sound mixed at the theme loudness, all encoded once into .mov (ProRes), .mp4 or .mkv."""
+    sound mixed at the theme loudness, all encoded once into .mov (ProRes), .mp4, .mkv, .webm, .gif or .webp,
+    or the sound alone into a sound file. `draft=True` renders small and fast to look at, unchecked (0.1.3)."""
     if not tl.shots:
         raise ValueError("the timeline has no shots: add() some first")
-    from .effects import _encoder
+    from .effects import ANIMATED, _encoder, video_codec
     out = Path(output).expanduser().resolve()
-    if out.suffix.lower() not in (".mov", ".mp4", ".m4v", ".mkv"):   # refused when planning, not mid-encode (0.1.1)
-        raise ValueError(f"a cut is written to .mp4, .mov (ProRes master) or .mkv (lossless), not {out.suffix or 'a name without an extension'!r}")
+    if out.suffix.lower() in audio.OUT_FORMATS:          # the cut's sound alone: a mix to hand on (0.1.3)
+        return _sound_only(tl, out, overwrite)
+    if out.suffix.lower() not in (".mov", ".mp4", ".m4v", ".mkv", ".webm", ".gif", ".webp"):   # refused when planning (0.1.1)
+        raise ValueError(f"a cut is written to .mp4, .mov (ProRes master), .mkv (lossless), .webm, .gif or .webp, or "
+                         f"its sound alone to {', '.join(audio.OUT_FORMATS)}; not "
+                         f"{out.suffix or 'a name without an extension'!r}")
+    if draft and out.suffix.lower() not in (".mp4", ".m4v", ".mov", ".mkv"):
+        raise ValueError("a draft is written to .mp4, .mov or .mkv")
+    animated = out.suffix.lower() in ANIMATED
+    if not draft:
+        video_codec(out)                              # refused now if the file cannot carry it (0.1.3)
+    codec = audio_codec(out) if not animated else "none"   # refused now if the file cannot carry it (0.1.3)
     W, H = tl.size
+    scale = 1.0
+    if draft:                                         # a third of the pixels on each side, at most 640 wide or tall
+        scale = min(1.0, 640 / max(W, H))
+        W, H = max(16, int(W * scale) // 2 * 2), max(16, int(H * scale) // 2 * 2)
     F = tl.fps
+    if animated and F > 15:                           # GIF and WebP grow with every frame: 15 a second is plenty
+        F = 15.0
     fit = get().fit
+    focus = {i: _focus(s) for i, s in enumerate(tl.shots)} if fit == "smart" else {}
     n = len(tl.shots)
     cuts = tl.cuts()
     starts = [0.0] + cuts
@@ -179,7 +279,8 @@ def plan(tl, output, *, overwrite: bool = False) -> Plan:
             length = s.seconds + pre + post
             pad_head = pad_tail = 0.0
             if s.still:
-                ins += ["-loop", "1", "-framerate", R, "-t", f"{length:.4f}", "-i", str(_fitted_still(s.source, W, H, fit, get().trim_borders))]
+                ins += ["-loop", "1", "-framerate", R, "-t", f"{length:.4f}", "-i",
+                        str(_fitted_still(s.source, W, H, "cover" if fit == "smart" else fit, get().trim_borders))]
             else:
                 head = min(pre, s.start)
                 pad_head = pre - head                       # not enough clip before: hold the first frame
@@ -187,6 +288,12 @@ def plan(tl, output, *, overwrite: bool = False) -> Plan:
                 ins += ["-ss", f"{s.start - head:.4f}", "-t", f"{s.seconds + head + post - pad_tail:.4f}", "-i", s.source]
             if fit == "cover":
                 shape = f"scale={W}:{H}:force_original_aspect_ratio=increase:{_color.to709()},crop={W}:{H}"
+            elif fit == "smart":
+                # cover, but the crop keeps the picture's subject (a face, text, the busiest detail) in frame
+                # instead of its middle: reframing a 16:9 shot for 9:16 (0.1.3)
+                fx, fy = focus[i]
+                shape = (f"scale={W}:{H}:force_original_aspect_ratio=increase:{_color.to709()},"
+                         f"crop={W}:{H}:'max(0,min(iw-ow,{fx:.4f}*iw-ow/2))':'max(0,min(ih-oh,{fy:.4f}*ih-oh/2))'")
             elif fit == "blur":
                 # the whole picture, sharp, over a darker blurred copy of itself filling the frame; the copy is
                 # blurred at a quarter of the size, which looks the same and costs a sixteenth (0.1.2)
@@ -202,6 +309,8 @@ def plan(tl, output, *, overwrite: bool = False) -> Plan:
                 # picture is resampled every frame, so it moves smoothly, without zoompan's whole-pixel steps
                 z = f"(1+0.06*t/{length:.4f})"
                 shape += (f",scale=w='trunc({W}*{z}/2)*2':h='trunc({H}*{z}/2)*2':eval=frame,crop={W}:{H}")
+            if s.lut:                                   # the shot's own LUT first, on the source as it is (0.1.3)
+                shape = f"{grade.lut_filter(grade.shot_lut(s.lut))},{shape}"
             hold = ""
             if pad_head > 0 or pad_tail > 0:
                 hold = f",tpad=start_duration={pad_head:.4f}:start_mode=clone:stop_duration={pad_tail:.4f}:stop_mode=clone"
@@ -238,10 +347,33 @@ def plan(tl, output, *, overwrite: bool = False) -> Plan:
         inputs = ["-f", "concat", "-safe", "0", "-i", "@PIECES@"]
         graph = [f"[0:v]setpts=PTS-STARTPTS,{tb}[base]"]
     last, k = "base", (n if len(pieces) == 1 else 1)
+    look, shape_bars = tl._grading()
+    bar_notes = []
+    if shape_bars:
+        bt, bs = grade.bars((W, H), shape_bars)
+        covered = 1 - (H - 2 * bt) * (W - 2 * bs) / (W * H)
+        if covered > 0.4 and tl.bars is None:      # the theme's or a recipe's bars, in a frame they don't suit
+            bar_notes.append(f"the theme's {shape_bars} letterbox would cover {covered:.0%} of this {W}x{H} frame, so "
+                             f'it was left off; tl.letterbox("{shape_bars}") puts it back')
+            shape_bars = None
+        elif covered > 0.4:                        # e.g. scope bars in a vertical frame, asked for by name (0.1.3)
+            bar_notes.append(f"the {shape_bars} letterbox covers {covered:.0%} of this {W}x{H} frame; "
+                             f'tl.letterbox("none") drops it')
+    if look is not None or shape_bars:                  # the grade and bars on the picture, under the titles (0.1.3)
+        steps = []
+        if look is not None:
+            steps += [grade.lut_filter(look.cube_file()), "scale=out_color_matrix=bt709:out_range=tv,format=yuv444p"]
+        if shape_bars:
+            steps.append(grade.letterbox_filter((W, H), shape_bars))
+        graph.append(f"[base]{','.join(steps)},{_color.TAG_FRAMES}[graded]")
+        last = "graded"
     cards = []
     titles, title_notes = tl._fitted_titles()
     for j, ti in enumerate(titles):
-        img = text.card(ti.words, frame=(W, H), **ti.options)
+        opts = dict(ti.options)
+        if scale != 1.0 and opts.get("size"):
+            opts["size"] = max(8, int(opts["size"] * scale))
+        img = text.card(ti.words, frame=(W, H), **opts)
         png = text.save_card(img)
         cards.append(png)
         inputs += ["-loop", "1", "-framerate", R, "-t", f"{tl.duration:.4f}", "-i", str(png)]
@@ -251,14 +383,29 @@ def plan(tl, output, *, overwrite: bool = False) -> Plan:
                      f"fade=t=out:st={end - fade}:d={fade}:alpha=1[t{j}]")
         graph.append(f"[{last}][t{j}]overlay=0:0:enable='between(t,{ti.at},{end})':format=auto[o{j}]")
         last, k = f"o{j}", k + 1
+    caption_list = None
+    if tl.captions:                                   # the narration's captions, one stream of cards (0.1.3)
+        caption_list = _captions(tl, (W, H))
+        inputs += ["-f", "concat", "-safe", "0", "-i", "@CAPTIONS@"]
+        graph.append(f"[{k}:v]format=rgba[caps]")
+        graph.append(f"[{last}][caps]overlay=0:0:format=auto:eof_action=pass:shortest=0[capd]")
+        last, k = "capd", k + 1
     pf = min(get().picture_fade, tl.duration / 4)
     if pf > 0:   # up from black and down to black, titles with it, as a film opens and closes (0.1.2)
         graph.append(f"[{last}]fade=t=in:st=0:d={pf:.3f},fade=t=out:st={tl.duration - pf:.3f}:d={pf:.3f}[ends]")
         last = "ends"
-    has_sound = tl.music is not None or any(s.sound for s in tl.shots)
+    if animated:                                      # one palette for the whole film: GIF has 256 colours
+        if out.suffix.lower() == ".gif":
+            graph.append(f"[{last}]split[gp][gu];[gp]palettegen=stats_mode=diff[pal];[gu][pal]paletteuse=dither=sierra2_4a[anim]")
+        else:
+            graph.append(f"[{last}]format=yuva420p[anim]")
+        last = "anim"
+    has_sound = (tl.music is not None or any(s.sound for s in tl.shots) or bool(tl.cues) or bool(tl.voices)) \
+        and not animated
     ends = tl._song_runs_out()
     tl.notes = list(getattr(tl, "_kept", [])) + ([ends[1]] if ends else []) + [f"shot {j} shows the same picture as shot {i} ({Path(tl.shots[j - 1].source).name} and "
                   f"{Path(tl.shots[i - 1].source).name})" for i, j in tl.repeats()] + title_notes
+    tl.notes += bar_notes
     tl.notes = list(dict.fromkeys(tl.notes))   # a note kept while building and found again here is said once
     plan = Plan(f"render a {tl.duration:.1f} s cut of {n} shots to {out.name}", overwrite=overwrite)
 
@@ -281,21 +428,26 @@ def plan(tl, output, *, overwrite: bool = False) -> Plan:
                 lst = Path(tmp) / "pieces.txt"
                 lst.write_text(_ff.concat_list(files), encoding="utf-8")
                 ins[ins.index("@PIECES@")] = str(lst)
+            if caption_list is not None:
+                cl = Path(tmp) / "captions.txt"
+                cl.write_text(caption_list, encoding="utf-8")
+                ins[ins.index("@CAPTIONS@")] = str(cl)
             cmd = ["ffmpeg", "-v", "error", "-nostdin", "-y", *ins]
             maps = ["-map", f"[{last}]"]
             if has_sound:
                 wav = Path(tmp) / "mix.wav"
-                lossy = out.suffix.lower() in (".mp4", ".m4v")
-                # AAC overshoots peaks, often by about 1 dB, so lossy files get that much more headroom; transient-heavy
-                # music can overshoot further, which _hold_aac_peaks measures and corrects after the encode (0.1.2)
-                tl._mix(wav, get().ceiling_db - 1.0 if lossy else None)
+                lossy = codec != "pcm"
+                # AAC and AC-3 overshoot peaks, often by about 1 dB, so lossy files get that much more headroom;
+                # transient-heavy music can overshoot further, which _hold_aac_peaks measures and corrects after the
+                # encode (0.1.2). The mix comes back in the layout delivered (folded down when it must be, 0.1.3).
+                tl._mix(wav, get().ceiling_db - 1.0 if lossy else None, codec=codec)
                 cmd += ["-i", str(wav)]
                 maps += ["-map", f"{k}:a"]
-                acodec = ["-c:a", "pcm_s24le"] if out.suffix.lower() in (".mov", ".mkv") else ["-c:a", "aac", "-b:a", "320k"]
+                acodec = audio_args(codec, tl.mixed.layout)
             else:
                 acodec = ["-an"]
-            venc = _encoder(out)                           # before the temporary file exists (newcomer test 6)
-            from .config import new_temp                   # a name no other render or file uses (review finding 16)
+            venc = _encoder(out, draft=draft)              # before the temporary file exists (newcomer test 6)
+            from .config import new_temp  # a name no other render or file uses (review finding 16)
             part = new_temp(out.parent, f".{out.stem}.", ".part" + out.suffix)
             cmd += ["-filter_complex", ";".join(graph), *maps, *venc, *acodec, "-r", R,
                     "-t", f"{tl.duration:.4f}", str(part)]
@@ -307,22 +459,149 @@ def plan(tl, output, *, overwrite: bool = False) -> Plan:
             if r.returncode != 0:
                 part.unlink(missing_ok=True)
                 raise RuntimeError(f"FFmpeg could not render the cut: {r.stderr.strip()[-500:]}")
-            if has_sound and acodec[1] == "aac":
+            if has_sound and codec != "pcm" and not draft:
                 try:
-                    _hold_aac_peaks(tl, part, wav, venc_copy=["-c:v", "copy"],
-                                    remix=lambda c: tl._mix(wav, c), mixed_at=get().ceiling_db - 1.0)
+                    _hold_aac_peaks(tl, part, wav, venc_copy=["-c:v", "copy"], acodec=acodec,
+                                    remix=lambda c: tl._mix(wav, c, codec=codec), mixed_at=get().ceiling_db - 1.0)
                 except BaseException:
                     part.unlink(missing_ok=True)
                     raise
             part.replace(out)
+        if draft:
+            tl.notes.append(f"a draft at {W}x{H}, encoded fast and not checked: render without draft=True for the "
+                            f"film itself")
+            return
         plan.check = tl.check(out)   # the finished file, judged like any film
-        tl.notes += [f"after render, {r.kind} at {r.start_s:.2f} s: {r.detail}" for r in plan.check.problems.itertuples()]
+        said = any("below the target" in n for n in tl.notes)   # the mixer already explained a quiet film
+        for r in plan.check.problems.itertuples():
+            if r.kind == "loudness" and said:
+                continue
+            whole = r.start_s <= 0.05 and r.end_s >= tl.duration - 0.1
+            tl.notes.append(f"the finished file: {r.kind}{'' if whole else f' at {r.start_s:.2f} s'}: {r.detail}")
 
     how = f"in {len(pieces)} lossless pieces, " if len(pieces) > 1 else ""
+    what = f"a {W}x{H} draft" if draft else f"{out.suffix}"
     plan.steps.append(Step(f"mix sound at {get().loudness} LUFS, fit {n} shots ({fit}) {how}{len(titles)} titles, "
-                           f"encode once to {out.suffix}", [str(out)], est_seconds=tl.duration * 1.2, run=run))
+                           f"encode once to {what}", [str(out)], est_seconds=tl.duration * (0.3 if draft else 1.2),
+                           run=run))
     plan.notes = tl.notes            # the same list: notes the check adds after apply() show too
     return plan
+
+
+def _sound_only(tl, out: Path, overwrite: bool) -> Plan:
+    """The cut's sound as one file (.wav, .flac, .aif, .m4a, .aac, .mp3, .opus, .ac3, .eac3), mixed as the film's
+    would be: the song, clips, voices and sound effects at the theme's loudness, in the theme's layout (folded down
+    when the format carries fewer channels), a lossy file's peaks measured after encoding (0.1.3)."""
+    has_sound = tl.music is not None or any(s.sound for s in tl.shots) or bool(tl.cues) or bool(tl.voices)
+    if not has_sound:
+        raise ValueError("this cut has no sound to write: add a song, a voice, clips with sound or sound effects")
+    c = audio.format_codec(out)
+    lossy = out.suffix.lower() in audio.LOSSY
+    plan = Plan(f"write the {tl.duration:.1f} s cut's sound to {out.name}", overwrite=overwrite)
+
+    def run():
+        tl.notes[:] = list(getattr(tl, "_kept", []))       # in place: plan.notes is this same list
+        tl._mix(out, get().ceiling_db - 1.0 if lossy else None, codec=c)
+        from . import critique
+        plan.check = critique.review(out)
+
+    plan.steps.append(Step(f"mix sound at {get().loudness} LUFS into {audio.OUT_FORMATS[out.suffix.lower()]}",
+                           [str(out)], est_seconds=tl.duration * 0.2, run=run))
+    plan.notes = tl.notes
+    return plan
+
+
+def _captions(tl, frame: tuple[int, int]) -> str:
+    """The narration's captions as one concat list of full-frame cards and transparent gaps, each for its exact
+    length (as text.burn_plan does), drawn above the safe area's foot."""
+    from PIL import Image
+    W, H = frame
+    size = max(16, int(min(W, H) * 0.05))
+    x0, _, x1, y1 = text.safe_box(frame)
+    blank = text.save_card(Image.new("RGBA", (W, H), (0, 0, 0, 0)))
+    entries: list = []
+    t = 0.0
+    cues = sorted(c for c in tl.captions if c[0] < tl.duration)
+    for k, (a, b, words) in enumerate(cues):
+        b = min(b, cues[k + 1][0], tl.duration) if k + 1 < len(cues) else min(b, tl.duration)
+        if b - max(a, t) <= 0.0005:
+            continue
+        img = text.render(words, size=size, color=get().title_color, width=int((x1 - x0) * 0.9),
+                          outline=max(2, size // 14), shadow=0.5)
+        card = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        card.alpha_composite(img, (x0 + (x1 - x0 - img.width) // 2, max(0, y1 - int(H * 0.06) - img.height)))
+        if a - t > 0.0005:
+            entries.append((blank, a - t))
+        entries.append((text.save_card(card), b - max(a, t)))
+        t = b
+    entries += [(blank, max(1.0, tl.duration - t + 1.0)), blank]
+    return _ff.concat_list(entries)
+
+
+def _focus(s) -> tuple[float, float]:
+    """Where a shot's subject is, as fractions of its width and height: picture.focus on the still, or on three
+    frames of the clip's stretch averaged (0.1.3)."""
+    from . import picture
+    if s.still:
+        return picture.focus(s.source)
+    pts = [picture.focus(s.source, at=s.start + s.seconds * f) for f in (0.2, 0.5, 0.8)]
+    return (sum(p[0] for p in pts) / 3, sum(p[1] for p in pts) / 3)
+
+
+def aac_rate(layout: str | None = None) -> str:
+    """AAC bit rate for a layout (the theme's unless given): 320k for stereo (as before), about 96k for each further
+    channel."""
+    from . import layouts
+    n = layouts.get(layout or get().channels).n
+    return {1: "192k", 2: "320k", 4: "448k", 6: "512k", 8: "640k"}[n]
+
+
+# AC-3 and E-AC-3 rates (0.1.3): 640k is the most AC-3 allows and what Blu-ray and streaming use for 5.1.
+AC3_RATES = {"ac3": {1: "192k", 2: "256k", 4: "448k", 6: "640k"}, "eac3": {1: "128k", 2: "224k", 4: "384k", 6: "640k"}}
+CODEC_CONTAINERS = {"aac": (".mp4", ".m4v", ".mov", ".mkv"), "ac3": (".mp4", ".m4v", ".mov", ".mkv"),
+                    "eac3": (".mp4", ".m4v", ".mov", ".mkv"), "pcm": (".mov", ".mkv"),
+                    "opus": (".webm", ".mkv", ".mp4")}
+
+
+def audio_codec(out: Path) -> str:
+    """The theme's audio codec for a file: "auto" is AAC in .mp4 and PCM (24-bit) in .mov and .mkv, as before
+    0.1.3. A codec the file cannot carry (PCM in .mp4) is refused when planning, not mid-encode."""
+    c = get().audio_codec
+    suffix = out.suffix.lower()
+    if c == "auto":
+        return "aac" if suffix in (".mp4", ".m4v") else "opus" if suffix == ".webm" else "pcm"
+    if suffix not in CODEC_CONTAINERS[c]:
+        raise ValueError(f"a {suffix} file cannot carry {c} sound; use {', '.join(CODEC_CONTAINERS[c])}, or "
+                         f"another audio_codec")
+    return c
+
+
+def audio_args(codec: str, layout: str) -> list[str]:
+    """FFmpeg's audio options for a codec and the layout delivered.
+
+    AC-3 and E-AC-3 carry metadata a decoder acts on, so niveuler sets it to match the mix: the dialogue level
+    (dialnorm) is the theme's loudness, rounded and held to AC-3's -31 to -1, so a TV plays it at the level it
+    was mixed for; and the downmix levels a decoder uses to make stereo of 5.1 are -3 dB for the centre and the
+    surrounds (0.707), the ITU fold-down niveuler itself uses, instead of the encoder's -4.5 and -6 dB."""
+    from . import layouts
+    n = layouts.get(layout).n
+    if codec == "pcm":
+        return ["-c:a", "pcm_s24le"]
+    if codec == "aac":
+        return ["-c:a", "aac", "-b:a", aac_rate(layout)]
+    if codec == "opus":
+        from .audio import OPUS_RATES
+        return ["-c:a", "libopus", "-b:a", OPUS_RATES[n], *(["-mapping_family", "1"] if n > 2 else []), "-ar", "48000"]
+    if n not in AC3_RATES[codec]:
+        raise ValueError(f"{codec} carries at most 5.1, not {layout}")
+    args = ["-c:a", codec, "-b:a", AC3_RATES[codec][n]]
+    loud = get().loudness
+    if loud is not None:
+        args += ["-dialnorm", str(int(min(-1, max(-31, round(loud)))))]
+    if n > 2:
+        args += ["-center_mixlev", "0.707", "-surround_mixlev", "0.707", "-dmix_mode", "2",
+                 "-loro_cmixlev", "0.707", "-loro_surmixlev", "0.707"]
+    return args
 
 
 def _aac_true_peak(path: Path) -> float | None:
@@ -335,7 +614,7 @@ def _aac_true_peak(path: Path) -> float | None:
 
 
 def _hold_aac_peaks(tl, part: Path, wav: Path, *, venc_copy: list[str], remix=None, mixed_at: float | None = None,
-                    tries: int = 4) -> None:
+                    tries: int = 4, acodec: list[str] | None = None) -> None:
     """Measure after encoding, then correct: AAC can push peaks of transient-heavy music 1.5 dB or more past the
     mix (the explainer's song went to -0.3 dBTP from a -2 dBTP mix). When the encoded file is over the theme's
     ceiling, the limiter runs again that much lower (`remix`), so only the peaks come down and the loudness holds,
@@ -344,6 +623,8 @@ def _hold_aac_peaks(tl, part: Path, wav: Path, *, venc_copy: list[str], remix=No
     (Linux's FFmpeg overshot more than macOS's), so one pass is not assumed to be enough."""
     ceiling = get().ceiling_db
     lowered = 0.0
+    acodec = acodec or ["-c:a", "aac", "-b:a", aac_rate()]
+    name = {"ac3": "AC-3", "eac3": "E-AC-3", "libopus": "Opus", "opus": "Opus"}.get(acodec[1], "AAC")   # 0.1.3
     tp = _aac_true_peak(part)
     for _ in range(tries):
         if tp is None or tp <= ceiling:
@@ -359,17 +640,19 @@ def _hold_aac_peaks(tl, part: Path, wav: Path, *, venc_copy: list[str], remix=No
         fixed = part.with_name(part.name + ".peaks" + part.suffix)
         r = _ff.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", str(part), "-i", str(wav),
                      "-map", "0:v:0", "-map", "1:a:0", *venc_copy, *af,
-                     "-c:a", "aac", "-b:a", "320k", "-movflags", "+faststart", str(fixed)],
+                     *acodec, *(["-movflags", "+faststart"] if part.suffix.lower() in (".mp4", ".m4v", ".mov")
+                                else []), str(fixed)],
                     capture_output=True, text=True)
         if r.returncode != 0:
             fixed.unlink(missing_ok=True)
             raise RuntimeError(f"FFmpeg could not lower the sound's peaks: {r.stderr.strip()[-300:]}")
         fixed.replace(part)
         tp = _aac_true_peak(part)
+        tl.notes[:] = list(dict.fromkeys(tl.notes))      # a remix says its lead, narration and room notes again
     if tp is not None and tp > ceiling:
-        tl.notes.append(f"AAC still peaks at {tp:.1f} dBTP after {tries} corrections, over the {ceiling:.0f} dBTP "
+        tl.notes.append(f"{name} still peaks at {tp:.1f} dBTP after {tries} corrections, over the {ceiling:.0f} dBTP "
                         f"ceiling: lower the theme's ceiling_db or loudness for this song")
     if lowered:
         how = "its peaks limited" if remix is not None else "the sound lowered"
-        tl.notes.append(f"AAC pushed the peaks over {ceiling:.0f} dBTP, so {how} {lowered:.1f} dB more and the "
+        tl.notes.append(f"{name} pushed the peaks over {ceiling:.0f} dBTP, so {how} {lowered:.1f} dB more and the "
                         f"sound encoded again (the picture was copied, not encoded again)")

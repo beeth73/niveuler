@@ -10,17 +10,21 @@
     >>> lib.nl.scores()                      # a score per photo and clip in the table
 
 Each frame is judged on three things an editor checks first, all on a small grey copy:
+
   sharp     detail, from the variance of the Laplacian (blur and missed focus score low)
   exposure  mid-tones near the middle, with few crushed shadows or blown highlights
   steady    little change from the frame before (shake, whip pans and fast handheld runs score low)
+
 score = 0.45 sharp + 0.30 exposure + 0.25 steady, each from 0 to 1.
 
 With faces=True a fourth measure joins, and score = 0.8 x the above + 0.2 faces:
+
   faces     how large the biggest face is (3% of the frame or more counts fully), from OpenCV's YuNet
             detector. It needs `pip install niveuler[faces]` and the YuNet model file (MIT licence, 230 KB),
             which niveuler never downloads by itself: get face_detection_yunet_2023mar.onnx from
             github.com/opencv/opencv_zoo (models/face_detection_yunet) and put it in the config folder's
             models/ (or point NIVEULER_FACE_MODEL at it). The file is checked against its known SHA-256.
+
 Smiles, eyes open and who someone is are not judged. Results are cached by file path, size and time.
 """
 from __future__ import annotations
@@ -51,6 +55,7 @@ class FacesUnavailable(RuntimeError):
 
 def _face_model_path() -> Path:
     import os
+
     from . import config
     env = os.environ.get("NIVEULER_FACE_MODEL")
     return Path(env).expanduser() if env else config.root() / "models" / FACE_MODEL
@@ -228,8 +233,9 @@ def photo(path, *, faces: bool = False) -> dict:
     key = _key(path, "photo" + ("faces" if faces else ""))
     if key.exists():
         return json.loads(key.read_text(encoding="utf-8"))
-    from . import _decode
     from PIL import Image
+
+    from . import _decode
     a = _decode.image(path)
     im = Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)).convert("L")
     im.thumbnail((SIDE, SIDE), Image.Resampling.BOX)

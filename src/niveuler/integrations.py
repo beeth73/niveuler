@@ -70,6 +70,7 @@ def whisper_model() -> Path | None:
 
 
 def whisper_cli() -> str | None:
+    """The whisper.cpp program: $NIVEULER_WHISPER_CLI, else `whisper-cli` on the PATH; None when missing."""
     return shutil.which(os.environ.get("NIVEULER_WHISPER_CLI", "whisper-cli"))
 
 
@@ -96,6 +97,7 @@ def blender_path() -> str | None:
 
 
 def blender_version(path: str | None = None) -> str | None:
+    """Blender's version (such as "4.2.1") at `path` or where niveuler finds it; None when missing."""
     bl = path or blender_path()
     return _version([bl, "--version"], r"Blender (\d+\.\d+(?:\.\d+)?)") if bl else None
 
@@ -201,6 +203,7 @@ class Toolbox(Result):
         return next(t for t in self.tools if t.name == name)
 
     def usable(self, name: str) -> bool:
+        """Whether tool `name` is both found on this machine and enabled."""
         t = self[name]
         return t.found and t.enabled
 

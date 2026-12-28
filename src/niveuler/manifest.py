@@ -116,6 +116,7 @@ class Manifest(Result):
         return df
 
     def table(self) -> pd.DataFrame:
+        """The recorded shots as a DataFrame, one row per shot."""
         cols = list(Shot.__dataclass_fields__)
         return pd.DataFrame([asdict(s) for s in self.shots], columns=cols)
 

@@ -22,8 +22,7 @@ from pathlib import Path
 import pandas as pd
 from PIL import Image, ImageDraw, ImageFont
 
-from . import _color, _ff
-from . import picture
+from . import _color, _ff, picture
 from ._progress import progress
 from .plan import Plan, Step
 from .result import Result
@@ -92,6 +91,7 @@ class ContactSheet(Result):
         return "\n".join(lines)
 
     def to_png_bytes(self) -> bytes:
+        """The sheet as PNG bytes, for sending or embedding without writing a file."""
         buf = io.BytesIO()
         self.image.save(buf, "PNG", optimize=True)
         return buf.getvalue()

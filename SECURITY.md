@@ -16,4 +16,4 @@ Report privately through GitHub's "Report a vulnerability" (private security adv
 
 ## What niveuler already does
 
-The design and its known limits are written down in `docs/CRITIQUE.md` (the security table) and `docs/DECISIONS.md`. Bugs in FFmpeg, LibRaw or Pillow themselves belong upstream; `niveuler doctor` warns when FFmpeg is old.
+The design and its known limits are written down in `docs/project/CRITIQUE.md` (the security table) and `docs/project/DECISIONS.md`. Bugs in FFmpeg, LibRaw or Pillow themselves belong upstream; `niveuler doctor` warns when FFmpeg is old.

@@ -3,13 +3,14 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-import pytest
-
-from .conftest import needs_ffmpeg
 from pathlib import Path
+
+import pytest
 
 import niveuler as nl
 from niveuler.plan import Plan, PlanRefused, Step, protected
+
+from .conftest import needs_ffmpeg
 
 
 def writer(path, data=b"x"):
@@ -80,6 +81,7 @@ def test_plan_to_dict_is_json(tmp_path):
 
 def test_protection_survives_a_cleared_cache_and_can_be_released(tmp_path, monkeypatch):
     import shutil
+
     from niveuler import plan as P
     originals = tmp_path / "originals"
     originals.mkdir()
@@ -95,6 +97,7 @@ def test_protection_survives_a_cleared_cache_and_can_be_released(tmp_path, monke
 
 def test_a_decompression_bomb_is_refused(tmp_path, monkeypatch):
     from PIL import Image
+
     from niveuler import _decode
     monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 1000)
     Image.new("RGB", (100, 100)).save(tmp_path / "big.png")      # 10,000 px, twice the limit is an error
@@ -118,6 +121,7 @@ def _png_header(path, w, h):
 def test_the_pixel_limit_is_the_stated_400_megapixels(tmp_path):
     """Review finding 5: Pillow only refuses above twice its setting, so 401 to 800 MP used to get through."""
     from PIL import Image
+
     from niveuler import _decode
     assert _decode.MAX_PIXELS == 400_000_000
     with pytest.raises(Image.DecompressionBombError):
@@ -159,6 +163,7 @@ def test_saves_and_exports_respect_protected_folders(tmp_path):
 def test_dry_run_writes_nothing_even_with_otio(tmp_path):
     import subprocess
     import sys
+
     import niveuler as nl
     out = tmp_path / "cut.mp4"
     r = subprocess.run([sys.executable, "-m", "niveuler", "cut", str(nl.example("folder")), "--song",

@@ -35,6 +35,7 @@ _FORMAT = 1  # bump when the cached record layout changes; old caches are then i
 
 
 def sha256(path: Path, chunk: int = 1 << 20) -> str:
+    """The SHA-256 of a file's contents, read in 1 MiB pieces: a file's id in the media table."""
     h = hashlib.sha256()
     with open(path, "rb") as f:
         while block := f.read(chunk):

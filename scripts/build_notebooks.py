@@ -8,7 +8,8 @@ one HTML file with its film playable at the top: CSS and JS inline, nothing fetc
     python scripts/build_notebooks.py moonlight    # one
 
 Each notebook runs in docs/notebooks and keeps what it makes in a folder of its own name beside it
-(moonlight/: media and films, ignored by git). The page carries a 720p copy of the film, so it plays anywhere,
+(moonlight/: media and films, ignored by git). Before each rebuild the last film is kept as a 720p baseline in
+that folder's baselines/, to compare versions. The page carries a 720p copy of the film, so it plays anywhere,
 offline. Outputs name no one's machine: the home folder prints as ~. The build fails if a cell fails, or if the
 page would load anything from the network.
 """
@@ -30,7 +31,11 @@ DOCS = HERE / "docs" / "notebooks"
 # name: (page title, the film shown at the top, its caption)
 NOTEBOOKS = {
     "moonlight": ("Moonlight: The Met and Beethoven, cut with niveuler", "moonlight.mp4",
-                  "The film this notebook makes, from eleven paintings and Beethoven's Adagio sostenuto."),
+                  "The film this notebook makes, from eleven paintings and Beethoven's Adagio sostenuto, titled in English, "
+                  "Marathi and Japanese."),
+    "room": ("A room of sound: a 5.1 film with niveuler 0.1.3", "room.mp4",
+             "The film this notebook makes: niveuler's own example media, a scope frame and a warm print look, three "
+             "sounds placed round the room. The page plays its stereo fold-down."),
 }
 
 
@@ -69,9 +74,27 @@ def poster(film: Path, at: float = 6.0) -> str:
     return "data:image/jpeg;base64," + base64.b64encode(jpg).decode()
 
 
+def baseline(film: Path) -> None:
+    """Before a rebuild, the last film is kept as a 720p baseline, named by when it was made, in a baselines folder
+    beside it (ignored by git, like the films): every version can be watched against the one before."""
+    if not film.exists():
+        return
+    from datetime import datetime
+    stamp = datetime.fromtimestamp(film.stat().st_mtime).strftime("%Y-%m-%d-%H%M")
+    out = film.parent / "baselines" / f"{stamp}-{film.stem}-720p.mp4"
+    if any(out.parent.glob(f"{stamp}-{film.stem}*")):
+        return                                                  # this version is kept already
+    out.parent.mkdir(exist_ok=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(film), "-vf", "scale=1280:-2", "-c:v", "libx264",
+                    "-crf", "23", "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k",
+                    "-movflags", "+faststart", str(out)], check=True)
+    print(f"kept the last film as {out.relative_to(HERE)}")
+
+
 def build(name: str) -> None:
     title, film_name, caption = NOTEBOOKS[name]
     path = DOCS / f"{name}.ipynb"
+    baseline(DOCS / name / film_name)
     nb = nbformat.read(path, as_version=4)
     nb.metadata["title"] = title
     os.environ.pop("NIVEULER_NOTEBOOK_OUT", None)

@@ -250,7 +250,7 @@ def test_newcomer_retest_findings(tmp_path):
     with pytest.raises(ValueError, match="pass on='phrase'"):
         tl.dissolve("phrase")
     tl.title("Hi", shot=1)                                       # no timing given: it fills its shot, and says so
-    assert any("filling its shot" in n for n in tl._fitted_titles()[1])
+    assert any("fills its shot" in n and "asked" not in n for n in tl._fitted_titles()[1])
     tl.titles.clear()
     tl.title("Hi", at=0.5, seconds=3, shot=1)          # timing given: kept, inside the 2 s shot (0.1.2; was ignored)
     kept, notes = tl._fitted_titles()

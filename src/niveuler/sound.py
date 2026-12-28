@@ -20,6 +20,8 @@ beats by Ellis's dynamic programming), rewritten on numpy alone and cached by fi
 from __future__ import annotations
 
 import json
+import re
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -245,6 +247,7 @@ class SongMap(Result):
         return float(g[np.argmin(np.abs(g - t))])
 
     def between(self, a: float, b: float, what: str = "beat") -> list[float]:
+        """The song's beats (or bars, phrases or drops: `what`) from `a` up to, but not including, `b` seconds."""
         grid = {"beat": self.beats, "bar": self.bars, "phrase": self.phrases, "drop": self.drops}[what]
         return [t for t in grid if a <= t < b]
 
@@ -400,28 +403,186 @@ def env(n: int, fade_in: int = 0, fade_out: int = 0) -> np.ndarray:
     return e[:, None]
 
 
-class Mix:
-    """A stereo bus of fixed length. Place clips on it; render at a target loudness.
+CODEC_NAMES = {"ac3": "AC-3", "eac3": "E-AC-3", "aac": "AAC", "pcm": "PCM", "mp3": "MP3", "opus": "Opus",
+               "alac": "Apple Lossless", "flac": "FLAC"}
 
-    Every placement is recorded in `events` (what, where, how loud, source, licence) so a mix can be
-    written into a manifest and rebuilt.
+
+class Mix:
+    """A bus of fixed length in a channel layout: the theme's (`channels`, stereo unless changed) or the one given.
+    Place clips on it; render at a target loudness.
+
+    A clip in another layout is moved into the mix's by `niveuler.layouts`: stereo stays in the front pair, mono
+    goes to the centre speaker when there is one, surround folds down to stereo with the ITU gains. Every
+    placement is recorded in `events` (what, where, how loud, source, licence) so a mix can be written into a
+    manifest and rebuilt.
+
+    Clips go on tracks (0.1.3), as in a desk or a DAW: `place(..., track="dialogue")`, and `track(...)` sets a
+    track's volume, mute, solo, volume automation and the bus it feeds. Buses ("dialogue", "music", "effects", or any
+    name) come out as stems with the finished mix, so a film can be delivered as a mix and its parts.
+
+        >>> mix.place(door, 4.0, track="effects", pan="rear left")             # a sound placed in the room
+        >>> mix.place(car, 2.0, track="effects", pan=([0, 3], [-90, 90]))        # one that drives past
+        >>> mix.track("music", gain_db=-3, automation=([10, 12], [0, -12]))     # a dip under a line
+        >>> mix.track("effects", mute=True); mix.track("dialogue", solo=True)
     """
 
-    def __init__(self, duration_s: float, sr: int = audio.SR):
+    def __init__(self, duration_s: float, sr: int = audio.SR, *, layout: str | None = None):
+        from . import layouts
+        from .theme import get
+        self.layout = layouts.get(layout if layout is not None else get().channels)
         n = int(round(duration_s * sr))
-        audio.check_size(n, 2, f"a {duration_s:.0f} s mix")
-        self.sr, self.duration_s = sr, duration_s
-        self.bus = np.zeros((n, 2), np.float32)
+        audio.check_size(n, self.layout.n, f"a {duration_s:.0f} s mix")
+        self.sr, self.duration_s, self.n = sr, duration_s, n
+        self._buffers: dict[str, np.ndarray] = {}       # one per track, made when a clip first lands on it
+        self._version: dict[str, int] = {}               # bumped on every placement, so effects rerun only on change
+        self._fx_cache: dict = {}
+        self.tracks: dict[str, Track] = {}
+        self.bus_fx: dict[str, tuple] = {}               # effects on a bus, after its tracks are summed (0.1.3)
         self.events: list[dict] = []
+        self.ambience: tuple | None = None               # (level_db, room, tracks): reverb in the rear speakers
+
+    def room(self, level_db: float = -18.0, *, room: str = "hall", tracks=("music", "effects")) -> bool:
+        """A room in the rear speakers (0.1.3): the reverb of `tracks`, summed to mono, sent only to the surround
+        speakers (each its own decorrelated tail), `level_db` under the tracks, and delivered as its own "room"
+        stem. False, and nothing added, when the layout has no rear speakers (mono, stereo)."""
+        from . import dsp
+        if room not in dsp.ROOMS:
+            raise ValueError(f"no room called {room!r}; rooms are {', '.join(dsp.ROOMS)}")
+        if not any(sp[0] in "BS" for sp in self.layout.speakers):
+            self.ambience = None
+            return False
+        self.ambience = (float(level_db), room, tuple(tracks))
+        return True
+
+    def _room_stem(self, playing: dict[str, np.ndarray]) -> np.ndarray | None:
+        from . import dsp
+        level_db, room, tracks = self.ambience        # type: ignore[misc]
+        src = [playing[t] for t in tracks if t in playing]
+        if not src:
+            return None
+        rear = [i for i, sp in enumerate(self.layout.speakers) if sp[0] in "BS"]
+        key = ("room", self.ambience, tuple((t, self._version.get(t, 0), self.tracks[t]) for t in tracks
+                                             if t in playing))
+        if key not in self._fx_cache:
+            mono = np.asarray(0.5 * sum(x.sum(1) for x in src), np.float32)[:, None]   # a stereo pair's average
+            ir = dsp._room_ir({**dsp.ROOMS[room], "predelay": max(dsp.ROOMS[room]["predelay"], 20)}, len(rear),
+                              self.sr, seed=11)
+            if ir.shape[1] > 1:     # half shared: wide, yet never opposite, so it can't cancel in the fold-down
+                shared = ir.mean(1, keepdims=True)
+                shared *= np.sqrt((ir ** 2).sum() / ir.shape[1] / max(float((shared ** 2).sum()), 1e-12))
+                ir = (0.7 * shared + 0.714 * ir).astype(np.float32)
+            wet = dsp._convolve(np.repeat(mono, len(rear), 1), ir) * np.float32(10 ** (level_db / 20))
+            out = np.zeros((self.n, self.layout.n), np.float32)
+            out[:, rear] = wet[:self.n]
+            self._fx_cache = {k: v for k, v in self._fx_cache.items() if k[0] != "room"}
+            self._fx_cache[key] = out
+        return self._fx_cache[key]
+
+    def track(self, name: str = "main", *, gain_db: float | None = None, mute: bool | None = None,
+              solo: bool | None = None, bus: str | None = None,
+              automation: tuple[list[float], list[float]] | None = None, effects=None) -> Track:
+        """A track's settings, made or changed: volume (dB), mute, solo (when any track is soloed only soloed tracks
+        play), the bus it feeds (its own name unless set), volume automation (times in seconds from the start of
+        the mix, gains in dB, joined linearly and held at the ends), and `effects` (`nl.dsp` effects or setting
+        names, run in order before the volume, as a desk's inserts are; `[]` removes them). Unset arguments keep
+        what the track had."""
+        from . import dsp
+        t = self.tracks.get(name) or Track(name)
+        changes: dict[str, object] = {k: v for k, v in dict(gain_db=gain_db, mute=mute, solo=solo, bus=bus,
+                                                             automation=automation).items() if v is not None}
+        if effects is not None:
+            changes["effects"] = tuple(dsp.chain(effects))
+        if automation is not None:
+            ts, dbs = automation
+            if len(ts) != len(dbs) or not len(ts) or any(b < a for a, b in zip(ts, ts[1:])):
+                raise ValueError("automation is (times, gains in dB): the same number of each, times in order")
+            changes["automation"] = (tuple(float(v) for v in ts), tuple(float(v) for v in dbs))   # hashable
+        t = replace(t, **changes)                       # type: ignore[arg-type]
+        self.tracks[name] = t
+        return t
+
+    def bus_effects(self, name: str, effects) -> tuple:
+        """Effects on bus `name` (a reverb shared by every effects track, a compressor on the dialogue), run after
+        its tracks are summed and before it joins the mix. `[]` removes them."""
+        from . import dsp
+        self.bus_fx[name] = tuple(dsp.chain(effects))
+        return self.bus_fx[name]
+
+    def _with_fx(self, key, x: np.ndarray, fx: tuple) -> np.ndarray:
+        if not fx:
+            return x
+        if key not in self._fx_cache:
+            from . import dsp
+            self._fx_cache = {k: v for k, v in self._fx_cache.items() if k[0] != key[0]}   # one result per track/bus
+            self._fx_cache[key] = dsp.apply(x, list(fx), self.sr)
+        return self._fx_cache[key]
+
+    def _track_audio(self, name: str) -> np.ndarray:
+        t, x = self.tracks[name], self._buffers.get(name)
+        if x is None:
+            return np.zeros((self.n, self.layout.n), np.float32)
+        x = self._with_fx(("track:" + name, self._version.get(name, 0), t.effects), x, t.effects)
+        g = np.float32(10 ** (t.gain_db / 20))
+        if t.automation is not None:
+            ts, dbs = t.automation
+            tt = np.arange(self.n, dtype=np.float32) / self.sr
+            return x * (g * 10 ** (np.interp(tt, ts, dbs) / 20)).astype(np.float32)[:, None]
+        return x * g
+
+    def _playing(self) -> list[str]:
+        solo = [n for n, t in self.tracks.items() if t.solo]
+        return [n for n, t in self.tracks.items() if not t.mute and (not solo or n in solo)]
+
+    def stems(self) -> dict[str, np.ndarray]:
+        """Each bus as it plays in the mix (track volumes, automation, mute and solo applied), before the mix's
+        loudness gain and limiter. The stems add up to `bus`."""
+        out: dict[str, np.ndarray] = {}
+        feeds: dict[str, list] = {}
+        for name in self._playing():
+            b = self.tracks[name].bus or name
+            x = self._track_audio(name)
+            out[b] = out[b] + x if b in out else x
+            feeds.setdefault(b, []).append((name, self._version.get(name, 0), self.tracks[name]))
+        for b, fx in self.bus_fx.items():
+            if b in out and fx:
+                out[b] = self._with_fx(("bus:" + b, tuple(feeds[b]), fx), out[b], fx)
+        if self.ambience is not None:
+            tracks = {n: self._track_audio(n) for n in self.ambience[2] if n in self._playing()}
+            r = self._room_stem(tracks)
+            if r is not None:
+                out["room"] = r
+        return out
+
+    @property
+    def bus(self) -> np.ndarray:
+        """Everything that plays, summed: the mix before its loudness gain and limiter."""
+        x = np.zeros((self.n, self.layout.n), np.float32)
+        for st in self.stems().values():
+            x += st
+        return x
 
     def place(self, x, at_s: float, *, gain_db: float = 0.0, fade_in: float = 0.0, fade_out: float = 0.0,
               curve: tuple[list[float], list[float]] | None = None, label: str = "", source: str | None = None,
-              licence: str | None = None) -> dict:
-        """Add a clip at `at_s` seconds. `curve` = (times in seconds from the clip's start, gains in dB),
-        joined linearly, for rises and dips. A clip starting before 0 or running past the end is trimmed."""
-        x = audio.as_stereo(x)
+              licence: str | None = None, track: str = "main",
+              pan: float | str | tuple[list[float], list] | None = None) -> dict:
+        """Add a clip at `at_s` seconds on `track`. `curve` = (times in seconds from the clip's start, gains in dB),
+        joined linearly, for rises and dips. A clip starting before 0 or running past the end is trimmed.
+
+        `pan` places the clip in the room instead of keeping its own channels: an angle in degrees (0 ahead, -90
+        left, 180 behind) or a name ("left", "rear right", "behind"), or keyframes (times from the clip's start,
+        angles) for a sound that moves; angles are joined linearly as written, so (0, 270) turns right round the
+        back while (0, -90) turns left. The clip is summed to mono first, then panned with equal power."""
+        from . import layouts
+        if pan is not None and not isinstance(pan, str) and np.ndim(pan) == 0:
+            pan = float(pan)  # type: ignore[arg-type]  # a numpy number is an angle, not keyframes
+        if pan is None:
+            x = layouts.convert(x, self.layout)
+        else:
+            x = self._pan(layouts.convert(x, "mono"), pan)
+        if track not in self.tracks:
+            self.track(track)
         a = int(round(at_s * self.sr))
-        lo, hi = max(0, -a), min(len(x), len(self.bus) - a)
+        lo, hi = max(0, -a), min(len(x), self.n - a)
         if hi <= lo:
             raise ValueError(f"'{label or 'clip'}' at {at_s:.2f} s does not overlap the {self.duration_s:.1f} s mix")
         g = env(len(x), int(fade_in * self.sr), int(fade_out * self.sr)) * np.float32(10 ** (gain_db / 20))
@@ -430,23 +591,98 @@ class Mix:
             t = np.arange(len(x), dtype=np.float32) / self.sr
             g = g * (10 ** (np.interp(t, ts, dbs) / 20)).astype(np.float32)[:, None]
         assert g.shape == (len(x), 1), g.shape  # a wrong shape here once broadcast a mix to 31 GB
-        self.bus[a + lo:a + hi] += x[lo:hi] * g[lo:hi]
-        ev = {"label": label, "source": source, "at_s": round(at_s, 4), "length_s": round(len(x) / self.sr, 4),
+        if track not in self._buffers:
+            self._buffers[track] = np.zeros((self.n, self.layout.n), np.float32)
+        self._version[track] = self._version.get(track, 0) + 1
+        self._buffers[track][a + lo:a + hi] += x[lo:hi] * g[lo:hi]
+        ev = {"label": label, "source": source, "at_s": round(at_s, 4), "track": track,
+              "pan": pan if pan is None or isinstance(pan, (int, float, str)) else [list(pan[0]), list(pan[1])],
+              "layout": self.layout.name, "length_s": round(len(x) / self.sr, 4),
               "gain_db": gain_db, "fade_in_s": fade_in, "fade_out_s": fade_out, "curve": bool(curve), "licence": licence}
         self.events.append(ev)
         return ev
 
-    def render(self, target_lufs: float | None | str = "theme", ceiling_db: float | None = None) -> MixResult:
+    def _pan(self, mono: np.ndarray, pan) -> np.ndarray:
+        from . import layouts
+        from .timeline import _check_pan
+        _check_pan(pan)                                  # the same limits as the timeline's (simplify review)
+        if isinstance(pan, (int, float, str)):
+            return mono * layouts.pan_gains(self.layout, [layouts.place(self.layout, pan)])
+        n = len(mono)
+        out = np.empty((n, self.layout.n), np.float32)
+        ts, angs = pan
+        angs = [layouts.place(self.layout, v) for v in angs]
+        step = self.sr                                   # a second at a time, so a long moving sound stays small
+        for i in range(0, n, step):
+            t = np.arange(i, min(n, i + step), dtype=np.float64) / self.sr
+            out[i:i + len(t)] = mono[i:i + len(t)] * layouts.pan_gains(self.layout, np.interp(t, ts, angs))
+        return out
+
+    def _masking(self, stems: dict[str, np.ndarray]) -> list[str]:
+        """Sound effects the music buries or that jump out of it (0.1.3): each effect's loudest 50 ms (its hit,
+        wherever it falls in the sound, so a riser is judged at its peak, not its quiet start) against the music's
+        level over the half second around it. More than 6 dB under is hard to hear; more than 20 dB over startles."""
+        if "effects" not in stems or "music" not in stems:
+            return []
+        fx, mu = stems["effects"].sum(1), stems["music"].sum(1)
+        w, out = max(1, int(0.05 * self.sr)), []
+        for ev in self.events:
+            if ev["track"] != "effects":
+                continue
+            a = max(0, int(ev["at_s"] * self.sr))
+            b = min(self.n, a + int(min(ev["length_s"], 30.0) * self.sr))
+            if b - a < w:
+                continue
+            k = (b - a) // w
+            levels = (fx[a:a + k * w].reshape(k, w) ** 2).mean(1)
+            hit = a + int(np.argmax(levels)) * w
+            e = 10 * np.log10(float(levels.max()) + 1e-12)
+            lo, hi = max(0, hit - self.sr // 4), min(self.n, hit + w + self.sr // 4)
+            m = 10 * np.log10(float((mu[lo:hi] ** 2).mean()) + 1e-12)
+            if m < -60:
+                continue
+            name, at = ev["label"] or "sound effect", hit / self.sr
+            if e - m < -6:
+                out.append(f"the sound {name} at {at:.2f} s is {m - e:.0f} dB under the music there and will be hard "
+                           f"to hear: raise its gain_db or dip the music (tl.volume)")
+            elif e - m > 20:
+                out.append(f"the sound {name} at {at:.2f} s is {e - m:.0f} dB over the music there and may startle: "
+                           f"lower its gain_db")
+        return out
+
+    def render(self, target_lufs: float | None | str = "theme", ceiling_db: float | None = None,
+               deliver: str | None = "theme", codec: str | None = None) -> MixResult:
         """The finished mix. Gain is set so the EBU R128 integrated loudness hits the target (the theme's
         loudness, -14 LUFS unless changed; None leaves the level alone). Peaks above `ceiling_db` are
         caught by a transparent limiter, at most theme.max_limit_db deep; beyond that the whole mix is
-        held lower and the note says by how much, because squashing a mix flat is worse than a quieter one."""
+        held lower and the note says by how much, because squashing a mix flat is worse than a quieter one.
+
+        `deliver` is the widest layout the destination plays (the theme's max_channels unless given; None for the
+        mix's own), and `codec` the one it will be encoded with (AC-3 carries at most 5.1). A wider mix is folded
+        down first, with the ITU gains, and its loudness and peaks are then set on what is delivered, so a 5.1
+        mix sent to Instagram lands at -14 LUFS in stereo (0.1.3). A note says so."""
+        from . import layouts
         from .theme import get, pick
         if target_lufs == "theme":
             target_lufs = get().loudness
+        if deliver == "theme":
+            deliver = get().max_channels
         ceiling_db = pick(ceiling_db, "ceiling_db")
-        x = self.bus.copy()
-        notes, gain = [], 0.0
+        stems = self.stems()
+        notes, gain = self._masking(stems), 0.0
+        out = layouts.delivered(self.layout, deliver, codec)
+        if out.name != self.layout.name:
+            stems = {b: layouts.convert(st, out, self.layout) for b, st in stems.items()}
+            by_destination = deliver is not None and layouts.get(deliver).name == out.name
+            why = (f"the destination plays {out.name} at most" if by_destination else
+                   f"{CODEC_NAMES.get(codec or '', codec)} carries at most {out.name}")
+            how = ("ITU-R BS.775: centre and surrounds -3 dB, LFE left out" if out.n <= 2 else
+                   "each speaker into its nearest; 7.1's side and back surrounds share 5.1's surrounds")
+            notes.append(f"mixed in {self.layout.name}, delivered in {out.name}: {why}, so the mix was folded down "
+                         f"({how}) before its loudness was set")
+        x = np.zeros((self.n, out.n), np.float32)
+        for st in stems.values():
+            x += st
         if target_lufs is not None:
             L = audio.loudness(x, self.sr)
             if L["integrated_lufs"] is None:
@@ -467,15 +703,25 @@ class Mix:
                 notes.append(f"limited peaks by up to {depth:.1f} dB to stay under {ceiling_db:.0f} dBFS")
         else:
             x *= np.float32(10 ** (gain / 20))
+        if out.n > 2 and get().protect_fold_down:   # what a phone or TV playing stereo hears stays under the ceiling too
+            g = limiter_gain(layouts.convert(x, "stereo", out), ceiling_db, self.sr)
+            if g is not None:
+                x *= g[:, None]
+                depth = float(-20 * np.log10(max(float(g.min()), 1e-9)))
+                if depth > 0.05:
+                    notes.append(f"held the stereo fold-down under {ceiling_db:.0f} dBFS too: every channel limited "
+                                 f"by up to {depth:.1f} dB where the folded speakers add up (protect_fold_down)")
         L = audio.loudness(x, self.sr)
         got = L["integrated_lufs"]
         # measured after the limiter, which takes loudness away with the peaks (review finding 11)
         goal = None if target_lufs is None else float(target_lufs)
         if goal is not None and got is not None and got < goal - 0.5:
-            notes = [n for n in notes if not n.startswith("held ")]
+            notes = [n for n in notes if not re.match(r"held \d", n)]   # the fold-down's note stays
             notes.append(f"{got:.1f} LUFS, {goal - got:.1f} dB below the target of {goal:.0f} LUFS: "
                          f"the peaks allow no more (QA 3.1 expects within 1 dB, or this note)")
-        return MixResult(x, self.sr, L, gain, notes, pd.DataFrame(self.events))
+        k = np.float32(10 ** (gain / 20))
+        stems = {b: st * k for b, st in stems.items()}  # at the mix's gain; the limiter acts on the sum alone
+        return MixResult(x, self.sr, L, gain, notes, pd.DataFrame(self.events), layout=out.name, stems=stems)
 
 
 def _max_filter(r: np.ndarray, width: int) -> np.ndarray:
@@ -509,23 +755,50 @@ def true_peaks(x: np.ndarray, taps: int = 16) -> np.ndarray:
     return peak
 
 
+def limiter_gain(x: np.ndarray, ceiling_db: float, sr: int = audio.SR, window_s: float = 0.02) -> np.ndarray | None:
+    """The limiter's gain for each sample (1 where nothing is over `ceiling_db`), or None when no peak is over.
+    `limit` applies it; the fold-down guard applies the gain worked out on the stereo fold to every channel."""
+    c = np.float32(10 ** (ceiling_db / 20))
+    peak = true_peaks(x)
+    need = np.maximum(0, 1 - c / np.maximum(peak, 1e-9)).astype(np.float32)   # gain reduction each sample needs
+    if need.max() <= 0:
+        return None
+    L = max(1, int(window_s * sr))
+    r = _max_filter(need, 2 * L)
+    k = np.ones(L, np.float32) / L
+    r = np.convolve(r, k, mode="same")   # a centred average of a 2L max always covers the need
+    return (1 - np.minimum(r, 1)).astype(np.float32)
+
+
 def limit(x: np.ndarray, ceiling_db: float, sr: int = audio.SR, window_s: float = 0.02) -> tuple[np.ndarray, float]:
     """A transparent true-peak limiter: the gain is lowered smoothly around each peak (20 ms look-ahead and
     release), never more than the peak needs, judging peaks between samples too. Returns the audio and
     the deepest reduction in dB."""
     c = np.float32(10 ** (ceiling_db / 20))
-    peak = true_peaks(x)
-    need = np.maximum(0, 1 - c / np.maximum(peak, 1e-9)).astype(np.float32)   # gain reduction each sample needs
-    if need.max() <= 0:
+    g = limiter_gain(x, ceiling_db, sr, window_s)
+    if g is None:
         return x, 0.0
-    L = max(1, int(window_s * sr))
-    r = _max_filter(need, 2 * L)
-    k = np.ones(L, np.float32) / L
-    r = np.convolve(r, k, mode="same")   # a centred average of a 2L max always covers the need
-    g = (1 - np.minimum(r, 1)).astype(np.float32)
     y = x * (g[:, None] if x.ndim == 2 else g)
     np.clip(y, -c, c, out=y)  # guard against rounding at the very edge
     return y, float(-20 * np.log10(max(g.min(), 1e-9)))
+
+
+def _safe(name: str) -> str:
+    import re
+    return re.sub(r"[^\w.-]+", "_", name).strip("._") or "stem"
+
+
+@dataclass(frozen=True)
+class Track:
+    """One track's settings in a Mix (0.1.3)."""
+
+    name: str
+    gain_db: float = 0.0
+    mute: bool = False
+    solo: bool = False
+    bus: str | None = None                                  # None: the track is its own bus
+    automation: tuple[list[float], list[float]] | None = None
+    effects: tuple = ()                                     # nl.dsp effects, run before the volume
 
 
 class MixResult(Result):
@@ -534,20 +807,55 @@ class MixResult(Result):
     kind = "mix"
 
     def __init__(self, audio_: np.ndarray, sr: int, loudness: dict, gain_db: float, notes: list[str],
-                 events: pd.DataFrame):
+                 events: pd.DataFrame, layout: str = "stereo", stems: dict[str, np.ndarray] | None = None):
         self.audio, self.sr, self.loudness, self.gain_db, self.notes, self.events = audio_, sr, loudness, gain_db, notes, events
+        self.layout = layout
+        self.stems = stems or {}
 
-    def write_plan(self, path, *, bits: int = 24, overwrite: bool = False):
-        return audio.write_plan(self.audio, path, sr=self.sr, bits=bits, overwrite=overwrite)
+    def write_plan(self, path, *, bits: int = 24, overwrite: bool = False, codec: str | None = None):
+        """A plan to write the mix in its layout, the format chosen by the name (audio.write_plan): .wav, .aif,
+        .flac, .m4a (AAC, or codec="alac"), .aac, .mp3, .opus, .ac3 or .eac3. A lossy file's peaks are measured
+        after encoding and held under the theme's ceiling; a format that carries fewer channels (MP3: stereo)
+        gets the ITU fold-down, with a note."""
+        from pathlib import Path
+
+        from . import layouts
+        from .theme import get
+        x, notes = self.audio, []
+        most = audio.FORMAT_MAX.get(Path(path).suffix.lower())
+        if most is not None and layouts.get(self.layout).n > layouts.get(most).n:
+            x = layouts.convert(x, most, self.layout)
+            notes.append(f"{audio.OUT_FORMATS[Path(path).suffix.lower()]} carries at most {most}, so the "
+                         f"{self.layout} mix was folded down (ITU-R BS.775)")
+        lossy = Path(path).suffix.lower() in audio.LOSSY
+        plan = audio.write_plan(x, path, sr=self.sr, bits=bits, overwrite=overwrite, codec=codec,
+                                ceiling_db=get().ceiling_db if lossy else None)
+        plan.notes[:0] = notes
+        return plan
+
+    def stems_plan(self, folder, *, bits: int = 24, suffix: str = ".wav", overwrite: bool = False):
+        """A plan to write each bus as its own file (`dialogue.wav`, `music.wav`, ...) in `folder`, at the mix's
+        loudness gain. The limiter worked on the whole mix, so the stems are unlimited: summed, they are the mix
+        before its limiter, and a stem can peak above the ceiling. 32-bit float keeps every peak; the default
+        24 bits clips anything over 0 dBFS."""
+        from pathlib import Path
+
+        from .plan import Plan
+        if not self.stems:
+            raise ValueError("this mix has no stems: place clips on tracks first")
+        folder = Path(folder).expanduser()
+        plans = [audio.write_plan(st, folder / f"{_safe(b)}{suffix}", sr=self.sr, bits=bits, overwrite=overwrite)
+                 for b, st in self.stems.items()]
+        return Plan(f"write {len(plans)} stems", overwrite=overwrite, steps=[s for p in plans for s in p.steps])
 
     def _fields(self) -> dict:
-        return {"duration_s": len(self.audio) / self.sr, "sr": self.sr, "loudness": self.loudness,
+        return {"duration_s": len(self.audio) / self.sr, "sr": self.sr, "layout": self.layout, "loudness": self.loudness,
                 "gain_db": self.gain_db, "peak_db": audio.peak_db(self.audio), "notes": self.notes, "events": self.events}
 
     def __str__(self) -> str:
         L = self.loudness
         lufs = f"{L['integrated_lufs']:.1f} LUFS" if L["integrated_lufs"] is not None else "silent"
-        lines = [f"mix: {len(self.audio) / self.sr:.1f} s, {lufs}, peak {audio.peak_db(self.audio):.1f} dBFS, "
+        lines = [f"mix: {len(self.audio) / self.sr:.1f} s, {self.layout}, {lufs}, peak {audio.peak_db(self.audio):.1f} dBFS, "
                  f"{len(self.events)} placements, gain {self.gain_db:+.1f} dB"]
         lines += [f"  note: {n}" for n in self.notes]
         unl = self.events[self.events.licence.isna() & self.events.source.notna()] if len(self.events) else []

@@ -64,8 +64,9 @@ def test_manifest_two_readers(media, tmp_path):
 
 
 def test_review_two_readers(tmp_path):
-    from .conftest import ffmpeg, needs_ffmpeg  # noqa: F401
     import shutil
+
+    from .conftest import ffmpeg, needs_ffmpeg  # noqa: F401
     if not shutil.which("ffmpeg"):
         return
     out = tmp_path / "s.mp4"

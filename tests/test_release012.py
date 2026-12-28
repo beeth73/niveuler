@@ -224,6 +224,7 @@ def test_picture_fades_up_from_black_and_down_to_it(tmp_path):
 
 def test_trim_borders_cuts_a_mount_and_nothing_else():
     from PIL import Image, ImageDraw
+
     from niveuler._render import _border_box
     mounted = Image.new("RGB", (1000, 800), (8, 8, 8))
     painting = Image.effect_noise((900, 700), 60).convert("RGB")

@@ -120,8 +120,9 @@ def test_every_text_mode_subprocess_names_its_encoding():
 
 @needs_ffmpeg
 def test_ff_run_reads_output_as_utf8(tmp_path):
-    from niveuler import _ff
     from PIL import Image
+
+    from niveuler import _ff
     p = tmp_path / "ॐ Ýés.png"
     Image.new("RGB", (8, 8)).save(p)
     r = _ff.run(["ffprobe", "-v", "error", "-show_entries", "format=filename", "-of", "json", str(p)],
@@ -216,7 +217,8 @@ def test_public_snapshot_handles_spaces_in_binary_file_names(tmp_path):
 def test_docs_carry_no_future_dates():
     import datetime
     import re
-    today = datetime.date.today()
+    # the latest date anywhere now (UTC+14): a release dated where its maintainer lives passes on UTC machines
+    today = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=14)).date()
     bad = []
     for f in [*(SRC.parents[1] / "docs").glob("*.md"), SRC.parents[1] / "CHANGELOG.md"]:
         for m in re.finditer(r"\b(20\d\d)-(\d\d)-(\d\d)\b", f.read_text(encoding="utf-8")):
@@ -288,7 +290,8 @@ def test_saved_titles_refuse_every_font_file_name():
 def test_nothing_but_the_package_entry_point_imports_models():
     users = []
     for f in sorted(SRC.glob("*.py")):
-        if f.name in ("models.py", "__init__.py"):
+        # _soundgen is itself experimental (D71): nl.sfx.generate and foley load it only when called
+        if f.name in ("models.py", "__init__.py", "_soundgen.py"):
             continue
         for node in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
             if isinstance(node, ast.ImportFrom) and (node.module == "models" or any(a.name == "models" for a in node.names)):

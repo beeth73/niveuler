@@ -95,7 +95,9 @@ ITEMS = {"ids": {"type": "string", "minLength": 6},
                                                      {"type": "integer", "minimum": 1}],
                     "minItems": 2, "maxItems": 3}}
 CHOICES = {"snap": ["beat", "bar", "phrase"], "dissolve": ["", "phrase", "drop", "bar"],
-           "preset": ["", "instagram", "youtube", "broadcast", "master"]}
+           "preset": ["", "instagram", "youtube", "broadcast", "master", "cinema"],
+           "video": ["", "h264", "hevc", "av1", "vp9", "prores", "dnxhr", "ffv1"],
+           "audio": ["", "aac", "ac3", "eac3", "opus", "pcm"], "quality": ["", "high", "standard", "small"]}
 PATTERNS = {"language": r"^(auto|[a-z]{2,3}(-[A-Za-z0-9]{2,8})?)$"}
 NONEMPTY = {"ids"}
 
@@ -147,6 +149,7 @@ def find(folder: str, kind: str = "", path_contains: str = "", taken_after: str 
     """List files in a media folder, with their ids, kinds, capture times and sizes.
 
     Use when: you need to know what media exists, or need ids to pass to other tools.
+
     Args:
         folder: the media folder to look in (it is only read, never changed).
         kind: only this kind: "photo", "video", "audio" or "other". Empty for all.
@@ -167,6 +170,7 @@ def look(folder: str, ids: list | None = None, kind: str = "", path_contains: st
     """Make a numbered contact sheet of files and save it as a PNG you can open and view.
 
     Use when: you need to see photos or videos before choosing, or to show a person a selection.
+
     Args:
         folder: the media folder (only read).
         ids: file ids (or their first 6+ characters) to show. Leave empty to use the filters.
@@ -190,6 +194,7 @@ def measure(folder: str, ids: list) -> dict:
     """Measure photos: sharpness, brightness, saturation, crushed shadows, clipped highlights, colour cast.
 
     Use when: comparing photos for quality, or finding soft, dark or blown-out ones.
+
     Args:
         folder: the media folder (only read).
         ids: ids (or their first 6+ characters) of the photos to measure.
@@ -209,6 +214,7 @@ def drift(original: str, graded: str) -> dict:
     """Check whether a graded or edited photo still looks like its original, and say what went too far.
 
     Use when: after colour-correcting, upscaling or styling a still, before using it.
+
     Args:
         original: path to the original image.
         graded: path to the edited image (same framing).
@@ -221,6 +227,7 @@ def review(film: str) -> dict:
     """Review a rendered film: black stretches, flash cuts, long freezes, loudness and peak.
 
     Use when: after any render, before anyone watches it or it is posted.
+
     Args:
         film: path to the video file.
     """
@@ -233,6 +240,7 @@ def verify(manifest: str) -> dict:
 
     Use when: before posting or sharing a render, or to see if anything was re-exported. A manifest is written
     after rendering with `tl.manifest(film).save(path)` in Python, or `niveuler cut ... --manifest`.
+
     Args:
         manifest: path to the manifest JSON file.
     """
@@ -247,6 +255,7 @@ def transcribe(folder: str, id: str, language: str = "auto", words: bool = False
     """Transcribe the speech in a video or audio file on this machine, with timestamps.
 
     Use when: you need what is said and when, to find a line, cut on words or write subtitles.
+
     Args:
         folder: the media folder (only read).
         id: the file's id (or its first 6+ characters), from `find`.
@@ -265,6 +274,7 @@ def song(folder: str, id: str) -> dict:
     """Map a song for cutting: tempo, beat and bar times, phrase changes and drops, in seconds.
 
     Use when: you are placing cuts or sound effects on the music, or choosing which part of a song to use.
+
     Args:
         folder: the media folder (only read).
         id: the song's id (or its first 6+ characters), from `find`.
@@ -280,12 +290,15 @@ def song(folder: str, id: str) -> dict:
 
 @tool
 def propose_cut(folder: str, ids: list, song: str = "", song_start: float = 0.0, seconds: float = 2.0,
-                snap: str = "beat", dissolve: str = "", titles: list | None = None, preset: str = "") -> dict:
+                snap: str = "beat", dissolve: str = "", titles: list | None = None, preset: str = "",
+                recipe: str = "", look: str = "", letterbox: str = "", size: str = "", video: str = "",
+                audio: str = "", quality: str = "", narration: str = "") -> dict:
     """Propose an edit: shots in the given order cut to a song, with titles, plus an editor's review of it.
 
     Use when: you are asked to make or suggest a cut; this writes no media. Show the person the timeline and
     review, change it if asked, and hand back the timeline JSON: `nl.Timeline.load(json, from_agent=True).plan(path).apply()`
     renders it, and `to_otio` opens it in DaVinci Resolve.
+
     Args:
         folder: the media folder (only read).
         ids: photo and clip ids in cut order (from `find`; first 6+ characters are enough).
@@ -298,7 +311,30 @@ def propose_cut(folder: str, ids: list, song: str = "", song_start: float = 0.0,
             title stays on that shot (1 = the first), in after its start and out before its end.
         preset: optional: where the film is going, which sets frame, rate, fit and loudness: instagram (1080x1920
             reel, cropped to fill), youtube (1920x1080), broadcast (EBU R128), master (ProRes). Default 1920x1080.
+        recipe: optional: how the film looks and sounds, on top of the preset: film, trailer, documentary, noir,
+            vintage, music video, night or golden (a look, letterbox, fades and voice effects together).
+        look: optional colour grade by name: warm film, teal and orange, bleach bypass, cool night, golden hour,
+            faded, matte, vivid, black and white, noir, sepia (or neutral, for none).
+        letterbox: optional black bars to a shape: 2.39, 1.85, 2:1, 4:3 (or none).
+        size: optional frame: WIDTHxHEIGHT such as 1080x1350, or a named size such as 4:5, 1:1, 9:16,
+            instagram reel, youtube shorts, tiktok (a named size brings its frame rate and safe area).
+        video: optional video codec for the render: h264, hevc, av1, vp9, prores, dnxhr or ffv1.
+        audio: optional sound codec: aac, ac3, eac3, opus or pcm.
+        quality: optional: high, standard or small (how much a lossy encoder keeps).
+        narration: optional id of a voice recording in the folder, played from the start over the cut; the song
+            dips under it wherever it speaks.
     """
+    from . import grade as _grade
+    from .theme import RECIPES
+    if recipe and recipe not in RECIPES:
+        raise ToolError(f"no recipe called {recipe!r}; recipes are {', '.join(RECIPES)}")
+    if look and look.strip().lower() not in _grade.LOOKS:
+        raise ToolError(f"no look called {look!r}; looks are {', '.join(_grade.LOOKS)}")
+    if letterbox and letterbox.strip().lower() != "none":
+        try:
+            _grade.ratio(letterbox)
+        except ValueError as e:
+            raise ToolError(str(e)) from None
     from .timeline import Timeline
     lib = scan(folder)
     root = Path(lib.attrs["root"])
@@ -315,14 +351,38 @@ def propose_cut(folder: str, ids: list, song: str = "", song_start: float = 0.0,
                             f"[[\"My Year\", 0.5, 1]]; got {t!r}")
         pairs.append((t[0], float(t[1]), t[2] if len(t) == 3 else None))
     rows = _rows(lib, ids)            # in the order given
-    from .theme import theme as _theme
+    from .theme import size as _size
+    if size:
+        try:
+            _size(size)
+        except ValueError as e:
+            raise ToolError(str(e)) from None
+    voice = None
+    if narration:
+        vrow = _rows(lib, [narration]).iloc[0]
+        if vrow.kind not in ("audio", "video"):
+            raise ToolError(f"narration must be a sound file; {vrow.path} is a {vrow.kind}")
+        voice = root / vrow.path
     import contextlib
-    with _theme(preset) if preset else contextlib.nullcontext():
-        tl = Timeline()               # the preset's frame and rate, else the house default
-        return _propose(tl, lib, root, rows, song, song_start, seconds, snap, dissolve, pairs, preset)
+
+    from .theme import theme as _theme
+    extra = {"size": size} if size else {}
+    with _theme(preset or None, recipe=recipe or None, **extra) if (preset or recipe or size) \
+            else contextlib.nullcontext():
+        tl = Timeline()               # the preset's (or size's) frame and rate, else the house default
+        if look:
+            tl.grade(look)
+        if letterbox:
+            tl.letterbox(letterbox)
+        if voice is not None:
+            tl.narrate(voice)
+        export = {k: v for k, v in (("size", size), ("video", video), ("audio", audio), ("quality", quality)) if v}
+        return _propose(tl, lib, root, rows, song, song_start, seconds, snap, dissolve, pairs, preset, recipe,
+                        export)
 
 
-def _propose(tl, lib, root, rows, song, song_start, seconds, snap, dissolve, pairs, preset) -> dict:
+def _propose(tl, lib, root, rows, song, song_start, seconds, snap, dissolve, pairs, preset, recipe="",
+             export: dict | None = None) -> dict:
     for r in rows.itertuples():
         if r.kind not in ("photo", "video"):
             raise ToolError(f"{r.path} is {r.kind}; only photos and clips can be shots.")
@@ -342,10 +402,18 @@ def _propose(tl, lib, root, rows, song, song_start, seconds, snap, dissolve, pai
                         .replace("theme fit='cover' would crop it to fill", "preset instagram crops it to fill")
                         .replace("title(..., shot=n) keeps it on one shot",
                                  "a shot number as the third title item keeps it on one shot"))
-    load = "nl.Timeline.load(timeline, from_agent=True).plan(path).apply()"
+    export = export or {}
+    if export:                        # the export choices, each with the destination's default (0.1.3)
+        args = "".join([f", {preset!r}" if preset else ""] + [f", {k}={v!r}" for k, v in export.items()])
+        load = f"nl.Timeline.load(timeline, from_agent=True).export(path{args}).apply()"
+        wrap = f"with nl.theme(recipe={recipe!r}): {load}" if recipe else load
+    else:
+        load = "nl.Timeline.load(timeline, from_agent=True).plan(path).apply()"
+        wrap = (f"with nl.theme({preset or None!r}{f', recipe={recipe!r}' if recipe else ''}): {load}"
+                if preset or recipe else load)
     return {"timeline": tl.to_dict(), "summary": str(tl), "review": review,
             "notes": list(tl.notes) + tl._fitted_titles()[1],
-            "render_with": f"with nl.theme({preset!r}): {load}" if preset else load,
+            "render_with": wrap,
             "load_with": "nl.Timeline.load(timeline, from_agent=True)  # checks every value and file again"}
 
 
@@ -355,7 +423,7 @@ def _parse_doc(doc: str) -> tuple[str, str, dict[str, str]]:
     doc = inspect.cleandoc(doc or "")
     first = doc.splitlines()[0] if doc else ""
     # the whole "Use when" paragraph, up to a blank line or Args (QA round 3: only its first line reached agents)
-    use = re.search(r"^Use when:\s*(.+?)(?=\n\s*\n|\nArgs:|\Z)", doc, re.M | re.S)
+    use = re.search(r"^Use when:\s*(.+?)(?=\n\s*\n|\nArgs:|\Z)", doc, re.MULTILINE | re.DOTALL)
     args: dict[str, str] = {}
     if "Args:" in doc:   # an argument's description may run over several lines (newcomer re-test: cut at one line)
         name = None

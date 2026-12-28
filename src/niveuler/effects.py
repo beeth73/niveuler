@@ -28,8 +28,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import _color, _ff
-from . import _decode, _probe, cache, config, integrations
+from . import _color, _decode, _ff, _probe, cache, config, integrations
 from .plan import Plan, Step
 from .result import Result
 
@@ -73,6 +72,7 @@ class Layer(Result):
         return str(self.folder / "f_%04d.png")
 
     def frame(self, i: int) -> np.ndarray:
+        """Frame `i` of the layer as an RGBA array."""
         return _decode.image(self.frames[i])
 
     def _fields(self) -> dict:
@@ -188,17 +188,80 @@ def _video_info(path: Path) -> dict:
     return {"w": w, "h": hgt, "fps": fps, "dur": dur, "acodec": a.get("codec_name") if a else None}
 
 
-def _encoder(out: Path) -> list[str]:
+# Video encoders by codec (0.1.3): the first this FFmpeg has wins. Each quality (high, standard, small) has its own
+# setting; "high" is about what niveuler used before for H.264 (CRF 14), "small" is for sharing over slow links.
+VIDEO_ENCODERS: dict[str, list[tuple[str, dict[str, list[str]]]]] = {
+    "hevc": [("libx265", {q: ["-crf", c, "-preset", "medium", "-tag:v", "hvc1"] for q, c in
+                          (("high", "16"), ("standard", "22"), ("small", "28"))}),
+             ("hevc_videotoolbox", {q: ["-q:v", c, "-tag:v", "hvc1"] for q, c in
+                                    (("high", "75"), ("standard", "60"), ("small", "45"))})],
+    "av1": [("libsvtav1", {q: ["-crf", c, "-preset", "8"] for q, c in (("high", "24"), ("standard", "32"), ("small", "40"))}),
+            ("libaom-av1", {q: ["-crf", c, "-b:v", "0", "-cpu-used", "6", "-row-mt", "1"] for q, c in
+                            (("high", "24"), ("standard", "32"), ("small", "40"))})],
+    "vp9": [("libvpx-vp9", {q: ["-crf", c, "-b:v", "0", "-row-mt", "1", "-deadline", "good", "-cpu-used", "4"]
+                            for q, c in (("high", "20"), ("standard", "31"), ("small", "38"))})],
+}
+CONTAINER_CODECS = {".mp4": ("h264", "hevc", "av1"), ".m4v": ("h264", "hevc", "av1"),
+                    ".mov": ("prores", "dnxhr", "h264", "hevc"), ".mkv": ("ffv1", "h264", "hevc", "av1", "vp9"),
+                    ".webm": ("vp9", "av1"), ".gif": ("gif",), ".webp": ("webp",)}
+ANIMATED = (".gif", ".webp")       # pictures that move, without sound
+
+
+def video_codec(out: Path) -> str:
+    """The video codec for a file: the theme's, or the file type's own when the theme says auto (0.1.3). A codec
+    the container cannot carry is refused, naming the ones it can."""
+    from .theme import get
     ext = out.suffix.lower()
-    if ext == ".mov":    # master: ProRes 422 HQ, 10-bit, one generation
-        return ["-c:v", "prores_ks", "-profile:v", "3", "-pix_fmt", "yuv422p10le", "-vendor", "apl0", *_color.TAGS]
-    if ext in (".mp4", ".m4v"):
-        return [*_ff.h264(), "-pix_fmt", "yuv420p", "-movflags", "+faststart", *_color.TAGS]  # libx264 if present, else a fallback
-    if ext == ".mkv":
-        return ["-c:v", "ffv1", "-level", "3", "-pix_fmt", "yuv444p10le", *_color.TAGS]  # lossless
+    if ext not in CONTAINER_CODECS:
+        raise ValueError(f"write a film to {', '.join(CONTAINER_CODECS)}, not {ext or 'a name without an extension'!r}")
+    c = get().video_codec
+    if c == "auto" or ext in ANIMATED:
+        return CONTAINER_CODECS[ext][0]
+    if c not in CONTAINER_CODECS[ext]:
+        raise ValueError(f"a {ext} file cannot carry {c} video; it takes {', '.join(CONTAINER_CODECS[ext])}")
+    return c
+
+
+def _encoder(out: Path, *, draft: bool = False) -> list[str]:
+    from .theme import get
+    ext = out.suffix.lower()
     if ext in STILL_OUT:
         return ["-frames:v", "1"] + (["-pix_fmt", "rgb48be"] if ext in (".png", ".tif", ".tiff") else ["-q:v", "1"])
-    raise ValueError(f"write to .mov (ProRes master), .mp4, .mkv (lossless) or a still ({', '.join(sorted(STILL_OUT))})")
+    if ext not in CONTAINER_CODECS:
+        raise ValueError(f"write to .mov (ProRes master), .mp4, .mkv (lossless), .webm, .gif, .webp or a still "
+                         f"({', '.join(sorted(STILL_OUT))})")
+    if draft:                          # fast and small, to see a cut before the real render (0.1.3)
+        have = _ff.encoders()
+        fast = ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "30"] if "libx264" in have else _ff.h264()
+        return [*fast, "-pix_fmt", "yuv420p", *(["-movflags", "+faststart"] if ext in (".mp4", ".m4v", ".mov") else [])]
+    c = video_codec(out)
+    q = get().quality
+    mp4 = ["-movflags", "+faststart"] if ext in (".mp4", ".m4v", ".mov") else []
+    if c == "prores":                  # master: ProRes 422 HQ, 10-bit, one generation
+        return ["-c:v", "prores_ks", "-profile:v", "3", "-pix_fmt", "yuv422p10le", "-vendor", "apl0", *_color.TAGS]
+    if c == "dnxhr":                   # Avid's master codec: DNxHR HQX, 10-bit 4:2:2, any frame size
+        return ["-c:v", "dnxhd", "-profile:v", "dnxhr_hqx", "-pix_fmt", "yuv422p10le", *_color.TAGS]
+    if c == "ffv1":
+        return ["-c:v", "ffv1", "-level", "3", "-pix_fmt", "yuv444p10le", *_color.TAGS]  # lossless
+    if c == "h264":
+        enc = _ff.h264()
+        if q != "high" and enc[1] == "libx264":
+            enc = ["-c:v", "libx264", "-crf", {"standard": "20", "small": "26"}[q], "-preset", "slow"]
+        return [*enc, "-pix_fmt", "yuv420p", *mp4, *_color.TAGS]  # libx264 if present, else a fallback
+    if c == "gif":                     # the palette is made in the graph (see _render); no sound
+        return ["-c:v", "gif", "-loop", "0"]
+    if c == "webp":
+        if "libwebp_anim" not in _ff.encoders():
+            raise RuntimeError("this FFmpeg has no animated WebP encoder (libwebp_anim); write a .gif or .mp4, or "
+                               "install an FFmpeg built with libwebp")
+        return ["-c:v", "libwebp_anim", "-lossless", "0", "-q:v", {"high": "85", "standard": "75", "small": "60"}[q],
+                "-loop", "0", "-pix_fmt", "yuva420p"]
+    have = _ff.encoders()
+    for name, by_q in VIDEO_ENCODERS[c]:
+        if name in have:
+            return ["-c:v", name, *by_q[q], "-pix_fmt", "yuv420p", *mp4, *_color.TAGS]
+    raise RuntimeError(f"this FFmpeg has no {c.upper()} encoder ({', '.join(n for n, _ in VIDEO_ENCODERS[c])}); "
+                       f"choose another video_codec or install an FFmpeg built with one")
 
 
 def _audio(out: Path, acodec: str | None) -> list[str]:

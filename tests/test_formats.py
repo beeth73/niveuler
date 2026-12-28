@@ -160,6 +160,7 @@ def test_ffmpeg_refuses_a_url_and_times_out(tmp_path):
 
 def test_a_display_p3_photo_is_converted_to_srgb(tmp_path):
     from PIL import Image
+
     from niveuler import _color, _decode
     p3 = _p3_profile()
     if p3 is None:
@@ -186,8 +187,8 @@ def _p3_profile():
 @needs_ffmpeg
 def test_hdr_clips_become_rec709_and_outputs_are_tagged(tmp_path):
     import subprocess
-    from niveuler import _probe
-    from niveuler import _ff
+
+    from niveuler import _ff, _probe
     if "libx265" not in _ff.encoders():
         pytest.skip("no libx265 to make an HLG test clip")
     if not _ff.scale_converts_colour():
@@ -228,6 +229,7 @@ def test_no_imagemath_anywhere():
 def test_percent_in_a_still_name_is_not_a_frame_pattern(tmp_path):
     """Review finding 8: FFmpeg read a%d.jpg as a sequence and showed a1.jpg instead."""
     import subprocess
+
     from niveuler import _ff
     subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=red:s=64x48", "-frames:v", "1",
                     str(tmp_path / "a1.jpg")], check=True)

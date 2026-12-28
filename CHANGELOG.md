@@ -1,8 +1,113 @@
 # Changelog
 
-All notable changes are recorded here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow semantic versioning from 0.1.0; see docs/API.md for what each level of stability promises.
+All notable changes are recorded here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow semantic versioning from 0.1.0; see docs/project/API.md for what each level of stability promises.
 
-## [Unreleased]
+## [0.1.3] *Moonlight* - 2026-12-29
+
+**Name:** *Moonlight*. From 0.1.3 each release has a name, chosen by the maintainer, and its demo
+notebook is made on that theme.
+
+**In short:** one edit, mixed in 5.1 and delivered to a television (AC-3), a phone (stereo), headphones and a
+360-degree player; sound effects, EQ, compression and reverb in the mixer; colour looks, your own LUTs, letterbox bars
+and recipes; your own fonts and Google Fonts; any size and any common format, with narration and captions. A notebook,
+*A room of sound*, shows the sound in one short film, and *Moonlight* is remade with the rest.
+
+### Added: every screen and format
+- **Export with choices:** `tl.export("reel.mp4", "instagram reel")` makes the cut for one place. `size`, `fps`, `video`, `audio`, `quality` and `draft` change only what you give, and the theme in force stays as it was. The CLI (`--size`, `--video`, `--audio`, `--quality`, `--draft`) and the `propose_cut` agent tool take the same choices. `nl.exports()` lists them.
+- **Any size:** `nl.size("4:5")`, `"1080x1350"`, or one of 18 named shapes: Reels, Stories, Shorts, TikTok, LinkedIn, X, Facebook, a YouTube thumbnail, 21:9 ... (`nl.sizes()`). A named size brings its frame rate, fit and safe area.
+- **Safe areas:** titles, captions and burned subtitles stay clear of where an app draws its buttons and captions (`safe_area` in the theme, set by the named sizes and the instagram and youtube presets).
+- **Smart reframing:** `fit="smart"` crops a wide shot round its subject (a face, text, the busiest detail) instead of its middle (`nl.picture.focus`).
+- **Video formats:** HEVC and AV1 in .mp4, DNxHR in .mov, .webm (VP9 or AV1, with Opus), .gif and animated .webp, by the theme's `video_codec` and `quality`.
+- **Sound formats:** a cut's sound alone, or any array, as .wav, .aif, .flac, .m4a (AAC or Apple Lossless), .aac, .mp3, .opus, .ac3 or .eac3. Lossy files are measured after encoding and their peaks held under the ceiling; an MP3 of a 5.1 mix is folded down, with a note.
+- **Drafts:** `tl.plan("look.mp4", draft=True)` renders small and fast to see a cut first.
+- **Terminals that type:** `nl.terminal(lines, "clip.mp4")` makes a clip of commands typed and output scrolling, to cut like any clip.
+- `nl.picture.info(path)` says what a file's picture is (codec, frame, rate, length) without decoding it, as `nl.audio.info` does for sound. Unlike `nl.scan`, it doesn't mark the folder as originals, so a folder of renders can be listed and rendered into again.
+
+### Added: narration
+- **A voice over the cut:** `tl.narrate("voice.m4a", at=1.0)` places a recording on the dialogue track. The song dips under it only while it speaks. `subtitles=True` transcribes it on your machine and draws captions, and `tl.subtitles_plan("film.srt")` writes them as a file.
+- **J and L cuts:** `tl.add(clip, lead=1.0)` starts a clip's sound before its picture; `tail=` runs it on under the next shot.
+
+### Added: surround sound
+- **5.1 and 7.1, start to finish.** `set_theme(channels="5.1")` carries a layout through reading, mixing, measuring, limiting and writing. A 5.1 .mp4 has six AAC channels, and WAV and FLAC files name each speaker. Moving between layouts invents nothing: stereo stays in the front pair, mono goes to the centre, and folding down to stereo uses the ITU gains (`nl.layouts`).
+- **A `cinema` preset:** 5.1 at -24 LUFS and -2 dBTP, 24 fps, ProRes.
+- **Voices in the centre:** a clip marked `voice=True` plays from the centre speaker, as dialogue does in film.
+- **Sound placed in the room:** `pan=` puts a sound at an angle or a named place ("rear left", "behind"), or moves it along keyframes, with equal-power panning (`Mix.place`, `sfx.place`). A named place is that place in the room you mix for: "rear left" in 5.1 is the rear-left speaker itself.
+- **Delivery to a television:** AC-3 and E-AC-3 through the theme's `audio_codec`, with the dialogue level set to the film's loudness and the downmix levels set to niveuler's fold-down. A television's stereo then matches the stereo you checked.
+- **Delivery to stereo-only places:** the theme's `max_channels` folds a wider mix down before its loudness is set, so a 5.1 mix sent to Instagram arrives as stereo at -14 LUFS. A surround mix's stereo fold-down is held under the ceiling too (`protect_fold_down`).
+- **Headphones and 360-degree video** (`nl.spatial`): `binaural` renders a mix for headphones through a model head, and `ambisonics` makes first-order AmbiX. `encode` places one sound at any direction and height.
+- **The critic checks surround sound:** silent speakers, pairs out of phase, sound that cancels when folded to stereo, the LFE, and the fold-down's loudness and peak. `Review.channels` lists every speaker.
+
+### Added: the mixer and sound effects
+- **Tracks and buses:** `place(..., track=)`, and `Mix.track()` for volume, mute, solo, volume automation and the bus a track feeds. Each bus comes out as a stem (`stems_plan`); a rendered cut writes its music, dialogue, clips and effects stems (`Timeline.stems_plan`).
+- **Effects** (`nl.dsp`): EQ, high and low cuts, shelves, compressor, gate, de-esser, delay, and reverb with five rooms. Twelve named settings ("voice clarity", "podcast", "telephone", "far away" ...) need no knowledge of the knobs. Effects go on tracks, buses, a cut's tracks (`Timeline.effects`) or every cut (the theme's `dialogue_effects` and `music_effects`).
+- **Volume automation on a cut:** `Timeline.volume("music", times, gains_db)` rides a track's fader, for example to step the song back under a moment that should be heard. It saves with the timeline.
+- **Sound effects on a cut:** `Timeline.sound` places a file, a pack sound or a made sound so its hit lands on the time given, still or moving in the room. It saves with the timeline and has its own stem.
+- **Credits:** `nl.sfx.credits` names every sound used, with its licence: pack sounds, your own files and made sounds.
+- `nl.audio.info(path)` says what a file's sound is (codec, channels, speaker layout) without reading it.
+- **A room in the rear speakers:** `tl.room(-16, room="hall")` sends the reverb of the music and effects to the surrounds only, so a 5.1 film made from stereo sources surrounds the audience. It is its own stem.
+- **Your own head responses:** `nl.spatial.binaural(mix, "5.1", hrir=folder_or_sofa)` uses measured HRTFs instead of the model head (`nl.spatial.hrirs`).
+- **Sound effects the music hides** are named in the mix's notes, with their time.
+- *Experimental:* **sounds made by models.** `nl.sfx.generate("a door slams", seconds=3)` asks ElevenLabs, Stable Audio, or a server on your own machine (`nl.models.add(..., api=)`). `nl.sfx.foley(clip, ...)` makes sound for a shot's picture. Sounds are cached and placed by their hit, and their model, prompt and licence are credited. A non-commercial licence is warned about first, and a shot's picture leaves your machine only for an endpoint with `allow_media=True`.
+
+### Added: picture
+- **Colour looks** (`nl.grade`): twelve by name, with exposure, contrast, saturation, warmth, tint and strength. `Grade.preview` shows before and after. Grade a cut with `Timeline.grade()`, or every cut with the theme's `look`.
+- **Your own LUTs:** .cube files (3D and 1D) are checked, and refused with the reason when broken. A creative LUT goes on a cut (`tl.grade(lut=)`), and a camera's log LUT on its own shots (`tl.add(..., lut=)`). Any grade saves as a .cube, and `to_otio` writes it beside the .otio.
+- **Letterbox bars** to any shape: `Timeline.letterbox("2.39")`, or the theme's `letterbox`. A recipe's bars are left off a frame they would mostly cover, such as a vertical reel; bars you set yourself stay.
+- **Recipes:** `set_theme("youtube", recipe="film")` sets a look, bars, fades, still motion and voice effects on top of a destination. There are eight recipes, and `nl.recipes()` lists them. The `propose_cut` agent tool takes `recipe`, `look` and `letterbox`.
+- **One edit, many frames:** `Timeline.copy(size=...)` makes the same cut, with its titles and sounds, at another size, such as a 9:16 reel of a 16:9 film.
+
+### Added: fonts
+- **Your own fonts:** `nl.fonts.add()` takes a font file or a folder (.ttf, .otf, .ttc, .woff, .woff2). `keep=True` remembers it, and `nl.fonts.forget()` undoes it. A variable font becomes a real Regular and Bold, so a bold title is bold.
+- **Google Fonts:** `nl.fonts.google("Playfair Display")` fetches a family once, with its licence, and returns the name to use as `font=`. It is the only call that fetches fonts. Agents can use a fetched font but can't fetch one.
+- `niveuler fonts` lists fonts by where they came from, and adds, forgets or fetches them. `nl.fonts.available()` shows the same.
+
+### Added: documentation
+- Documentation laid out as Python's own is, built with Sphinx:
+  - a tutorial in eight chapters;
+  - how-to guides: your own media, destinations, exporting for any screen, narration, 5.1, sound effects, mixing, cinematic looks, fonts, subtitles, DaVinci Resolve and vision models;
+  - setup and usage;
+  - a reference page for every module;
+  - a glossary, and search.
+- Every example runs in the tests.
+- Two notebooks: *Moonlight* and *A room of sound*.
+
+### Changed
+- A sound effect's `attack` is its first hit (the first moment at 30% of its loudest), not its steepest rise: a knock of three thuds now lands by its first thud. Sound packs are measured again once.
+- `set_theme` checks every setting when it is set: a wrong `title_position`, `title_color`, `master`, frame size, frame rate, loudness or time is refused with the allowed values named, instead of failing later in a render.
+- The tests run in three tiers (CONTRIBUTING): a fast tier that leaves out the 20 slow tests and fails any
+  other test over 10 s, everything in parallel before a commit (pytest-xdist; 2 minutes instead of 4 on a 16 GB
+  laptop), and the notebooks before a release. CI runs everything with `-n auto`.
+
+- The repeat check compares each clip at three moments and in more detail, so two different terminals, or a terminal and an empty card of its colour, are no longer taken for the same picture; a true copy still matches.
+- The README's first cut is made for YouTube with its title kept on the first shot, so its review has nothing to look at.
+
+### Fixed
+- **Security review of 0.1.3** (QA 4.10, D80): `to_otio` no longer writes its grade over a `.cube` that is not
+  niveuler's own; LUT paths are escaped for FFmpeg, so a folder named "O'Brien" renders; the terminal clip and the
+  surround check stream FFmpeg under the same time limit as every other call; terminal clips are bounded;
+  `subtitles_plan` returns a plan instead of writing at once; generated sounds must be WAV, FLAC, Ogg or MP3; SOFA
+  head responses are checked before they are read; a failed sound write leaves no part file; a timeline an agent
+  proposes is checked against its folders before any file in it is measured.
+- Found by the code review that followed it: `picture.info` gives a phone clip filmed upright as upright, as
+  every render sees it; Foley's shot is cut with whichever H.264 encoder FFmpeg has, not only libx264; a sound
+  service's over-large reply is a clear `ModelError`; `nl.sound.Mix.place` checks pan keyframes with the timeline's
+  limits; room reverbs are made once per room and reused, and long reverbs convolve in fewer, fuller blocks.
+- The critic missed slow dissolves between dark pictures, so it counted too few shots (7 of 12 in the Moonlight trial); it now finds them, and a moving shot is not taken for one. A title fading in or out, a fade up from black and the first frames rising out of it are not taken for cuts either: Moonlight counts exactly 12 shots in all five of its versions.
+- `Timeline.dissolve()` with neither cuts nor `on=` did nothing, without a word, so a film meant to dissolve cut hard (Moonlight did, since 0.1.2). It is refused now, with the calls that do what was meant.
+- Ducking under two voices that overlap (a narration inside a clip's own speech) ended at the first voice's end, so the song came back up while someone was still speaking.
+- `Timeline.export` gave a timeline the theme's frame or frame rate when only the other was asked for (a 9:16 timeline exported with `fps=` came out 16:9). After an export, `stems_plan` and the notes work as after `plan`.
+- A room in the rear speakers could briefly cancel itself in the stereo fold-down (left and right reverbs were independent); the pair now shares half its reverb, so it stays wide and never opposite.
+- `narrate(subtitles=True)` without whisper.cpp left the voice on the timeline after failing; it changes nothing now, and the CLI says what is missing instead of a traceback.
+- A sound effect's loudness against the music is judged at its hit, so a riser that peaks late is no longer called "hard to hear" from its quiet start.
+- Exporting to OTIO notes what OTIO cannot carry: narration, captions, J and L cuts and the room.
+- A cut's notes repeated a quiet film's loudness, already explained by the mixer, as a problem "at 0.00 s"; a problem with the whole file is now named without a time, and an explained one is not repeated.
+- A title placed on a shot with no time given filled the shot, as documented, but its note quoted a time that was never asked for.
+- A sound pack's `LICENCES.txt` written as `door.wav: CC-BY 4.0, by A. Foley` was not read, so its sounds had no licence; that form is read now, as well as the spaced columns.
+- Placing many sounds on a long mix grew slower with every one, because each placement summed the whole mix.
+- A bold title in an installed variable font (macOS ships several, such as Playfair Display) was drawn in its Regular; the Bold is now made from the variable font once and used.
+- `niveuler mcp --help` started the server and waited for input; it now prints help, as `niveuler doctor --help` does too.
+- The critic judged every film against -14 LUFS and -1 dBTP, so a `broadcast` film at its own -23 LUFS was reported as a loudness problem; it now uses the theme's loudness and ceiling unless `Rules` says otherwise, and skips loudness when the theme leaves the level alone.
+- The critic failed on a sound-only file (it always asked for a picture); a WAV or FLAC mix now gets the sound checks.
 
 ## [0.1.2] - 2026-12-27
 
@@ -93,7 +198,7 @@ The first release, an alpha. Models and outside connectors are experimental: tes
 - House style set once: `nl.set_theme(...)`, `with nl.theme(...)`; mixes default to -14 LUFS.
 - `nl.example(...)`: example clip, song, photos and folder made locally, for docs and tests.
 - One-line calls `nl.title`, `nl.subtitle`, `nl.light`, returning plans.
-- `docs/LANDSCAPE.md`: what other tools do well and what niveuler took.
+- `docs/project/LANDSCAPE.md`: what other tools do well and what niveuler took.
 - `niveuler.fonts` and `niveuler.text`: titles, captions and subtitles in any language and script (Indic conjuncts, Arabic and Hebrew right to left, CJK by language, colour emoji, mixed scripts on one line), using installed fonts on any system; readable title cards by default; SRT/WebVTT export and language-tagged subtitle tracks without re-encoding.
 - `docs/overview.png`: a one-page picture of what niveuler does.
 - `niveuler.models`: ask any model endpoint (OpenAI-compatible or Anthropic) about your media, local endpoints first; cloud endpoints get pictures only with `allow_media=True`; keys stay in environment variables; answers cached.
@@ -109,7 +214,7 @@ The first release, an alpha. Models and outside connectors are experimental: tes
 - `sound.Mix`: a stereo bus with placements, equal-power fades and dB curves for rises and dips; `render(target_lufs=-14)` sets loudness by EBU R128 and keeps sample peaks under -1 dBFS, saying so when it had to hold back. Every placement is recorded with its source and licence, and unlicensed sources are called out.
 - `integrations.available()`: detects FFmpeg, Whisper (whisper.cpp and a model), Blender, DaVinci Resolve's scripting module and yt-dlp, with versions, roles, network use and enabled state. Downloaders stay off until `NIVEULER_ENABLE` lists them.
 - `speech.transcribe(file)`: local transcripts with timestamps (segments or one row per word) using whisper.cpp, cached by file content; nothing leaves the machine. Also an agent tool, `transcribe`.
-- `docs/ROADMAP.md` and decision D17: niveuler as the safety and memory layer and the hub for FFmpeg, Whisper, Blender, Resolve, SFX, VFX and source plugins.
+- `docs/project/ROADMAP.md` and decision D17: niveuler as the safety and memory layer and the hub for FFmpeg, Whisper, Blender, Resolve, SFX, VFX and source plugins.
 - Optional progress bars (tqdm, `pip install niveuler[progress]`) on `scan`, `picture.measure_all` and `look`, shown only when a terminal is attached; `NIVEULER_PROGRESS=1/0` forces them on or off.
 - `niveuler.tools`: six agent tools (`find`, `look`, `measure`, `drift`, `review`, `verify`) with `describe()` (JSON schemas from the docstrings) and `call()` (JSON in, JSON out, explained errors instead of exceptions). Contact sheets made by tools are saved in the cache, never in the media folder.
 - `nl.look(rows)`: a numbered contact sheet of any slice of the media table (photos, a frame from each video, placeholders for audio and unreadable files). Shows itself in Jupyter, lists `#n short-id path` as text, gives PNG bytes for agents, and saves through a plan.
@@ -119,11 +224,11 @@ The first release, an alpha. Models and outside connectors are experimental: tes
 ### Changed
 - Models (`nl.models`) and outside connectors (`nl.mcp.connect`, Canva) marked experimental, with what is and isn't tested written down; tests keep the rest of niveuler independent of them (D55). Version 0.1.0.
 - Written `import niveuler as nl`, and the accessor is `lib.nl` (it was `nv`); the README says how to say the name and where it comes from (D53).
-- Documentation sorted for going public (D51): a new README (install per system, a diagram, a docs table), `docs/HOW_IT_WORKS.md` with Mermaid diagrams of the design, the docs site draws them, and one changelog section per kind.
+- Documentation sorted for going public (D51): a new README (install per system, a diagram, a docs table), `docs/project/HOW_IT_WORKS.md` with Mermaid diagrams of the design, the docs site draws them, and one changelog section per kind.
 - `Drift` text starts with "looks natural:" or "went too far:".
 - Saved manifests now include `"kind": "manifest"`.
 - Critique issues carry a `severity`: "look" for things that may be intended (dips to black), "problem" for flash cuts, freezes, loudness and peak. `Review.problems` lists only the problems; `Review.ok` ignores "look" items.
-- `docs/TRIALS.md`: the first run on real material (the year-end film, v38).
+- `docs/project/TRIALS.md`: the first run on real material (the year-end film, v38).
 - `nl.Manifest`: a record of a cut. Shots point at files by content hash, with timeline position, source in and out points, track, recipe and note; outputs are recorded with SHA-256 and size. `save`/`load` as JSON, `verify()` re-hashes outputs, `resolve(lib)` finds each shot's file again after renames, and `manifest.diff(a, b)` lists shots added, removed, moved, re-timed or re-graded.
 - `critique.review(film)`: one FFmpeg pass that reports black stretches mid-film, shots under 0.6 s, freezes over 8 s, integrated loudness against −14 LUFS and true peak over −1 dB. Returns a written verdict, an `issues` table and a `shots` table. All limits are in `critique.Rules`.
 - `picture.measure(image)`: sharpness, median brightness, saturation, crushed shadows, clipped highlights and colour cast, all measured at a 1024 px long side.
@@ -132,7 +237,7 @@ The first release, an alpha. Models and outside connectors are experimental: tes
 - `nl.scan(folder)`: the media table. One row per file with a SHA-256 `id`, relative `path`, `kind` (photo, video, audio, other), size, modification time, capture time, pixel size (after EXIF rotation), fps, duration, codecs, sample rate and channels. Unreadable files get an `error` instead of stopping the scan. Hidden files are skipped.
 - Catalog cache in `~/.cache/niveuler` (or `$NIVEULER_CACHE`), stored as JSON; a rescan only rehashes files whose size or modification time changed.
 - Safety check: a scan refuses to run if the cache would sit inside the scanned folder, before creating anything.
-- Project skeleton: `pyproject.toml`, package `niveuler`, test setup, README, this changelog and `docs/DECISIONS.md`.
+- Project skeleton: `pyproject.toml`, package `niveuler`, test setup, README, this changelog and `docs/project/DECISIONS.md`.
 
 ### Fixed
 - Pictures between 200 and 400 MP, which niveuler allows, no longer print Pillow's "decompression bomb" warning; over 400 MP is still refused (D57).

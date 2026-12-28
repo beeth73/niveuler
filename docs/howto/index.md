@@ -1,0 +1,21 @@
+# How-to guides
+
+Each guide takes one job from start to finish. They assume the [tutorial](../tutorial/index.md); the
+[library reference](../library/index.md) has every argument.
+
+```{toctree}
+:maxdepth: 1
+
+own-media
+destinations
+export
+narration
+cinematic
+surround
+mixing
+sound-effects
+subtitles
+fonts
+resolve
+models
+```

@@ -15,6 +15,7 @@ corrected original, a natural grade stayed within a few percent. `drift` makes t
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageOps
@@ -55,6 +56,54 @@ def load(src, max_side: int | None = MEASURE_SIDE) -> np.ndarray:
         a = np.asarray(Image.fromarray((a * 255 + 0.5).astype(np.uint8)).resize(size, Image.Resampling.LANCZOS),
                        dtype=np.float32) / 255.0
     return a
+
+
+def focus(src, *, at: float | None = None) -> tuple[float, float]:
+    """Where a picture's subject is, as (x, y) fractions of its width and height (0.5, 0.5 is the middle), for
+    reframing a wide shot into a tall frame (theme fit="smart", 0.1.3). The largest face when face scoring is set
+    up (niveuler[faces] and the YuNet model); otherwise the centre of the busiest detail (text on a terminal, a
+    figure against sky), found from the picture's edges, pulled gently toward the middle so a stray bright edge
+    does not swing the crop. `at` reads that second of a video."""
+    if at is not None:
+        from . import _ff
+        r = _ff.run(["ffmpeg", "-v", "error", "-nostdin", "-ss", f"{max(0.0, at):.3f}", "-i", str(src), "-frames:v",
+                     "1", "-vf", "scale=320:-2", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True)
+        from .effects import _video_info
+        info = _video_info(Path(src).expanduser().resolve())
+        h = round(320 * info["h"] / info["w"] / 2) * 2
+        if r.returncode != 0 or len(r.stdout) < 320 * h * 3:
+            return (0.5, 0.5)
+        a = np.frombuffer(r.stdout[:320 * h * 3], np.uint8).reshape(h, 320, 3).astype(np.float32) / 255.0
+    else:
+        a = load(src, 320)
+    try:
+        from . import scoring
+        if scoring.faces_status()[0]:
+            d = scoring._detector()
+            rgb = (a * 255).astype(np.uint8)
+            d.setInputSize((rgb.shape[1], rgb.shape[0]))
+            _, found = d.detect(np.ascontiguousarray(rgb[..., ::-1]))
+            if found is not None and len(found):
+                f = max(found, key=lambda f: f[2] * f[3])
+                return (float((f[0] + f[2] / 2) / rgb.shape[1]), float((f[1] + f[3] / 2) / rgb.shape[0]))
+    except Exception:
+        pass
+    g = luma(a)
+    e = np.zeros_like(g)
+    e[1:-1, 1:-1] = np.hypot(g[1:-1, 2:] - g[1:-1, :-2], g[2:, 1:-1] - g[:-2, 1:-1])
+    if float(e.max()) < 1e-3:
+        return (0.5, 0.5)
+    from PIL import ImageFilter
+    k = max(2, min(g.shape) // 12)
+    e = np.asarray(Image.fromarray((e / e.max() * 255).astype(np.uint8)).filter(ImageFilter.BoxBlur(k)), np.float32)
+    e = np.where(e >= np.percentile(e, 85), e, 0.0)        # the busiest sixth of the picture
+    h, w = e.shape
+    yy, xx = np.mgrid[0:h, 0:w]
+    e *= np.exp(-(((xx / w - 0.5) / 0.6) ** 2 + ((yy / h - 0.5) / 0.6) ** 2))   # a gentle pull to the middle
+    total = float(e.sum())
+    if total <= 0:
+        return (0.5, 0.5)
+    return (float((e * xx).sum() / total / w), float((e * yy).sum() / total / h))
 
 
 def luma(a: np.ndarray) -> np.ndarray:
@@ -184,3 +233,27 @@ def measure_all(lib, *, columns=("sharpness", "luma_median", "saturation", "crus
         for c in columns:
             out.at[i, c] = m[c]
     return out
+
+
+def info(path) -> dict:
+    """What a file's picture is, without decoding it or marking its folder (0.1.3): codec, width, height, frame
+    rate and length. `{"codec": "h264", "width": 1080, "height": 1920, "fps": 25.0, "seconds": 116.3}`; None values
+    where it has none (a sound file). The picture's partner of `nl.audio.info`; `nl.scan` is for folders of
+    originals, and protects what it scans."""
+    from ._probe import _rate, ffprobe
+    path = Path(path).expanduser()
+    if not path.is_file():
+        raise FileNotFoundError(path)
+    d = ffprobe(path)
+    v: dict = next((s for s in d.get("streams", []) if s.get("codec_type") == "video"
+                    and not (s.get("disposition") or {}).get("attached_pic")), {})
+    dur = d.get("format", {}).get("duration") or v.get("duration")
+    fps = _rate(v.get("avg_frame_rate")) or _rate(v.get("r_frame_rate"))
+    w, h = v.get("width"), v.get("height")
+    side = v.get("side_data_list") or []
+    rot = next((int(float(s.get("rotation", 0))) for s in side if "rotation" in s), 0)
+    rot = int(float((v.get("tags") or {}).get("rotate", rot)))
+    if w and h and abs(rot) % 180 == 90:                  # a phone clip filmed upright: as every render sees it
+        w, h = h, w
+    return {"codec": v.get("codec_name"), "width": w, "height": h,
+            "fps": round(fps, 3) if fps else None, "seconds": round(float(dur), 3) if dur else None}

@@ -22,6 +22,9 @@ import pandas as pd
 
 @pd.api.extensions.register_dataframe_accessor("nl")
 class MediaAccessor:
+    """niveuler's `.nl` accessor on a media table from `nl.scan`: `lib.nl.timeline(...)`, `lib.nl.copies()`,
+    `lib.nl.scores()` and the rest. It works on any table with `path` and `kind` columns, filtered or not.
+    """
     def __init__(self, df: pd.DataFrame):
         if "path" not in df.columns or "kind" not in df.columns:
             raise AttributeError("lib.nl works on a table from nl.scan (it needs 'path' and 'kind' columns)")
@@ -35,6 +38,7 @@ class MediaAccessor:
         return Path(root)
 
     def paths(self) -> list[Path]:
+        """The rows' files as absolute paths, in table order."""
         root = self._root()
         return [root / p for p in self._df["path"]]
 
@@ -58,7 +62,9 @@ class MediaAccessor:
     def _prints(self) -> dict:
         """A 32x18 grey thumbnail of each photo and clip (the middle frame), cached by file id."""
         import json
+
         import numpy as np
+
         from . import _decode, cache
         from .effects import _frame_at
         store = cache.root() / "prints.json"
@@ -175,6 +181,7 @@ class MediaAccessor:
         return pd.Series(out, name="score", dtype=float)
 
     def look(self, **kw):
+        """A numbered contact sheet of these rows; the same as `nl.look(rows, **kw)`."""
         from .look import look
         return look(self._df, **kw)
 

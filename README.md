@@ -1,6 +1,6 @@
 # niveuler
 
-**Personal films as data, for people and AI agents.** Your media folder becomes a pandas table. A cut becomes a timeline you can print, diff and open in DaVinci Resolve. Titles work in any language and script, the sound lands at a measured loudness, and a critic reviews the result. Everything runs on your own machine.
+**Personal films as data, for people and AI agents.** Your media folder becomes a pandas table. A cut becomes a timeline you can print, diff and open in DaVinci Resolve. Titles work in any language and script, the sound is mixed in stereo or 5.1 at a measured loudness, and one edit is delivered to every screen it is going to: a television, a phone, headphones. A critic reviews the result. Everything runs on your own machine.
 
 <table>
 <tr><td>Testing</td><td>
@@ -21,7 +21,7 @@
 
 *niveuler* is said "nee-vu-ler". It comes from the French *niveler*, "to level", with its middle e turned into "eu" (niv·eu·ler). It is written in code as `import niveuler as nl`.
 
-Status: alpha (0.1.2). Names marked stable in the [public API](https://github.com/beeth73/niveuler/blob/main/docs/API.md) are meant to last; models and connectors are experimental; everything else may still change.
+Status: alpha (0.1.3, *Moonlight*). Names marked stable in the [public API](https://github.com/beeth73/niveuler/blob/main/docs/project/API.md) are meant to last; models and connectors are experimental; everything else may still change.
 
 ## Install
 
@@ -54,12 +54,12 @@ Without FriBiDi, titles in those scripts are refused rather than drawn wrongly. 
 import niveuler as nl
 
 lib = nl.scan("~/Movies/MyYear/media")            # one row per file, a pandas DataFrame
-nl.look(lib[lib.kind == "photo"].head(24))        # a numbered contact sheet
+nl.look(lib[lib.kind == "photo"].head(24))        # a numbered contact sheet (shown in a notebook; .save() it in a script)
 nl.picture.drift("fort.jpg", "fort_graded.png")   # did the grade go too far?
 print(nl.critique.review("film.mp4"))             # what a careful viewer would object to
 ```
 
-Results print in words for people (`str()`) and turn into JSON for code (`to_dict()`); measurements such as `nl.picture.measure` are plain dictionaries. No examples need your own footage: `nl.example("clip" | "song" | "photo" | "portrait" | "folder")` makes sample media on your machine. Lost? `nl.help()` maps what niveuler can do, `nl.help("cut")` opens one topic, and `niveuler help cut` does the same in a terminal.
+Results print in words for people (`str()`) and turn into JSON for code (`to_dict()`); measurements such as `nl.picture.measure` are plain dictionaries. These four lines are for your own files; the rest of this page and the tutorial need none: `nl.example("clip" | "song" | "photo" | "portrait" | "folder")` makes sample media on your machine. Lost? `nl.help()` maps what niveuler can do, `nl.help("cut")` opens one topic, and `niveuler help cut` does the same in a terminal.
 
 ## Make a cut
 
@@ -68,13 +68,17 @@ Try it now, on sample media niveuler makes for you:
 ```python
 import niveuler as nl
 
+nl.set_theme("youtube")                                  # where it is going: 1920x1080, other shapes over a soft fill
 lib = nl.scan(nl.example("folder"))                      # two photos, a clip and a song, made on your machine
 tl = lib.nl.timeline(song=nl.example("song"), seconds=2) # cut on the song's beat
-tl.title("My Year", at=0.5)
-print(tl.review())                                       # an editor's notes before rendering
+tl.title("My Year", shot=1)                              # kept on the first shot
+print(tl.review())                                       # an editor's notes before rendering: nothing to look at
 tl.plan("cut.mp4").apply()                               # one encode
 print(tl.check("cut.mp4"))                               # the finished file, measured
+tl.export("reel.mp4", "instagram reel").apply()          # the same edit for a phone, 9:16, clear of the app's buttons
 ```
+
+`nl.exports()` lists every destination: presets such as `"cinema"`, named sizes such as `"instagram reel"` and `"4:5"`, and the export choices. An output ending in `.gif` makes a GIF for a README.
 
 On your own folder, the same with your house style and pandas filters:
 
@@ -99,7 +103,7 @@ The same from a terminal:
 niveuler cut ~/Movies/MyYear/media --song song.mp3 --from 31 --for instagram --mix --pace --title "My Year" -o cut.mp4
 ```
 
-One call for the common jobs, each returning a plan you read before `apply()`:
+One call for the common jobs on your own files, each returning a plan you read before `apply()` (try them on `nl.example("clip")`):
 
 ```python
 nl.title("clip.mp4", "सह्याद्री, पावसात").apply()          # a title over a clip
@@ -107,11 +111,24 @@ nl.subtitle("talk.mp4", burn=True).apply()               # transcribed on this m
 nl.light("IMG_0412.RW2", "glint").apply()                # real light from Blender, laid on top
 ```
 
+## Sound for every room
+
+The same timeline can be mixed in 5.1 for a television, with an AC-3 track, a room round the audience in the rear speakers, and a fold-down that stays clear in stereo. `nl.spatial.binaural` turns that mix into one for headphones, and narration, sound effects and J and L cuts go on their own tracks:
+
+```python
+nl.set_theme("cinema", audio_codec="ac3")                # 5.1, for a television (the cut keeps its frame size and rate)
+tl.room(-16, room="hall")                                # the room, in the rear speakers
+tl.plan("film-5.1.mp4").apply()
+print(nl.critique.review("film-5.1.mp4"))                # surround checks too: rears out of phase, a silent centre to look at
+```
+
+The [surround guide](https://github.com/beeth73/niveuler/blob/main/docs/howto/surround.md), [narration](https://github.com/beeth73/niveuler/blob/main/docs/howto/narration.md) and [exporting for any screen](https://github.com/beeth73/niveuler/blob/main/docs/howto/export.md) go further.
+
 ## A whole film, step by step: Moonlight
 
-<a href="https://github.com/beeth73/niveuler/blob/main/docs/notebooks/moonlight.ipynb"><img alt="The opening of Moonlight: Harpignies' Moonrise with the title" src="https://raw.githubusercontent.com/beeth73/niveuler/main/docs/notebooks/moonlight.png" width="640"></a>
+<a href="https://github.com/beeth73/niveuler/blob/main/docs/notebooks/moonlight.ipynb"><img alt="The title page of Moonlight in English, Marathi and Japanese, over Harpignies' Moonrise" src="https://raw.githubusercontent.com/beeth73/niveuler/main/docs/notebooks/moonlight.png" width="640"></a>
 
-Eleven moonlit paintings from The Met's Open Access collection, cut to a public-domain recording of the *Adagio sostenuto* from Beethoven's *Moonlight* Sonata. [The notebook](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/moonlight.ipynb) does all of it, with a note before every step. It fetches the paintings and the recording, linking every file and printing the commands to fetch them by hand. It cuts on the harmony, because the movement has no beat, and adds dissolves, slow push-ins, titles and credits. It trims the black mounts from the museum photographs, then renders the film, checks it and makes a 9:16 reel from the same cut. [moonlight.html](https://raw.githubusercontent.com/beeth73/niveuler/main/docs/notebooks/moonlight.html) is the same notebook as one offline page, with the film playable at the top: download it and open it in a browser.
+*Moonlight* is the name of 0.1.3, and its film. Eleven moonlit paintings from The Met's Open Access collection, cut to a public-domain recording of the *Adagio sostenuto* from Beethoven's *Moonlight* Sonata. [The notebook](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/moonlight.ipynb) does all of it, with a note before every step. It fetches the paintings, the recording and three Google Fonts, linking every file and printing the commands to fetch them by hand. It cuts on the harmony, because the movement has no beat, with a slow dissolve at every cut, push-ins, gallery labels and credits, and a title page in three scripts: *Moonlight*, चंद्रप्रकाश and 月光. Then it renders the film, checks it, and delivers the same cut to YouTube, a reel, a 4:5 post and the web, in 5.1 with a hall round the audience, and for headphones. Each release from now on has a name, and a notebook made on its theme. [moonlight.html](https://raw.githubusercontent.com/beeth73/niveuler/main/docs/notebooks/moonlight.html) is the same notebook as one offline page, with the film playable at the top: download it and open it in a browser.
 
 ```bash
 pip install niveuler jupyterlab
@@ -127,7 +144,7 @@ jupyter lab moonlight.ipynb
 4. **`tl.plan(path)`** says what will be written; **`apply()`** renders it with one encode.
 5. **`tl.check(path)`** measures the finished file (loudness, flashes, black, freezes); **`tl.to_otio()`** opens the cut in DaVinci Resolve.
 
-Pictures are joined in FFmpeg and sound is mixed in numpy, so loudness is measured, not guessed. Long cuts render in lossless pieces, and the film is encoded lossily once. Colour is managed: ICC profiles are read, HDR is brought to SDR where FFmpeg can, and output is tagged BT.709. When the result falls short of a target (a quiet song that cannot reach -14 LUFS without clipping, say), a note says so. [How it works](https://github.com/beeth73/niveuler/blob/main/docs/HOW_IT_WORKS.md) has the parts, the render, the write rules and the agent safety boundary, with diagrams.
+Pictures are joined in FFmpeg and sound is mixed in numpy, so loudness is measured, not guessed. Long cuts render in lossless pieces, and the film is encoded lossily once. Colour is managed: ICC profiles are read, HDR is brought to SDR where FFmpeg can, and output is tagged BT.709. When the result falls short of a target (a quiet song that cannot reach -14 LUFS without clipping, say), a note says so. [How it works](https://github.com/beeth73/niveuler/blob/main/docs/project/HOW_IT_WORKS.md) has the parts, the render, the write rules and the agent safety boundary, with diagrams; [Why niveuler, if FFmpeg exists](https://github.com/beeth73/niveuler/blob/main/docs/project/WHY_NOT_FFMPEG.md) says what it adds to FFmpeg, layer by layer.
 
 ## Use it from an AI agent
 
@@ -143,11 +160,11 @@ tools.describe()                                   # tool names, descriptions, J
 tools.call("find", {"folder": "~/Movies/MyYear/media", "kind": "photo", "limit": 5})
 ```
 
-The tools find, look, measure, review, transcribe, map songs and propose cuts. They take JSON and return JSON, and mistakes come back as explained errors, never exceptions. An agent reads only your media folders (Movies, Videos, Pictures, Music, or the ones you set with `nl.config.set_media_roots`). It never writes your files: a proposed cut is JSON that you choose to render.
+The nine tools find, look, measure, compare a grade with its original (drift), review, verify a film against its manifest, transcribe, map songs and propose cuts. They take JSON and return JSON, and mistakes come back as explained errors, never exceptions. An agent reads only your media folders (Movies, Videos, Pictures, Music, or the ones you set with `nl.config.set_media_roots`). It never writes your files: a proposed cut is JSON that you choose to render.
 
 ## Models and connectors (experimental)
 
-> **Experimental.** Asking models about your media, and connecting to outside MCP servers such as Canva, work against test servers, and asking models has worked against a real local vision model (llama.cpp); neither has been tried against cloud models or the real Canva service yet. They may change in any release. Nothing else in niveuler depends on them. [What is and isn't tested](https://github.com/beeth73/niveuler/blob/main/docs/API.md#what-experimental-means-for-models-and-connectors).
+> **Experimental.** Asking models about your media, and connecting to outside MCP servers such as Canva, work against test servers, and asking models has worked against a real local vision model (llama.cpp); neither has been tried against cloud models or the real Canva service yet. They may change in any release. Nothing else in niveuler depends on them. [What is and isn't tested](https://github.com/beeth73/niveuler/blob/main/docs/project/API.md#what-experimental-means-for-models-and-connectors).
 
 ```python
 nl.models.add("local", "http://localhost:11434/v1", model="qwen2.5vl")   # Ollama, LM Studio, vLLM...
@@ -157,7 +174,7 @@ nl.mcp.add_connector("canva", preset="canva")                           # sign-i
 
 ## What niveuler promises
 
-Tests enforce each of these; [QA.md](https://github.com/beeth73/niveuler/blob/main/docs/QA.md) lists them all.
+Tests enforce each of these; [QA.md](https://github.com/beeth73/niveuler/blob/main/docs/project/QA.md) lists them all.
 
 1. **Your originals are never written.** Anything that writes is planned first and refused inside a folder you have scanned, however its name is spelled.
 2. **One lossy encode.** Intermediates are lossless; the finished file is checked against its plan.
@@ -167,20 +184,20 @@ Tests enforce each of these; [QA.md](https://github.com/beeth73/niveuler/blob/ma
 
 ## Documentation
 
-| Page | What it holds |
+The documentation is laid out as Python's own is, and built with Sphinx: `python -m sphinx -b html docs docs/_build/html`
+(after `pip install "niveuler[docs]"`) makes the whole site, with a search and an index of every function. Until it is
+published as a site, its pages read on GitHub too:
+
+| Part | What it holds |
 |---|---|
-| [The overview, box by box](https://github.com/beeth73/niveuler/blob/main/docs/OVERVIEW.md) | The picture above, explained technically |
-| [How it works](https://github.com/beeth73/niveuler/blob/main/docs/HOW_IT_WORKS.md) | The design, with diagrams |
-| [Gallery](https://github.com/beeth73/niveuler/blob/main/docs/gallery.md) | Titles, contact sheets, scores and a review, made from the examples |
-| [Moonlight notebook](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/moonlight.ipynb) | A whole film from The Met's paintings and Beethoven, step by step, cut on the harmony and checked |
-| [Public API](https://github.com/beeth73/niveuler/blob/main/docs/API.md) | Which names are stable, and how they change |
-| [Quality criteria](https://github.com/beeth73/niveuler/blob/main/docs/QA.md) | Rules the code may never break, output targets, the release checklist |
-| [Decisions](https://github.com/beeth73/niveuler/blob/main/docs/DECISIONS.md) | Every behaviour, with the reason and the evidence |
-| [Trials](https://github.com/beeth73/niveuler/blob/main/docs/TRIALS.md) | Measurements on real and generated material |
-| [Critique](https://github.com/beeth73/niveuler/blob/main/docs/CRITIQUE.md) | Weaknesses found by reviews, and what became of each |
-| [Roadmap](https://github.com/beeth73/niveuler/blob/main/docs/ROADMAP.md) | What is done and what is next |
-| [Other tools](https://github.com/beeth73/niveuler/blob/main/docs/LANDSCAPE.md) | What niveuler learned from MoviePy, Remotion, seaborn and others |
-| [Changelog](https://github.com/beeth73/niveuler/blob/main/CHANGELOG.md) | Every notable change |
+| [Tutorial](https://github.com/beeth73/niveuler/blob/main/docs/tutorial/index.md) | Start here: niveuler step by step, on sample media; every example runs as written |
+| [How-to guides](https://github.com/beeth73/niveuler/blob/main/docs/howto/index.md) | One job each: your own media, destinations, exporting for any screen, narration, cinematic looks, 5.1 sound, mixing, sound effects, subtitles, fonts, Resolve, models |
+| [Setup and usage](https://github.com/beeth73/niveuler/blob/main/docs/using/index.md) | Installing, the `niveuler` command, configuration, troubleshooting |
+| Library reference | Every module, class and function, made from the docstrings (in the built site; `nl.help` and `help()` in Python) |
+| [Glossary](https://github.com/beeth73/niveuler/blob/main/docs/glossary.md) | The editing and sound terms used here |
+| [What's new](https://github.com/beeth73/niveuler/blob/main/CHANGELOG.md) | Every notable change |
+| [Moonlight notebook](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/moonlight.ipynb) | A whole film from The Met's paintings and Beethoven, step by step |
+| [About the project](https://github.com/beeth73/niveuler/blob/main/docs/project/index.md) | The design, [public API](https://github.com/beeth73/niveuler/blob/main/docs/project/API.md), [decisions](https://github.com/beeth73/niveuler/blob/main/docs/project/DECISIONS.md), [quality criteria](https://github.com/beeth73/niveuler/blob/main/docs/project/QA.md), trials, critique and [roadmap](https://github.com/beeth73/niveuler/blob/main/docs/project/ROADMAP.md) |
 
 ## Development
 
@@ -188,7 +205,7 @@ Tests enforce each of these; [QA.md](https://github.com/beeth73/niveuler/blob/ma
 git clone https://github.com/beeth73/niveuler && cd niveuler
 python -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
-pytest -q && ruff check src tests && mypy
+pytest -m "not slow" -n 4                # about a minute; `pytest -n 4 && ruff check src tests && mypy` before a commit
 ```
 
 Read [CONTRIBUTING.md](https://github.com/beeth73/niveuler/blob/main/CONTRIBUTING.md) before sending a change. Security problems go through [SECURITY.md](https://github.com/beeth73/niveuler/blob/main/SECURITY.md), not public issues.

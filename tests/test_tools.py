@@ -135,6 +135,7 @@ def test_filesystem_roots_are_never_agent_folders(monkeypatch):
 def test_library_and_hidden_checks_ignore_letter_case(monkeypatch):
     """Review finding 2: macOS and Windows file names ignore case, so the checks must too."""
     import sys
+
     from niveuler import config
     if sys.platform not in ("darwin", "win32"):
         pytest.skip("case-sensitive file system")

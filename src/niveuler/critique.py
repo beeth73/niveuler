@@ -3,7 +3,8 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-"""Review a rendered film: black stretches, flash cuts, long freezes and loudness, in one decode.
+"""Review a rendered film: black stretches, flash cuts, long freezes and loudness, in one decode; for surround
+sound also silent speakers, phase, the LFE and the stereo fold-down (0.1.3, see niveuler._surround).
 
     >>> r = review("film.mp4")
     >>> print(r)              # a short written verdict
@@ -21,9 +22,8 @@ from dataclasses import dataclass, field
 
 import pandas as pd
 
-from .result import Result
 from . import _ff
-
+from .result import Result
 
 COLS = ["start_s", "end_s", "severity", "kind", "detail"]
 
@@ -35,12 +35,12 @@ class Rules:
     black_min_s: float = 0.08      # black runs shorter than this are ignored
     black_pixel: float = 0.10      # luma below this counts as black
     max_freeze_s: float = 8.0      # holds on stills are normal; a longer freeze is suspicious
-    target_lufs: float = -14.0     # Instagram, YouTube and most streaming normalise near here
+    target_lufs: float | None = None       # None: the theme's loudness (-14 unless changed; a preset sets its own)
     lufs_tolerance: float = 1.0
-    max_true_peak_db: float = -1.0
+    max_true_peak_db: float | None = None  # None: the theme's ceiling (-1 dB unless changed)
+    dissolves: bool = True         # find slow dissolves too, which the scene score misses between dark pictures (0.1.3)
 
 
-COLS = ["start_s", "end_s", "severity", "kind", "detail"]
 
 
 @dataclass(repr=False)
@@ -51,12 +51,16 @@ class Review(Result):
     cuts: list[float]
     loudness: dict
     issues: pd.DataFrame = field(default_factory=lambda: pd.DataFrame(columns=COLS))
+    channels: pd.DataFrame | None = None   # surround sound only: each speaker's level, peak and seconds of sound (0.1.3)
 
     kind = "review"
 
     def _fields(self) -> dict:
-        return {"path": self.path, "ok": self.ok, "duration_s": self.duration_s, "loudness": self.loudness,
-                "issues": self.issues, "cuts": self.cuts}
+        d = {"path": self.path, "ok": self.ok, "duration_s": self.duration_s, "loudness": self.loudness,
+             "issues": self.issues, "cuts": self.cuts}
+        if self.channels is not None:
+            d["channels"] = self.channels
+        return d
 
     @property
     def problems(self) -> pd.DataFrame:
@@ -81,7 +85,11 @@ class Review(Result):
         L = self.loudness
         if L.get("integrated_lufs") is not None:
             lines.append(f"loudness {L['integrated_lufs']:.1f} LUFS, range {L.get('range_lu', float('nan')):.1f} LU, "
-                         f"true peak {L.get('true_peak_db', float('nan')):.1f} dB")
+                         f"true peak {L.get('true_peak_db', float('nan')):.1f} dB"
+                         + (f" ({L['layout']})" if L.get("layout") else ""))
+        if L.get("stereo_lufs") is not None:
+            lines.append(f"folded to stereo {L['stereo_lufs']:.1f} LUFS, true peak "
+                         f"{L.get('stereo_true_peak_db') if L.get('stereo_true_peak_db') is not None else float('nan'):.1f} dB")
         n_look = int((self.issues.severity == "look").sum())
         lines.append("no problems found" if self.ok else f"{len(self.problems)} problem(s)")
         if n_look:
@@ -95,10 +103,13 @@ class Review(Result):
 _NUM = r"(-?\d+(?:\.\d+)?)"
 # "look": may be intended (a dip to black), check it by eye. "problem": wrong whatever the intent.
 SEVERITY = {"black": "look", "flash": "problem", "freeze": "problem", "loudness": "problem", "peak": "problem",
-            "colour": "look"}
+            "colour": "look",
+            # surround sound (0.1.3, D70)
+            "silent channel": "look", "phase": "problem", "fold-down": "problem", "lfe": "look",
+            "fold-down clip": "problem", "fold-down peak": "look"}
 
 
-def _run_ffmpeg(path: str, rules: Rules, has_audio: bool) -> str:
+def _run_ffmpeg(path: str, rules: Rules, has_audio: bool, has_video: bool = True) -> str:
     """FFmpeg's log for the picture checks, then (in a separate run) the loudness check. One run with both
     lets the two filter threads interleave their log lines (FFmpeg 7 and later), which garbled cut lines
     on CI now and then; separate runs keep every line whole. Sound decodes fast, so the cost is small."""
@@ -106,7 +117,7 @@ def _run_ffmpeg(path: str, rules: Rules, has_audio: bool) -> str:
           f"freezedetect=n=-60dB:d={rules.max_freeze_s},"
           f"select='gt(scene\\,{rules.scene_threshold})',showinfo")
     logs = []
-    runs = [["-map", "0:v:0", "-vf", vf]]
+    runs = [["-map", "0:v:0", "-vf", vf]] if has_video else []   # a sound file gets the sound checks only (0.1.3)
     if has_audio:
         runs.append(["-map", "0:a:0", "-af", "ebur128=peak=true"])
     for spec in runs:
@@ -133,6 +144,69 @@ def _parse(log: str) -> dict:
     return {"blacks": blacks, "freezes": freezes, "cuts": cuts, "loudness": loud}
 
 
+def _gradual(path: str, cuts: list[float], fps: float = 8.0) -> list[float]:
+    """The middles of slow dissolves (0.1.3). FFmpeg's scene score compares neighbouring frames, and a dissolve
+    changes each frame a little, so between dark pictures it finds no cut (T14 counted 7 of 12 shots). Here the
+    film is read small and grey at 8 frames a second, each frame scaled to its own contrast so a dark picture
+    counts as much as a bright one, and a dissolve is a stretch where the picture before and the picture after
+    each hold still while the two differ a lot. Movement inside a shot does not hold still, so it is not taken
+    for a dissolve; a slow push-in on a still changes too little to count. A title coming or going, or a fade up
+    from black, leaves the same picture on both sides, changed in one place or in brightness, so neither is counted
+    (see `same`)."""
+    import numpy as np
+    w, h = 64, 36
+    r = _ff.run(["ffmpeg", "-v", "error", "-nostdin", "-i", path, "-map", "0:v:0", "-vf",
+                 f"fps={fps},scale={w}:{h}:flags=area,format=gray", "-f", "rawvideo", "-"], capture_output=True)
+    if r.returncode != 0 or not r.stdout:
+        return []
+    f = np.frombuffer(r.stdout, np.uint8)[: len(r.stdout) // (w * h) * w * h].reshape(-1, w * h).astype(np.float32)
+    raw, sd = f, f.std(1)
+    flat = sd < 3.0                                       # black or one colour: the black edges cover those
+    f = (f - f.mean(1, keepdims=True)) / np.maximum(sd, 3.0)[:, None]
+    n = len(f)
+    found: list[float] = []
+
+    def diff(a, b):
+        return float(np.abs(f[a] - f[b]).mean())
+
+    def same(a, b) -> bool:
+        """The same picture on both sides, changed in one place (a title) or in brightness (a fade).
+        A title leaves most of the frame untouched: under 30% of it changes by more than a quarter of the
+        picture's own contrast (Moonlight's titles 3% to 23%, its 1.6 s dissolves 74% to 96%). A fade leaves one side
+        the other scaled: brighter or darker by over 10%, and within 20% of it once scaled."""
+        thr = max(2.5, 0.25 * min(float(sd[a]), float(sd[b])))
+        if float((np.abs(raw[a] - raw[b]) > thr).mean()) < 0.3:
+            return True
+        k = float(raw[a] @ raw[b]) / max(float(raw[b] @ raw[b]), 1e-9)
+        rest = float(np.linalg.norm(raw[a] - k * raw[b])) / max(float(np.linalg.norm(raw[a])), 1e-9)
+        return abs(k - 1) > 0.1 and rest < 0.2
+
+    # the opening fade: until the picture stops brightening. A title often arrives during it, and a fade with a
+    # title in it is neither a pure fade nor a pure title, so nothing before its end is taken for a dissolve
+    bright = raw.mean(1)
+    opened = next((i for i in range(n) if bright[i] > 3.0 and bright[i] >= 0.9 * float(np.max(bright[i:i + int(2 * fps)]))), 0)
+    for half in (2, 4, 6, 8, 10, 12):                     # dissolves of about 0.5 to 3 s
+        for t in range(max(2 * half, opened + 2 * half), n - 2 * half):
+            if flat[[t - 2 * half, t - half, t + half, t + 2 * half]].any():
+                continue
+            d = diff(t - half, t + half)
+            if d < 0.2:
+                continue
+            if same(t - half, t + half):
+                continue        # the same picture before and after: a title coming or going, or a fade from black
+            if max(diff(t - 2 * half, t - half), diff(t + half, t + 2 * half)) > 0.3 * d:
+                continue
+            if any(diff(t - half, t + half) < diff(t + k - half, t + k + half) for k in (-1, 1)
+                   if half <= t + k < n - half):
+                continue                                  # not the middle of the change
+            near = [u for u in range(max(half, t - half), min(n - half, t + half + 1))
+                    if diff(u - half, u + half) >= 0.95 * d]      # the plateau: its middle is the dissolve's
+            at = round(sum(near) / len(near) / fps, 3)
+            if all(abs(at - c) > max(0.5, half / fps) for c in cuts + found):
+                found.append(at)
+    return sorted(found)
+
+
 def review(path: str | os.PathLike, rules: Rules = Rules()) -> Review:
     """Decode a film once and report what a careful viewer would object to."""
     from ._probe import av_fields
@@ -145,13 +219,24 @@ def review(path: str | os.PathLike, rules: Rules = Rules()) -> Review:
         raise FileNotFoundError(f"{path} is not a file")   # not FFmpeg's "file:...: No such file" (0.1.2)
     info = av_fields(path)
     dur = info["dur_s"]
-    p = _parse(_run_ffmpeg(path, rules, has_audio=info["acodec"] is not None))
+    from ._probe import AUDIO
+    sound_only = info.get("vcodec") is None or os.path.splitext(path)[1].lower() in AUDIO   # cover art is no picture
+    p = _parse(_run_ffmpeg(path, rules, has_audio=info["acodec"] is not None, has_video=not sound_only))
     # The scene score misses cuts between black and a dark shot (little luma change), so the
     # edges of every black run count as cuts too. Edges within 0.1 s of a found cut are merged.
-    cuts = list(p["cuts"])
-    for t in (x for run in p["blacks"] for x in run):
+    # A run of black that opens or closes the film is a fade, so its inner edge is no cut (0.1.3: Moonlight's
+    # fade up counted as a shot of its own).
+    opening = [be for bs, be in p["blacks"] if bs <= 0.05]
+    closing = [bs for bs, be in p["blacks"] if dur is not None and be >= dur - END]
+    # the scene score also fires as a picture first rises out of black: within half a second of the fade, no cut
+    cuts = [c for c in p["cuts"] if not any(c <= e + 0.5 for e in opening) and not any(c >= b - 0.5 for b in closing)]
+    inside = [(bs, be) for bs, be in p["blacks"] if bs > 0.05 and not (dur is not None and be >= dur - END)]
+    edges_in = [x for run in inside for x in run]
+    for t in edges_in:
         if 0.05 < t < (dur or float("inf")) - END and all(abs(t - c) > 0.1 for c in cuts):
             cuts.append(round(t, 3))
+    if rules.dissolves and not sound_only:
+        cuts += [t for t in _gradual(path, cuts) if 0.3 < t < (dur or float("inf")) - 0.3]
     p["cuts"] = sorted(cuts)
     rows = []
 
@@ -172,11 +257,22 @@ def review(path: str | os.PathLike, rules: Rules = Rules()) -> Review:
         if not overlaps_black(fs, fe_ if fe_ is not None else fs):
             rows.append((fs, fe_, "freeze", f"picture frozen for over {rules.max_freeze_s:.0f} s"))
     L = p["loudness"]
-    if L["integrated_lufs"] is not None and abs(L["integrated_lufs"] - rules.target_lufs) > rules.lufs_tolerance:
-        rows.append((0.0, dur, "loudness", f"{L['integrated_lufs']:.1f} LUFS, target {rules.target_lufs:.0f} "
+    from .theme import get as _theme
+    target = rules.target_lufs if rules.target_lufs is not None else _theme().loudness   # None: level left alone
+    ceiling = rules.max_true_peak_db if rules.max_true_peak_db is not None else _theme().ceiling_db
+    if target is not None and L["integrated_lufs"] is not None and abs(L["integrated_lufs"] - target) > rules.lufs_tolerance:
+        rows.append((0.0, dur, "loudness", f"{L['integrated_lufs']:.1f} LUFS, target {target:.0f} "
                                            f"± {rules.lufs_tolerance:.0f}"))
-    if L["true_peak_db"] is not None and L["true_peak_db"] > rules.max_true_peak_db:
-        rows.append((0.0, dur, "peak", f"true peak {L['true_peak_db']:.1f} dB, limit {rules.max_true_peak_db:.0f} dB"))
+    if L["true_peak_db"] is not None and L["true_peak_db"] > ceiling:
+        rows.append((0.0, dur, "peak", f"true peak {L['true_peak_db']:.1f} dB, limit {ceiling:.0f} dB"))
+    table = None
+    if (info.get("channels") or 0) > 2 and info["acodec"] is not None:   # surround: what stereo and the LFE get
+        from . import _surround
+        got = _surround.check(path, int(info["channels"]), ceiling)
+        if got is not None:
+            more, table, extra = got
+            rows += [(a, b if b is not None else dur, k, d) for a, b, k, d in more]
+            L = {**L, **extra}
     colour = info.get("color")
     if colour and colour.startswith(("HDR", "wide gamut")):   # untagged is common and plays as Rec.709; these do not
         rows.append((0.0, dur, "colour", f"picture is {colour}: on ordinary screens and Instagram it looks washed out or "
@@ -184,4 +280,4 @@ def review(path: str | os.PathLike, rules: Rules = Rules()) -> Review:
     issues = pd.DataFrame(rows, columns=["start_s", "end_s", "kind", "detail"])
     issues.insert(2, "severity", issues.kind.map(SEVERITY))
     issues = issues[COLS].sort_values("start_s", kind="stable")
-    return Review(path, dur, p["cuts"], L, issues.reset_index(drop=True))
+    return Review(path, dur, p["cuts"], L, issues.reset_index(drop=True), table)
