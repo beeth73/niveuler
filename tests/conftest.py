@@ -13,6 +13,70 @@ import numpy as np
 import pytest
 from PIL import Image
 
+# The slow tests: over about 4.5 s each on a 16 GB laptop, 20 of 488 tests and about half the time. While working,
+# `pytest -m "not slow" -n 4` leaves them out; before a commit and in CI everything runs. Kept in one list because
+# several are pages of the docs (one parametrised test), which a decorator can't mark one by one.
+SLOW = {
+    "test_docs.py::test_page_examples_run[howto/export]",
+    "test_docs.py::test_page_examples_run[howto/surround]",
+    "test_docs.py::test_page_examples_run[howto/destinations]",
+    "test_docs.py::test_page_examples_run[tutorial/checking]",
+    "test_finish013.py::test_video_formats_and_draft",
+    "test_finish013.py::test_measured_head_responses_match_the_model",
+    "test_finish013.py::test_export_chooses_with_defaults_and_leaves_the_theme",
+    "test_finish013.py::test_sound_alone_in_every_format",
+    "test_review3.py::test_a_broken_models_config_breaks_nothing_else",
+    "test_release011.py::test_agents_can_make_a_reel_and_follow_the_hints",
+    "test_release011.py::test_first_example_lands_on_the_loudness_target",
+    "test_release011.py::test_fuzzed_timelines_are_refused_with_value_error",
+    "test_release011.py::test_cli_mistakes_get_one_line_not_a_traceback",
+    "test_review2.py::test_burning_many_subtitles_keeps_the_command_short",
+    "test_review013.py::test_google_fonts_second_call_is_offline_when_a_weight_is_missing",
+    "test_cinema013.py::test_grade_letterbox_and_shot_luts_render",
+    "test_effects.py::test_same_recipe_renders_once",
+    "test_theme_quick.py::test_cut_command_dry_run_and_render",
+    "test_theme_quick.py::test_timeline_cuts_on_beats_round_trips_and_renders",
+    "test_integrations.py::test_transcribe_locally_then_from_cache",
+}
+
+
+def pytest_addoption(parser):
+    parser.addoption("--budget", type=float, default=None, metavar="SECONDS",
+                     help="fail any test not marked slow that takes longer than this (the fast tier uses 10)")
+
+
+def _short(item):
+    """file.py::test[param], the form SLOW uses (a parameter may hold a slash: howto/export)."""
+    return f"{item.path.name}::{item.nodeid.split('::', 1)[1]}"
+
+
+@pytest.hookimpl(tryfirst=True)                   # before -m and -k drop anything
+def pytest_collection_modifyitems(config, items):
+    names = {_short(item) for item in items}
+    files = {n.split("::")[0] for n in names}
+    if not any("::" in a for a in config.args):      # whole files collected: a renamed slow test is caught
+        gone = sorted(s for s in SLOW if s.split("::")[0] in files and s not in names)
+        if gone:
+            raise pytest.UsageError(f"SLOW in tests/conftest.py names tests that no longer exist: {gone}")
+    for item in items:
+        if _short(item) in SLOW:
+            item.add_marker(pytest.mark.slow)
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    """With --budget, a test that has quietly grown slow fails instead of dragging the fast tier: mark it slow
+    (the SLOW list above) or make it quicker."""
+    outcome = yield
+    report = outcome.get_result()
+    budget = item.config.getoption("--budget")
+    if (budget and call.when == "call" and report.passed and call.duration > budget
+            and item.get_closest_marker("slow") is None):
+        report.outcome = "failed"
+        report.longrepr = (f"took {call.duration:.1f} s, over the --budget of {budget:g} s: add it to SLOW in "
+                           "tests/conftest.py or make it quicker")
+
+
 def pytest_sessionstart(session):
     """In CI (NIVEULER_REQUIRE_FFMPEG=1) a missing FFmpeg fails the run instead of quietly skipping most
     media tests (critique Q2)."""

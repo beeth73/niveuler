@@ -1028,3 +1028,26 @@ Not listened to on headphones, and not tried in a 360-degree player.
 - The rear pair of the room over Moonlight's music correlated 0.13 at least in every second (0.61 on average),
   where the critic flags -0.5; before, it went below that at 72 and 81 s.
 - `test_review_round_fixes`, `test_terminal_fills_an_exact_length`, `test_picture_info_reads_without_protecting`.
+
+## D78. Release names, and tests in three tiers (2026-12-29)
+
+**Decided:**
+- **Each release has a name**, chosen by the maintainer, and its demo notebook is made on that theme. 0.1.3 is
+  *Moonlight*. The name goes in the CHANGELOG heading and the roadmap; the notebook carries it.
+- **The tests run in three tiers.** While working: `pytest -m "not slow" -n 4 --budget 10`. Before a commit:
+  everything with `-n 4`, ruff, mypy and the strict docs build. Before a release: the notebooks and the critic's
+  review. CI runs everything with `-n auto`. The slow tests are one list, `SLOW` in `tests/conftest.py`, because
+  four are pages of the docs (one parametrised test); collection refuses a name in it that no longer exists.
+  `--budget` fails any unmarked test over its limit.
+
+**Why:** the maintainer wants every release to have a face, and Moonlight showed that a themed film finds what
+unit tests don't (the hard cuts). The suite had grown to 4 minutes, run several times a round; NumPy and SciPy mark
+slow tests the same way, and SciPy's per-test limit catches a test that quietly grows slow. The budget is niveuler's
+own hook rather than pytest-timeout, to avoid another dependency. Four workers, not `auto`, on a 16 GB laptop: more
+tests rendering at once fill memory and heat the machine.
+
+**Evidence:** on a 16 GB laptop, the whole suite took 4 min 13 s on one worker and 1 min 57 s
+on four; the fast tier, 468 of 488 tests, 64 s, of which about 13 s is each worker drawing the example media once.
+The 20 slow tests were those over about 4.5 s; the export guide alone took 47 s. A 6 s budget failed a 6.1 s test
+on jitter, so the fast tier uses 10 s, about twice the line for slow.
+

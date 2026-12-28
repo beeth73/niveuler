@@ -19,6 +19,7 @@ Each rule names what holds it. Where nothing does yet, it says so, in the last s
 | 1.9 | The whole suite also passes on a machine without text shaping | manual for now: `NIVEULER_NO_SHAPING=1 pytest`; Windows CI has no FriBiDi, which covers it there |
 | 1.10 | A change of behaviour has a decision entry (what, why, the evidence) and a CHANGELOG line | review |
 | 1.11 | Commits are signed off (DCO) | review; a DCO check joins CI when outside contributions start |
+| 1.12 | Every test runs in CI; the fast tier (`-m "not slow" --budget 10`) has no unmarked test over 10 s | CI runs all, in parallel (`-n auto`); `SLOW` in `tests/conftest.py` lists the slow ones and refuses names that no longer exist; tiers in CONTRIBUTING |
 
 ## 2. Rules the code may never break
 

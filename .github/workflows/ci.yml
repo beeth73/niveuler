@@ -49,7 +49,7 @@ jobs:
       - name: Doctor
         run: niveuler doctor
       - name: Tests
-        run: python -m pytest -q -ra --cov=niveuler --cov-report=term --cov-fail-under=84
+        run: python -m pytest -q -ra -n auto --cov=niveuler --cov-report=term --cov-fail-under=84
   audit:
     runs-on: ubuntu-latest
     steps:

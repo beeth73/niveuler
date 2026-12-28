@@ -45,6 +45,8 @@ docutils==0.23.2 ; python_full_version >= '3.13'
     #   sphinx
 exceptiongroup==1.3.2 ; python_full_version < '3.11'
     # via pytest
+execnet==2.1.2
+    # via pytest-xdist
 filelock==4.1.0 ; python_full_version < '3.11'
     # via cachecontrol
 filelock==4.7.0 ; python_full_version >= '3.11'
@@ -165,6 +167,8 @@ pytest==9.2.0
     #   niveuler (pyproject.toml)
     #   pytest-cov
 pytest-cov==7.1.0
+    # via niveuler (pyproject.toml)
+pytest-xdist==3.9.0
     # via niveuler (pyproject.toml)
 python-dateutil==3.0.0 ; python_full_version < '3.11'
     # via pandas

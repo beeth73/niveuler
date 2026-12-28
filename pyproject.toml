@@ -50,7 +50,7 @@ raw = ["rawpy>=0.21"]
 faces = ["opencv-python-headless>=4.8"]
 all = ["tqdm>=4.66", "rawpy>=0.21", "opencv-python-headless>=4.8"]
 docs = ["sphinx>=8", "furo>=2024.8", "myst-parser>=4", "sphinx-copybutton>=0.5", "sphinxcontrib-mermaid>=1.0"]
-dev = ["pytest>=8", "pytest-cov>=5", "tqdm>=4.66", "rawpy>=0.21", "opentimelineio>=0.17", "ruff>=0.8", "pip-audit>=2.7", "mypy>=1.13",
+dev = ["pytest>=8", "pytest-cov>=5", "pytest-xdist>=3.6", "tqdm>=4.66", "rawpy>=0.21", "opentimelineio>=0.17", "ruff>=0.8", "pip-audit>=2.7", "mypy>=1.13",
        "sphinx>=8", "furo>=2024.8", "myst-parser>=4", "sphinx-copybutton>=0.5", "sphinxcontrib-mermaid>=1.0"]
 
 [tool.setuptools.packages.find]
@@ -61,6 +61,7 @@ niveuler = ["py.typed"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["slow: over about 4.5 s; left out of the fast tier (pytest -m 'not slow'), always run in CI"]
 
 [tool.ruff]
 line-length = 120

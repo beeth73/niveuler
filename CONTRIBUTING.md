@@ -21,11 +21,20 @@ git clone <your fork> && cd niveuler
 python -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
 niveuler doctor          # what this machine has: FFmpeg is required for most tests
-pytest -q
-ruff check src tests
-mypy
-python -m sphinx -W -b html docs docs/_build/html   # if you changed the docs
 ```
+
+The tests run in three tiers:
+
+| When | Run | Takes about |
+|---|---|---|
+| While working | `pytest -m "not slow" -n 4 --budget 10`, or only the tests you touched | 1 minute |
+| Before a commit | `pytest -n 4`, `ruff check src tests`, `mypy`, and `python -m sphinx -W -b html docs docs/_build/html` if you changed the docs | 2 minutes |
+| Before a release | the above, the notebooks (`python scripts/build_notebooks.py`), and the critic's review of them | as long as the films take |
+
+Times are for a 16 GB laptop. `-n 4` runs four test workers (pytest-xdist); more than that on a 16 GB machine
+fills memory when several tests render at once, and CI uses `-n auto`. Tests over about 4.5 s are marked slow in
+one list, `SLOW` in `tests/conftest.py`. `--budget 10` fails any other test that takes over 10 s, so a test that
+has quietly grown slow gets marked or made quicker instead of dragging the fast tier.
 
 Tests use only media generated on the machine (`nl.example` and fixtures in `tests/conftest.py`). **Never commit real photos, videos, songs or voices**, your own included: they are personal, and most music is not yours to share. Use placeholder paths such as `~/Movies/MyYear` in examples.
 

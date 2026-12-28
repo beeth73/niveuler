@@ -4,6 +4,9 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+**Name:** *Moonlight*. From 0.1.3 each release has a name, chosen by the maintainer, and its demo
+notebook is made on that theme.
+
 **In short:** one edit, mixed in 5.1 and delivered to a television (AC-3), a phone (stereo), headphones and a
 360-degree player; sound effects, EQ, compression and reverb in the mixer; colour looks, your own LUTs, letterbox bars
 and recipes; your own fonts and Google Fonts; any size and any common format, with narration and captions. A notebook,
@@ -71,6 +74,9 @@ and recipes; your own fonts and Google Fonts; any size and any common format, wi
 ### Changed
 - A sound effect's `attack` is its first hit (the first moment at 30% of its loudest), not its steepest rise: a knock of three thuds now lands by its first thud. Sound packs are measured again once.
 - `set_theme` checks every setting when it is set: a wrong `title_position`, `title_color`, `master`, frame size, frame rate, loudness or time is refused with the allowed values named, instead of failing later in a render.
+- The tests run in three tiers (CONTRIBUTING): a fast tier that leaves out the 20 slow tests and fails any
+  other test over 10 s, everything in parallel before a commit (pytest-xdist; 2 minutes instead of 4 on a 16 GB
+  laptop), and the notebooks before a release. CI runs everything with `-n auto`.
 
 - The repeat check compares each clip at three moments and in more detail, so two different terminals, or a terminal and an empty card of its colour, are no longer taken for the same picture; a true copy still matches.
 - The README's first cut is made for YouTube with its title kept on the first shot, so its review has nothing to look at.

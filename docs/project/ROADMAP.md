@@ -67,7 +67,7 @@ Made while cutting a real film with niveuler (the Moonlight notebook, T14), and 
       the MCP server, and the Moonlight notebook fetched from GitHub and run from scratch (done by Claude, who knew
       the changes, so not fully fresh eyes)
 
-## 0.1.3 (planned): one large release
+## 0.1.3 *Moonlight* (planned): one large release
 
 The user decided on 2026-12-27 to stop making versions for small changes: 0.1.3 batches a lot of work, and sound
 is one part of it. No release until the whole list is in (or the user says what to drop).
@@ -199,6 +199,12 @@ A 60-second explainer cut with niveuler, and every gap it shows fixed in the lib
       - Languages: English and Japanese are well covered. Marathi needs a proper search for a good voice that may
         be used commercially (AI4Bharat's Indic voices: check licences; Meta's MMS-TTS covers it but is
         non-commercial; espeak-ng covers it but sounds robotic).
+
+### Release names (from 0.1.3, decided 2026-12-29)
+
+Each release has a name, chosen by the maintainer, and its demo notebook is made on that theme. 0.1.3 is
+*Moonlight*: Beethoven's sonata over moonlit paintings. 0.1.4's name and notebook are still to be chosen. Earlier
+notebooks stay and are rebuilt with each release, so every name keeps showing what the library can do.
 
 ### After 0.1.3: compute, then VFX (agreed 2026-12-28, in this order)
 
