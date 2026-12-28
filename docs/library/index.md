@@ -38,6 +38,7 @@ grade
 effects
 text
 fonts
+terminal
 ```
 
 ## Sound

@@ -22,14 +22,20 @@ from .look import look, strip
 from .manifest import Manifest
 from .examples import example
 from .quick import light, subtitle, title
-from .theme import Theme, recipes, set_theme, theme
+from .theme import Theme, exports, recipes, set_theme, size, sizes, theme
 from .timeline import Timeline
+from .terminal import terminal
 
 
-def help(topic=None):  # noqa: A001 - nl.help, as the roadmap promised; Python's own help() is untouched
+def help(topic=None, *, open: bool = False):  # noqa: A001 - nl.help, as the roadmap promised; Python's own help() is untouched
     """What niveuler can do. nl.help() maps the topics, nl.help("cut") opens one, nl.help(nl.Timeline.title)
-    shows one call in full. The same text is at the command line: `niveuler help cut`."""
+    shows one call in full. The same text is at the command line: `niveuler help cut`. `nl.help(open=True)` writes
+    the whole guide as one offline HTML page, searchable, and opens it in the browser; it returns the page's path
+    (0.1.3)."""
+    if open:
+        from ._help import open_page
+        return open_page()
     from ._help import text
     return text(topic)
 
-__all__ = ["help", "scan", "look", "strip", "Manifest", "title", "subtitle", "light", "example", "set_theme", "recipes", "theme", "Theme", "examples", "quick", "Timeline", "timeline", "plan", "tools", "integrations", "speech", "audio", "sound", "sfx", "effects", "fonts", "layouts", "spatial", "dsp", "grade", "text", "models", "mcp", "config", "catalog", "picture", "critique", "manifest", "scoring", "__version__"]
+__all__ = ["help", "scan", "look", "strip", "Manifest", "title", "subtitle", "light", "example", "set_theme", "recipes", "size", "sizes", "exports", "theme", "Theme", "examples", "quick", "Timeline", "timeline", "terminal", "plan", "tools", "integrations", "speech", "audio", "sound", "sfx", "effects", "fonts", "layouts", "spatial", "dsp", "grade", "text", "models", "mcp", "config", "catalog", "picture", "critique", "manifest", "scoring", "__version__"]

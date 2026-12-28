@@ -60,7 +60,9 @@ def ambisonics(x, layout=None) -> np.ndarray:
         x = x[:, None]
     lay = layouts.get(layout) if layout is not None else layouts.detect(x)
     if lay.n != x.shape[1]:
-        raise ValueError(f"{lay.name} has {lay.n} channels, the audio has {x.shape[1]}")
+        raise ValueError(f"{lay.name} has {lay.n} channels, the audio has {x.shape[1]}"
+                         + (f"; read the file with nl.audio.read(path, layout={lay.name!r}), since read() folds to "
+                            f"stereo unless asked" if x.shape[1] == 2 and lay.n > 2 else ""))
     out = np.zeros((len(x), 4), np.float32)
     for k, ang in enumerate(lay.angles):
         if ang is not None:
@@ -148,17 +150,105 @@ def head_response(angle: float, sr: int = audio.SR, *, radius: float = HEAD_RADI
     return np.stack(irs, 1)
 
 
-def binaural(x, layout=None, *, sr: int = audio.SR, radius: float = HEAD_RADIUS) -> np.ndarray:
+class HRIRs:
+    """Measured head responses (0.1.3): the two ears' impulse responses for sources round a real (or dummy) head,
+    by angle in niveuler's degrees (negative to the left). Made by `hrirs(path)`; used by binaural(hrir=...)."""
+
+    def __init__(self, angles: list[float], irs: list[np.ndarray], sr: int, source: str):
+        if not angles:
+            raise ValueError("no head responses were found")
+        self.angles, self.irs, self.sr, self.source = angles, irs, sr, source
+
+    def nearest(self, angle: float) -> np.ndarray:
+        """The two ears' responses (samples, 2) measured nearest `angle`."""
+        d = [abs((a - angle + 180) % 360 - 180) for a in self.angles]
+        return self.irs[int(np.argmin(d))]
+
+    def __repr__(self) -> str:
+        return f"HRIRs({len(self.angles)} directions at {self.sr} Hz from {Path(self.source).name})"
+
+
+def _resample(ir: np.ndarray, src: int, dst: int) -> np.ndarray:
+    if src == dst:
+        return ir
+    n = max(8, int(round(len(ir) * dst / src)))
+    return (np.fft.irfft(np.fft.rfft(ir, axis=0), n=n, axis=0) * (n / len(ir))).astype(np.float32)[: n]
+
+
+def hrirs(path, *, sr: int = audio.SR, left_positive: bool = False) -> HRIRs:
+    """Head responses from your own measurements, for binaural(hrir=...) (0.1.3):
+
+    - a folder of stereo WAV (or FLAC) files, one per direction, each named with its angle in degrees: ``30.wav``,
+      ``azi_-110.wav``, ``hrir_330.wav``. Names may also carry an elevation (``..._elev_0...`` or ``..._el15...``); only
+      files at 0 elevation, or with none, are used. Angles count as niveuler's (negative to the left) unless
+      `left_positive=True`, as many measured sets count them.
+    - a .sofa file (the AES69 standard most HRIR collections use, SimpleFreeFieldHRIR), read with h5py if it is
+      installed (`pip install h5py`): the measurements nearest the ear's height, SOFA's angles (left positive)
+      turned into niveuler's.
+
+    Responses are resampled to `sr` when they were measured at another rate."""
+    import re
+    src = Path(path).expanduser()
+    angles: list[float] = []
+    irs: list[np.ndarray] = []
+    if src.is_dir():
+        for f in sorted(src.iterdir()):
+            if f.suffix.lower() not in (".wav", ".flac", ".aif", ".aiff"):
+                continue
+            stem = f.stem.lower()
+            el = re.search(r"(?<![a-z])el(?:ev(?:ation)?)?[_ -]?(-?\d+(?:\.\d+)?)", stem)
+            if el and abs(float(el.group(1))) > 0.5:
+                continue
+            rest = stem[:el.start()] + stem[el.end():] if el else stem
+            m = re.search(r"-?\d+(?:\.\d+)?", rest)
+            if not m:
+                continue
+            a = float(m.group(0))
+            angles.append(layouts.direction(-a if left_positive else a))
+            ir = audio.read(f, sr=sr, channels=2)
+            irs.append(ir[: min(len(ir), sr)])               # at most a second: a head response is milliseconds
+        if not angles:
+            raise ValueError(f"{src} has no WAV or FLAC head responses named with their angle (\"30.wav\")")
+        return HRIRs(angles, irs, sr, str(src))
+    if src.suffix.lower() == ".sofa":
+        try:
+            import h5py
+        except ImportError:
+            raise ImportError("reading a .sofa file needs h5py (pip install h5py); or export the responses as a "
+                              "folder of WAV files named by angle") from None
+        with h5py.File(src, "r") as h:
+            ir = np.asarray(h["Data.IR"], np.float32)                    # (measurements, 2 ears, samples)
+            pos = np.asarray(h["SourcePosition"], np.float64)            # azimuth, elevation, distance
+            rate = int(np.asarray(h["Data.SamplingRate"]).ravel()[0])
+        if ir.ndim != 3 or ir.shape[1] != 2 or pos.shape[0] != ir.shape[0]:
+            raise ValueError(f"{src.name} is not a two-ear SOFA set (SimpleFreeFieldHRIR)")
+        elev = pos[:, 1]
+        flat = elev[np.argmin(np.abs(elev))]
+        for k in np.flatnonzero(np.abs(elev - flat) < 0.5):
+            angles.append(layouts.direction(-float(pos[k, 0])))      # SOFA counts left as positive
+            irs.append(_resample(ir[k].T, rate, sr))
+        return HRIRs(angles, irs, sr, str(src))
+    raise ValueError(f"{src} is neither a folder of head responses nor a .sofa file")
+
+
+def binaural(x, layout=None, *, sr: int = audio.SR, radius: float = HEAD_RADIUS, hrir=None) -> np.ndarray:
     """A speaker mix as headphones should hear it (samples, 2): each speaker a virtual source at its angle through a
     spherical head (see the module notes for what this model can and cannot place). The LFE is left out, as in the
-    stereo fold-down; the level is that of the fold-down for a sound in front."""
+    stereo fold-down; the level is that of the fold-down for a sound in front.
+
+    `hrir` uses measured head responses instead of the model (0.1.3): a folder of WAVs named by angle, a .sofa
+    file, or `hrirs(...)`. Each speaker takes the measurement nearest its angle; the level is matched the same way."""
     from . import dsp
+    if hrir is not None:
+        return _measured(x, layout, hrir if isinstance(hrir, HRIRs) else hrirs(hrir, sr=sr), sr)
     x = np.asarray(x, np.float32)
     if x.ndim == 1:
         x = x[:, None]
     lay = layouts.get(layout) if layout is not None else layouts.detect(x)
     if lay.n != x.shape[1]:
-        raise ValueError(f"{lay.name} has {lay.n} channels, the audio has {x.shape[1]}")
+        raise ValueError(f"{lay.name} has {lay.n} channels, the audio has {x.shape[1]}"
+                         + (f"; read the file with nl.audio.read(path, layout={lay.name!r}), since read() folds to "
+                            f"stereo unless asked" if x.shape[1] == 2 and lay.n > 2 else ""))
     if lay.name == "mono":
         x, lay = layouts.convert(x, "stereo", "mono"), layouts.get("stereo")
     out = np.zeros((len(x), 2), np.float32)
@@ -167,6 +257,36 @@ def binaural(x, layout=None, *, sr: int = audio.SR, radius: float = HEAD_RADIUS)
         ir = np.stack([head_response(float(lay.angles[k] or 0.0), sr, radius=radius)[:, ear] for k in keep], 1)
         out[:, ear] = dsp._convolve(x[:, keep], ir).sum(1)
     return (out * np.float32(np.sqrt(0.5) * _front_gain(sr, radius))).astype(np.float32)
+
+
+def _measured(x, layout, h: HRIRs, sr: int) -> np.ndarray:
+    from . import dsp
+    if h.sr != sr:
+        raise ValueError(f"the head responses are at {h.sr} Hz and the sound at {sr} Hz; load them with sr={sr}")
+    x = np.asarray(x, np.float32)
+    if x.ndim == 1:
+        x = x[:, None]
+    lay = layouts.get(layout) if layout is not None else layouts.detect(x)
+    if lay.n != x.shape[1]:
+        raise ValueError(f"{lay.name} has {lay.n} channels, the audio has {x.shape[1]}"
+                         + (f"; read the file with nl.audio.read(path, layout={lay.name!r}), since read() folds to "
+                            f"stereo unless asked" if x.shape[1] == 2 and lay.n > 2 else ""))
+    if lay.name == "mono":
+        x, lay = layouts.convert(x, "stereo", "mono"), layouts.get("stereo")
+    keep = [k for k, a in enumerate(lay.angles) if a is not None]
+    n = max(len(h.nearest(float(lay.angles[k] or 0.0))) for k in keep)
+    out = np.zeros((len(x), 2), np.float32)
+    for ear in (0, 1):
+        ir = np.zeros((n, len(keep)), np.float32)
+        for j, k in enumerate(keep):
+            r = h.nearest(float(lay.angles[k] or 0.0))
+            ir[: len(r), j] = r[:, ear]
+        out[:, ear] = dsp._convolve(x[:, keep], ir).sum(1)
+    front = h.nearest(0.0)
+    f = np.fft.rfftfreq(len(front), 1 / sr)
+    band = (f >= 20) & (f <= min(20000.0, sr / 2))
+    power = (np.abs(np.fft.rfft(front, axis=0))[band] ** 2).mean()
+    return (out * np.float32(np.sqrt(0.5) / np.sqrt(max(float(power), 1e-12)))).astype(np.float32)
 
 
 def _front_gain(sr: int, radius: float) -> float:

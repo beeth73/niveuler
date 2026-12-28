@@ -95,7 +95,9 @@ ITEMS = {"ids": {"type": "string", "minLength": 6},
                                                      {"type": "integer", "minimum": 1}],
                     "minItems": 2, "maxItems": 3}}
 CHOICES = {"snap": ["beat", "bar", "phrase"], "dissolve": ["", "phrase", "drop", "bar"],
-           "preset": ["", "instagram", "youtube", "broadcast", "master", "cinema"]}
+           "preset": ["", "instagram", "youtube", "broadcast", "master", "cinema"],
+           "video": ["", "h264", "hevc", "av1", "vp9", "prores", "dnxhr", "ffv1"],
+           "audio": ["", "aac", "ac3", "eac3", "opus", "pcm"], "quality": ["", "high", "standard", "small"]}
 PATTERNS = {"language": r"^(auto|[a-z]{2,3}(-[A-Za-z0-9]{2,8})?)$"}
 NONEMPTY = {"ids"}
 
@@ -289,7 +291,8 @@ def song(folder: str, id: str) -> dict:
 @tool
 def propose_cut(folder: str, ids: list, song: str = "", song_start: float = 0.0, seconds: float = 2.0,
                 snap: str = "beat", dissolve: str = "", titles: list | None = None, preset: str = "",
-                recipe: str = "", look: str = "", letterbox: str = "") -> dict:
+                recipe: str = "", look: str = "", letterbox: str = "", size: str = "", video: str = "",
+                audio: str = "", quality: str = "", narration: str = "") -> dict:
     """Propose an edit: shots in the given order cut to a song, with titles, plus an editor's review of it.
 
     Use when: you are asked to make or suggest a cut; this writes no media. Show the person the timeline and
@@ -313,6 +316,13 @@ def propose_cut(folder: str, ids: list, song: str = "", song_start: float = 0.0,
         look: optional colour grade by name: warm film, teal and orange, bleach bypass, cool night, golden hour,
             faded, matte, vivid, black and white, noir, sepia (or neutral, for none).
         letterbox: optional black bars to a shape: 2.39, 1.85, 2:1, 4:3 (or none).
+        size: optional frame: WIDTHxHEIGHT such as 1080x1350, or a named size such as 4:5, 1:1, 9:16,
+            instagram reel, youtube shorts, tiktok (a named size brings its frame rate and safe area).
+        video: optional video codec for the render: h264, hevc, av1, vp9, prores, dnxhr or ffv1.
+        audio: optional sound codec: aac, ac3, eac3, opus or pcm.
+        quality: optional: high, standard or small (how much a lossy encoder keeps).
+        narration: optional id of a voice recording in the folder, played from the start over the cut; the song
+            dips under it wherever it speaks.
     """
     from . import grade as _grade
     from .theme import RECIPES
@@ -341,18 +351,37 @@ def propose_cut(folder: str, ids: list, song: str = "", song_start: float = 0.0,
                             f"[[\"My Year\", 0.5, 1]]; got {t!r}")
         pairs.append((t[0], float(t[1]), t[2] if len(t) == 3 else None))
     rows = _rows(lib, ids)            # in the order given
+    from .theme import size as _size
+    if size:
+        try:
+            _size(size)
+        except ValueError as e:
+            raise ToolError(str(e)) from None
+    voice = None
+    if narration:
+        vrow = _rows(lib, [narration]).iloc[0]
+        if vrow.kind not in ("audio", "video"):
+            raise ToolError(f"narration must be a sound file; {vrow.path} is a {vrow.kind}")
+        voice = root / vrow.path
     from .theme import theme as _theme
     import contextlib
-    with _theme(preset or None, recipe=recipe or None) if (preset or recipe) else contextlib.nullcontext():
-        tl = Timeline()               # the preset's frame and rate, else the house default
+    extra = {"size": size} if size else {}
+    with _theme(preset or None, recipe=recipe or None, **extra) if (preset or recipe or size) \
+            else contextlib.nullcontext():
+        tl = Timeline()               # the preset's (or size's) frame and rate, else the house default
         if look:
             tl.grade(look)
         if letterbox:
             tl.letterbox(letterbox)
-        return _propose(tl, lib, root, rows, song, song_start, seconds, snap, dissolve, pairs, preset, recipe)
+        if voice is not None:
+            tl.narrate(voice)
+        export = {k: v for k, v in (("size", size), ("video", video), ("audio", audio), ("quality", quality)) if v}
+        return _propose(tl, lib, root, rows, song, song_start, seconds, snap, dissolve, pairs, preset, recipe,
+                        export)
 
 
-def _propose(tl, lib, root, rows, song, song_start, seconds, snap, dissolve, pairs, preset, recipe="") -> dict:
+def _propose(tl, lib, root, rows, song, song_start, seconds, snap, dissolve, pairs, preset, recipe="",
+             export: dict | None = None) -> dict:
     for r in rows.itertuples():
         if r.kind not in ("photo", "video"):
             raise ToolError(f"{r.path} is {r.kind}; only photos and clips can be shots.")
@@ -372,11 +401,18 @@ def _propose(tl, lib, root, rows, song, song_start, seconds, snap, dissolve, pai
                         .replace("theme fit='cover' would crop it to fill", "preset instagram crops it to fill")
                         .replace("title(..., shot=n) keeps it on one shot",
                                  "a shot number as the third title item keeps it on one shot"))
-    load = "nl.Timeline.load(timeline, from_agent=True).plan(path).apply()"
+    export = export or {}
+    if export:                        # the export choices, each with the destination's default (0.1.3)
+        args = "".join([f", {preset!r}" if preset else ""] + [f", {k}={v!r}" for k, v in export.items()])
+        load = f"nl.Timeline.load(timeline, from_agent=True).export(path{args}).apply()"
+        wrap = f"with nl.theme(recipe={recipe!r}): {load}" if recipe else load
+    else:
+        load = "nl.Timeline.load(timeline, from_agent=True).plan(path).apply()"
+        wrap = (f"with nl.theme({preset or None!r}{f', recipe={recipe!r}' if recipe else ''}): {load}"
+                if preset or recipe else load)
     return {"timeline": tl.to_dict(), "summary": str(tl), "review": review,
             "notes": list(tl.notes) + tl._fitted_titles()[1],
-            "render_with": (f"with nl.theme({preset or None!r}{f', recipe={recipe!r}' if recipe else ''}): {load}"
-                            if preset or recipe else load),
+            "render_with": wrap,
             "load_with": "nl.Timeline.load(timeline, from_agent=True)  # checks every value and file again"}
 
 

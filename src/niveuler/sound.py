@@ -403,7 +403,8 @@ def env(n: int, fade_in: int = 0, fade_out: int = 0) -> np.ndarray:
     return e[:, None]
 
 
-CODEC_NAMES = {"ac3": "AC-3", "eac3": "E-AC-3", "aac": "AAC", "pcm": "PCM"}
+CODEC_NAMES = {"ac3": "AC-3", "eac3": "E-AC-3", "aac": "AAC", "pcm": "PCM", "mp3": "MP3", "opus": "Opus",
+               "alac": "Apple Lossless", "flac": "FLAC"}
 
 
 class Mix:
@@ -438,6 +439,44 @@ class Mix:
         self.tracks: dict[str, Track] = {}
         self.bus_fx: dict[str, tuple] = {}               # effects on a bus, after its tracks are summed (0.1.3)
         self.events: list[dict] = []
+        self.ambience: tuple | None = None               # (level_db, room, tracks): reverb in the rear speakers
+
+    def room(self, level_db: float = -18.0, *, room: str = "hall", tracks=("music", "effects")) -> bool:
+        """A room in the rear speakers (0.1.3): the reverb of `tracks`, summed to mono, sent only to the surround
+        speakers (each its own decorrelated tail), `level_db` under the tracks, and delivered as its own "room"
+        stem. False, and nothing added, when the layout has no rear speakers (mono, stereo)."""
+        from . import dsp
+        if room not in dsp.ROOMS:
+            raise ValueError(f"no room called {room!r}; rooms are {', '.join(dsp.ROOMS)}")
+        if not any(sp[0] in "BS" for sp in self.layout.speakers):
+            self.ambience = None
+            return False
+        self.ambience = (float(level_db), room, tuple(tracks))
+        return True
+
+    def _room_stem(self, playing: dict[str, np.ndarray]) -> np.ndarray | None:
+        from . import dsp
+        level_db, room, tracks = self.ambience        # type: ignore[misc]
+        src = [playing[t] for t in tracks if t in playing]
+        if not src:
+            return None
+        rear = [i for i, sp in enumerate(self.layout.speakers) if sp[0] in "BS"]
+        key = ("room", self.ambience, tuple((t, self._version.get(t, 0), self.tracks[t]) for t in tracks
+                                             if t in playing))
+        if key not in self._fx_cache:
+            mono = np.asarray(0.5 * sum(x.sum(1) for x in src), np.float32)[:, None]   # a stereo pair's average
+            ir = dsp._room_ir({**dsp.ROOMS[room], "predelay": max(dsp.ROOMS[room]["predelay"], 20)}, len(rear),
+                              self.sr, seed=11)
+            if ir.shape[1] > 1:     # half shared: wide, yet never opposite, so it can't cancel in the fold-down
+                shared = ir.mean(1, keepdims=True)
+                shared *= np.sqrt((ir ** 2).sum() / ir.shape[1] / max(float((shared ** 2).sum()), 1e-12))
+                ir = (0.7 * shared + 0.714 * ir).astype(np.float32)
+            wet = dsp._convolve(np.repeat(mono, len(rear), 1), ir) * np.float32(10 ** (level_db / 20))
+            out = np.zeros((self.n, self.layout.n), np.float32)
+            out[:, rear] = wet[:self.n]
+            self._fx_cache = {k: v for k, v in self._fx_cache.items() if k[0] != "room"}
+            self._fx_cache[key] = out
+        return self._fx_cache[key]
 
     def track(self, name: str = "main", *, gain_db: float | None = None, mute: bool | None = None,
               solo: bool | None = None, bus: str | None = None,
@@ -507,6 +546,11 @@ class Mix:
         for b, fx in self.bus_fx.items():
             if b in out and fx:
                 out[b] = self._with_fx(("bus:" + b, tuple(feeds[b]), fx), out[b], fx)
+        if self.ambience is not None:
+            tracks = {n: self._track_audio(n) for n in self.ambience[2] if n in self._playing()}
+            r = self._room_stem(tracks)
+            if r is not None:
+                out["room"] = r
         return out
 
     @property
@@ -574,6 +618,38 @@ class Mix:
             out[i:i + len(t)] = mono[i:i + len(t)] * layouts.pan_gains(self.layout, np.interp(t, ts, angs))
         return out
 
+    def _masking(self, stems: dict[str, np.ndarray]) -> list[str]:
+        """Sound effects the music buries or that jump out of it (0.1.3): each effect's loudest 50 ms (its hit,
+        wherever it falls in the sound, so a riser is judged at its peak, not its quiet start) against the music's
+        level over the half second around it. More than 6 dB under is hard to hear; more than 20 dB over startles."""
+        if "effects" not in stems or "music" not in stems:
+            return []
+        fx, mu = stems["effects"].sum(1), stems["music"].sum(1)
+        w, out = max(1, int(0.05 * self.sr)), []
+        for ev in self.events:
+            if ev["track"] != "effects":
+                continue
+            a = max(0, int(ev["at_s"] * self.sr))
+            b = min(self.n, a + int(min(ev["length_s"], 30.0) * self.sr))
+            if b - a < w:
+                continue
+            k = (b - a) // w
+            levels = (fx[a:a + k * w].reshape(k, w) ** 2).mean(1)
+            hit = a + int(np.argmax(levels)) * w
+            e = 10 * np.log10(float(levels.max()) + 1e-12)
+            lo, hi = max(0, hit - self.sr // 4), min(self.n, hit + w + self.sr // 4)
+            m = 10 * np.log10(float((mu[lo:hi] ** 2).mean()) + 1e-12)
+            if m < -60:
+                continue
+            name, at = ev["label"] or "sound effect", hit / self.sr
+            if e - m < -6:
+                out.append(f"the sound {name} at {at:.2f} s is {m - e:.0f} dB under the music there and will be hard "
+                           f"to hear: raise its gain_db or dip the music (tl.volume)")
+            elif e - m > 20:
+                out.append(f"the sound {name} at {at:.2f} s is {e - m:.0f} dB over the music there and may startle: "
+                           f"lower its gain_db")
+        return out
+
     def render(self, target_lufs: float | None | str = "theme", ceiling_db: float | None = None,
                deliver: str | None = "theme", codec: str | None = None) -> MixResult:
         """The finished mix. Gain is set so the EBU R128 integrated loudness hits the target (the theme's
@@ -593,7 +669,7 @@ class Mix:
             deliver = get().max_channels
         ceiling_db = pick(ceiling_db, "ceiling_db")
         stems = self.stems()
-        notes, gain = [], 0.0
+        notes, gain = self._masking(stems), 0.0
         out = layouts.delivered(self.layout, deliver, codec)
         if out.name != self.layout.name:
             stems = {b: layouts.convert(st, out, self.layout) for b, st in stems.items()}
@@ -736,9 +812,26 @@ class MixResult(Result):
         self.layout = layout
         self.stems = stems or {}
 
-    def write_plan(self, path, *, bits: int = 24, overwrite: bool = False):
-        """A plan to write the mix as a WAV (or FLAC for a .flac name), in its layout."""
-        return audio.write_plan(self.audio, path, sr=self.sr, bits=bits, overwrite=overwrite)
+    def write_plan(self, path, *, bits: int = 24, overwrite: bool = False, codec: str | None = None):
+        """A plan to write the mix in its layout, the format chosen by the name (audio.write_plan): .wav, .aif,
+        .flac, .m4a (AAC, or codec="alac"), .aac, .mp3, .opus, .ac3 or .eac3. A lossy file's peaks are measured
+        after encoding and held under the theme's ceiling; a format that carries fewer channels (MP3: stereo)
+        gets the ITU fold-down, with a note."""
+        from pathlib import Path
+
+        from . import layouts
+        from .theme import get
+        x, notes = self.audio, []
+        most = audio.FORMAT_MAX.get(Path(path).suffix.lower())
+        if most is not None and layouts.get(self.layout).n > layouts.get(most).n:
+            x = layouts.convert(x, most, self.layout)
+            notes.append(f"{audio.OUT_FORMATS[Path(path).suffix.lower()]} carries at most {most}, so the "
+                         f"{self.layout} mix was folded down (ITU-R BS.775)")
+        lossy = Path(path).suffix.lower() in audio.LOSSY
+        plan = audio.write_plan(x, path, sr=self.sr, bits=bits, overwrite=overwrite, codec=codec,
+                                ceiling_db=get().ceiling_db if lossy else None)
+        plan.notes[:0] = notes
+        return plan
 
     def stems_plan(self, folder, *, bits: int = 24, suffix: str = ".wav", overwrite: bool = False):
         """A plan to write each bus as its own file (`dialogue.wav`, `music.wav`, ...) in `folder`, at the mix's

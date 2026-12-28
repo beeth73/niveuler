@@ -39,6 +39,7 @@ class Rules:
     target_lufs: float | None = None       # None: the theme's loudness (-14 unless changed; a preset sets its own)
     lufs_tolerance: float = 1.0
     max_true_peak_db: float | None = None  # None: the theme's ceiling (-1 dB unless changed)
+    dissolves: bool = True         # find slow dissolves too, which the scene score misses between dark pictures (0.1.3)
 
 
 COLS = ["start_s", "end_s", "severity", "kind", "detail"]
@@ -145,6 +146,69 @@ def _parse(log: str) -> dict:
     return {"blacks": blacks, "freezes": freezes, "cuts": cuts, "loudness": loud}
 
 
+def _gradual(path: str, cuts: list[float], fps: float = 8.0) -> list[float]:
+    """The middles of slow dissolves (0.1.3). FFmpeg's scene score compares neighbouring frames, and a dissolve
+    changes each frame a little, so between dark pictures it finds no cut (T14 counted 7 of 12 shots). Here the
+    film is read small and grey at 8 frames a second, each frame scaled to its own contrast so a dark picture
+    counts as much as a bright one, and a dissolve is a stretch where the picture before and the picture after
+    each hold still while the two differ a lot. Movement inside a shot does not hold still, so it is not taken
+    for a dissolve; a slow push-in on a still changes too little to count. A title coming or going, or a fade up
+    from black, leaves the same picture on both sides, changed in one place or in brightness, so neither is counted
+    (see `same`)."""
+    import numpy as np
+    w, h = 64, 36
+    r = _ff.run(["ffmpeg", "-v", "error", "-nostdin", "-i", path, "-map", "0:v:0", "-vf",
+                 f"fps={fps},scale={w}:{h}:flags=area,format=gray", "-f", "rawvideo", "-"], capture_output=True)
+    if r.returncode != 0 or not r.stdout:
+        return []
+    f = np.frombuffer(r.stdout, np.uint8)[: len(r.stdout) // (w * h) * w * h].reshape(-1, w * h).astype(np.float32)
+    raw, sd = f, f.std(1)
+    flat = sd < 3.0                                       # black or one colour: the black edges cover those
+    f = (f - f.mean(1, keepdims=True)) / np.maximum(sd, 3.0)[:, None]
+    n = len(f)
+    found: list[float] = []
+
+    def diff(a, b):
+        return float(np.abs(f[a] - f[b]).mean())
+
+    def same(a, b) -> bool:
+        """The same picture on both sides, changed in one place (a title) or in brightness (a fade).
+        A title leaves most of the frame untouched: under 30% of it changes by more than a quarter of the
+        picture's own contrast (Moonlight's titles 3% to 23%, its 1.6 s dissolves 74% to 96%). A fade leaves one side
+        the other scaled: brighter or darker by over 10%, and within 20% of it once scaled."""
+        thr = max(2.5, 0.25 * min(float(sd[a]), float(sd[b])))
+        if float((np.abs(raw[a] - raw[b]) > thr).mean()) < 0.3:
+            return True
+        k = float(raw[a] @ raw[b]) / max(float(raw[b] @ raw[b]), 1e-9)
+        rest = float(np.linalg.norm(raw[a] - k * raw[b])) / max(float(np.linalg.norm(raw[a])), 1e-9)
+        return abs(k - 1) > 0.1 and rest < 0.2
+
+    # the opening fade: until the picture stops brightening. A title often arrives during it, and a fade with a
+    # title in it is neither a pure fade nor a pure title, so nothing before its end is taken for a dissolve
+    bright = raw.mean(1)
+    opened = next((i for i in range(n) if bright[i] > 3.0 and bright[i] >= 0.9 * bright[i:i + int(2 * fps)].max()), 0)
+    for half in (2, 4, 6, 8, 10, 12):                     # dissolves of about 0.5 to 3 s
+        for t in range(max(2 * half, opened + 2 * half), n - 2 * half):
+            if flat[[t - 2 * half, t - half, t + half, t + 2 * half]].any():
+                continue
+            d = diff(t - half, t + half)
+            if d < 0.2:
+                continue
+            if same(t - half, t + half):
+                continue        # the same picture before and after: a title coming or going, or a fade from black
+            if max(diff(t - 2 * half, t - half), diff(t + half, t + 2 * half)) > 0.3 * d:
+                continue
+            if any(diff(t - half, t + half) < diff(t + k - half, t + k + half) for k in (-1, 1)
+                   if half <= t + k < n - half):
+                continue                                  # not the middle of the change
+            near = [u for u in range(max(half, t - half), min(n - half, t + half + 1))
+                    if diff(u - half, u + half) >= 0.95 * d]      # the plateau: its middle is the dissolve's
+            at = round(sum(near) / len(near) / fps, 3)
+            if all(abs(at - c) > max(0.5, half / fps) for c in cuts + found):
+                found.append(at)
+    return sorted(found)
+
+
 def review(path: str | os.PathLike, rules: Rules = Rules()) -> Review:
     """Decode a film once and report what a careful viewer would object to."""
     from ._probe import av_fields
@@ -162,10 +226,19 @@ def review(path: str | os.PathLike, rules: Rules = Rules()) -> Review:
     p = _parse(_run_ffmpeg(path, rules, has_audio=info["acodec"] is not None, has_video=not sound_only))
     # The scene score misses cuts between black and a dark shot (little luma change), so the
     # edges of every black run count as cuts too. Edges within 0.1 s of a found cut are merged.
-    cuts = list(p["cuts"])
-    for t in (x for run in p["blacks"] for x in run):
+    # A run of black that opens or closes the film is a fade, so its inner edge is no cut (0.1.3: Moonlight's
+    # fade up counted as a shot of its own).
+    opening = [be for bs, be in p["blacks"] if bs <= 0.05]
+    closing = [bs for bs, be in p["blacks"] if dur is not None and be >= dur - END]
+    # the scene score also fires as a picture first rises out of black: within half a second of the fade, no cut
+    cuts = [c for c in p["cuts"] if not any(c <= e + 0.5 for e in opening) and not any(c >= b - 0.5 for b in closing)]
+    inside = [(bs, be) for bs, be in p["blacks"] if bs > 0.05 and not (dur is not None and be >= dur - END)]
+    edges_in = [x for run in inside for x in run]
+    for t in edges_in:
         if 0.05 < t < (dur or float("inf")) - END and all(abs(t - c) > 0.1 for c in cuts):
             cuts.append(round(t, 3))
+    if rules.dissolves and not sound_only:
+        cuts += [t for t in _gradual(path, cuts) if 0.3 < t < (dur or float("inf")) - 0.3]
     p["cuts"] = sorted(cuts)
     rows = []
 

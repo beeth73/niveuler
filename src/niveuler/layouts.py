@@ -75,7 +75,7 @@ def get(layout: Layout | str | int) -> Layout:
     raise ValueError(f"no channel layout called {layout!r}; layouts are {', '.join(LAYOUTS)}")
 
 
-CODEC_MAX = {"ac3": "5.1", "eac3": "5.1"}   # the widest layout FFmpeg's AC-3 and E-AC-3 encoders carry
+CODEC_MAX = {"ac3": "5.1", "eac3": "5.1", "mp3": "stereo"}   # the widest layout FFmpeg's AC-3 and E-AC-3 encoders carry
 
 
 def delivered(mixed: Layout | str | int, most: Layout | str | int | None = None,

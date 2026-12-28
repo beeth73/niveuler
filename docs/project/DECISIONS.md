@@ -937,3 +937,94 @@ Not listened to on headphones, and not tried in a 360-degree player.
 - The reel lands at -15.4 LUFS, 1.4 dB under -14, with the mixer's note. Reaching -14 would mean limiting the hits
   by more than `max_limit_db`, and niveuler keeps the hits. The notebook says so.
 
+
+## D76. The rest of 0.1.3: every screen and format, narration, and what the explainer showed (2026-12-28)
+
+**Decided:**
+- **Export is one call with choices.** `Timeline.export(path, to, size=, fps=, video=, audio=, quality=, draft=)`
+  takes a preset or a named size and changes only what is given. It renders under those settings whenever the
+  plan is applied, and leaves the theme in force as it was. The same choices are in the CLI (`--size`, `--video`,
+  `--audio`, `--quality`, `--draft`) and in `propose_cut`.
+- **Sizes have names.** `nl.size()` and `nl.sizes()`: 18 shapes, from 16:9 and 4:5 to Reels, Shorts, TikTok and a
+  YouTube thumbnail, each with its frame and, where a platform has them, its frame rate, fit and safe area.
+  "WIDTHxHEIGHT" works everywhere a size does.
+- **Safe areas** are the theme's `safe_area` (top, right, bottom, left). Titles, captions and burned subtitles
+  stay inside it. The margins are niveuler's own reading of where each app draws its controls; the guide says to
+  check a draft on a phone.
+- **Formats follow the file name.** Video: .mp4 (H.264, HEVC, AV1), .mov (ProRes, DNxHR), .mkv, .webm (VP9, AV1
+  with Opus), .gif and .webp (at most 15 frames a second, no sound). Sound alone: .wav, .aif, .flac, .m4a (AAC or
+  Apple Lossless), .aac, .mp3, .opus, .ac3, .eac3. Lossy sound is measured after encoding and its peaks held under
+  the ceiling. A codec a container can't carry is refused when planning.
+- **Drafts** render at 640 pixels on the long side with a fast encoder, and are not checked.
+- **`fit="smart"`** crops round the subject: the largest face when face scoring is set up, otherwise the centre
+  of the busiest edges, pulled gently toward the middle (`picture.focus`).
+- **Narration** is its own list on the timeline (`narrate`), on the dialogue track. The song is ducked where the
+  voice speaks (50 ms windows within 35 dB of its loudest, pauses under half a second joined), not over the whole
+  file. Captions come from whisper.cpp and are drawn as one stream of cards, as burned subtitles are.
+- **J and L cuts** are `lead` and `tail` on a shot, clamped to what the clip and the cut allow, with a note.
+- **The critic finds slow dissolves.** Frames are read small, grey and at 8 a second, each scaled to its own
+  contrast; a dissolve is where the picture before and after each hold still while the two differ. Movement
+  inside a shot never holds still, so it is not taken for one.
+- **The example song** takes `seconds=` (8 to 600). The pad changes note every 8 bars, so a longer song has phrases
+  to cut on; the first 16 s, and so the 16 s song, are unchanged.
+- **Terminals that type** (`nl.terminal`): prompts typed a character at a time, output a line at a time, scrolling.
+  With `seconds=` a clip fills a scene exactly, typing faster or slower so it neither overruns nor sits still.
+- **A room in the rear speakers** (`Timeline.room`, `Mix.room`): the reverb of the music and effects, sent only to
+  the surrounds, as its own stem. Nothing is added to a mix with no rear speakers.
+- **Measured head responses** (`spatial.hrirs`, `binaural(hrir=)`): a folder of WAVs named by angle, or a .sofa
+  file with h5py. Level-matched as the model is.
+- **Sound effects the music hides** are noted by name and time (more than 6 dB under it, or 20 dB over).
+- **The offline guide**: `nl.help(open=True)` writes every topic and call, from the docstrings, into one HTML page
+  with its CSS and search inline, and opens it.
+- **The repeat check** prints each clip at three moments, at 128x72, and two different files must match at all
+  three, with edges matching for their amount.
+
+**Why:**
+- These were the open items of the 0.1.3 list. The explainer, cut with niveuler itself, showed two more: a terminal
+  scene that typed quickly then held still for 8.7 s (the critic called it a freeze), and two dark terminals with
+  little typed taken for the same picture as each other and as an empty card.
+
+**Evidence:**
+- `tests/test_finish013.py`, 18 tests: each format's codec and loudness (every sound file within 1 LU of -14 and
+  under the ceiling), the README's first cut with nothing to look at, the ducking dip 6 dB or more while the voice
+  speaks and lifting in its pause, a J cut heard before its picture, dissolves found within 0.35 s, a white square
+  kept in a smart crop, the room 12 to 18 dB under the music and silent in front, measured responses matching the
+  model to -141 dB when fed the model's own, a buried knock named, and the guide fetching nothing from the network.
+- The explainer (`promo/explainer/build.py`, not in the repository) renders in 16:9 and 9:16 from one timeline at
+  -14.4 LUFS, with no problems and nothing to look at in either shape.
+- Not tried: an animated WebP (this machine's FFmpeg has no libwebp encoder; niveuler names the missing encoder),
+  a .sofa file (no h5py here; the WAV-folder path is tested), and whisper.cpp captions on a real recording.
+
+## D77. The review round of the last part of 0.1.3, and what Moonlight showed (2026-12-28)
+
+**Decided:**
+- The fixes from a code review (ducking under overlapping voices, export keeping a timeline's own frame and rate,
+  terminal clips that keep every line and their cursor, no part files left, `narrate` changing nothing when it
+  fails, effects judged at their hit, OTIO notes) are in; see the changelog.
+- **The critic's cuts.** A candidate dissolve is dropped when both sides are the same picture: under 30% of the
+  frame changes by more than a quarter of its own contrast (a title), or one side is the other scaled by more than
+  10% (a fade). Nothing before the opening fade has finished counts, nor the inner edge of a black run that opens
+  or closes the film, nor a scene-score cut within half a second of one.
+- **The room is half shared** between the rear speakers, so it is never out of phase.
+- **`picture.info`** reads a file's picture without marking its folder. Moonlight's table of deliveries first used
+  `nl.scan` on its own output folder, which protected it, and the next render was refused. Scanning protects by
+  design (D13), so the notebook now uses `info`.
+- **Moonlight's title page holds three scripts**: Moonlight, चंद्रप्रकाश and 月光, one under the other, in Playfair
+  Display, Tiro Devanagari Marathi and Shippori Mincho, fetched with `nl.fonts.google`. The maintainer approved the
+  download (about 17 MB), chose चंद्रप्रकाश over चांदणे, and asked for one page rather than three titles in turn.
+  Labels name painters as they are known (Gene caught "Caspar Friedrich" and "Joseph Wright" from a first-and-last
+  rule) and break into even lines. Pompo and Gene's second round: Pompo approved, Gene's one MUST was the names;
+  the maintainer watched the film and approved it.
+- **Notebook builds keep a baseline**: the last film as a dated 720p copy in its folder's `baselines/`.
+- **`dissolve()` with neither cuts nor `on=` is refused.** It did nothing, silently. Pompo found that Moonlight,
+  whose notebook said "every cut a slow dissolve", had cut hard in every build since 0.1.2: the luma changed in a
+  single frame at each cut. The notebook now asks for `on="phrase"`. The first measurements of the critic's rule
+  in this round were taken on those hard cuts; the figures here are from the film with real dissolves.
+
+**Evidence:**
+- In Moonlight, titles changed 3% to 23% of the frame, and its 1.6 s dissolves 74% to 96% (correlation across
+  0.14 to 0.65). The film with real dissolves counts 12 shots, each cut found within 0.55 s of its middle. `test_critic_finds_slow_dissolves_between_dark_pictures`
+  now also renders a title fading in and out, and expects no cut.
+- The rear pair of the room over Moonlight's music correlated 0.13 at least in every second (0.61 on average),
+  where the critic flags -0.5; before, it went below that at 72 and 81 s.
+- `test_review_round_fixes`, `test_terminal_fills_an_exact_length`, `test_picture_info_reads_without_protecting`.

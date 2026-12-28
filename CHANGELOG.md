@@ -6,7 +6,23 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 **In short:** one edit, mixed in 5.1 and delivered to a television (AC-3), a phone (stereo), headphones and a
 360-degree player; sound effects, EQ, compression and reverb in the mixer; colour looks, your own LUTs, letterbox bars
-and recipes; your own fonts and Google Fonts. A notebook, *A room of sound*, shows it all in one short film.
+and recipes; your own fonts and Google Fonts; any size and any common format, with narration and captions. A notebook,
+*A room of sound*, shows the sound in one short film, and *Moonlight* is remade with the rest.
+
+### Added: every screen and format
+- **Export with choices:** `tl.export("reel.mp4", "instagram reel")` makes the cut for one place. `size`, `fps`, `video`, `audio`, `quality` and `draft` change only what you give, and the theme in force stays as it was. The CLI (`--size`, `--video`, `--audio`, `--quality`, `--draft`) and the `propose_cut` agent tool take the same choices. `nl.exports()` lists them.
+- **Any size:** `nl.size("4:5")`, `"1080x1350"`, or one of 18 named shapes: Reels, Stories, Shorts, TikTok, LinkedIn, X, Facebook, a YouTube thumbnail, 21:9 ... (`nl.sizes()`). A named size brings its frame rate, fit and safe area.
+- **Safe areas:** titles, captions and burned subtitles stay clear of where an app draws its buttons and captions (`safe_area` in the theme, set by the named sizes and the instagram and youtube presets).
+- **Smart reframing:** `fit="smart"` crops a wide shot round its subject (a face, text, the busiest detail) instead of its middle (`nl.picture.focus`).
+- **Video formats:** HEVC and AV1 in .mp4, DNxHR in .mov, .webm (VP9 or AV1, with Opus), .gif and animated .webp, by the theme's `video_codec` and `quality`.
+- **Sound formats:** a cut's sound alone, or any array, as .wav, .aif, .flac, .m4a (AAC or Apple Lossless), .aac, .mp3, .opus, .ac3 or .eac3. Lossy files are measured after encoding and their peaks held under the ceiling; an MP3 of a 5.1 mix is folded down, with a note.
+- **Drafts:** `tl.plan("look.mp4", draft=True)` renders small and fast to see a cut first.
+- **Terminals that type:** `nl.terminal(lines, "clip.mp4")` makes a clip of commands typed and output scrolling, to cut like any clip.
+- `nl.picture.info(path)` says what a file's picture is (codec, frame, rate, length) without decoding it, as `nl.audio.info` does for sound. Unlike `nl.scan`, it doesn't mark the folder as originals, so a folder of renders can be listed and rendered into again.
+
+### Added: narration
+- **A voice over the cut:** `tl.narrate("voice.m4a", at=1.0)` places a recording on the dialogue track. The song dips under it only while it speaks. `subtitles=True` transcribes it on your machine and draws captions, and `tl.subtitles_plan("film.srt")` writes them as a file.
+- **J and L cuts:** `tl.add(clip, lead=1.0)` starts a clip's sound before its picture; `tail=` runs it on under the next shot.
 
 ### Added: surround sound
 - **5.1 and 7.1, start to finish.** `set_theme(channels="5.1")` carries a layout through reading, mixing, measuring, limiting and writing. A 5.1 .mp4 has six AAC channels, and WAV and FLAC files name each speaker. Moving between layouts invents nothing: stereo stays in the front pair, mono goes to the centre, and folding down to stereo uses the ITU gains (`nl.layouts`).
@@ -24,7 +40,10 @@ and recipes; your own fonts and Google Fonts. A notebook, *A room of sound*, sho
 - **Volume automation on a cut:** `Timeline.volume("music", times, gains_db)` rides a track's fader, for example to step the song back under a moment that should be heard. It saves with the timeline.
 - **Sound effects on a cut:** `Timeline.sound` places a file, a pack sound or a made sound so its hit lands on the time given, still or moving in the room. It saves with the timeline and has its own stem.
 - **Credits:** `nl.sfx.credits` names every sound used, with its licence: pack sounds, your own files and made sounds.
-- `nl.audio.info(path)` says what a file's sound is (codec, channels, speaker layout) without reading it. `audio.write_plan` writes FLAC, AC-3 and E-AC-3.
+- `nl.audio.info(path)` says what a file's sound is (codec, channels, speaker layout) without reading it.
+- **A room in the rear speakers:** `tl.room(-16, room="hall")` sends the reverb of the music and effects to the surrounds only, so a 5.1 film made from stereo sources surrounds the audience. It is its own stem.
+- **Your own head responses:** `nl.spatial.binaural(mix, "5.1", hrir=folder_or_sofa)` uses measured HRTFs instead of the model head (`nl.spatial.hrirs`).
+- **Sound effects the music hides** are named in the mix's notes, with their time.
 - *Experimental:* **sounds made by models.** `nl.sfx.generate("a door slams", seconds=3)` asks ElevenLabs, Stable Audio, or a server on your own machine (`nl.models.add(..., api=)`). `nl.sfx.foley(clip, ...)` makes sound for a shot's picture. Sounds are cached and placed by their hit, and their model, prompt and licence are credited. A non-commercial licence is warned about first, and a shot's picture leaves your machine only for an endpoint with `allow_media=True`.
 
 ### Added: picture
@@ -42,7 +61,7 @@ and recipes; your own fonts and Google Fonts. A notebook, *A room of sound*, sho
 ### Added: documentation
 - Documentation laid out as Python's own is, built with Sphinx:
   - a tutorial in eight chapters;
-  - how-to guides: your own media, destinations, 5.1, sound effects, mixing, cinematic looks, fonts, subtitles, DaVinci Resolve and vision models;
+  - how-to guides: your own media, destinations, exporting for any screen, narration, 5.1, sound effects, mixing, cinematic looks, fonts, subtitles, DaVinci Resolve and vision models;
   - setup and usage;
   - a reference page for every module;
   - a glossary, and search.
@@ -53,7 +72,18 @@ and recipes; your own fonts and Google Fonts. A notebook, *A room of sound*, sho
 - A sound effect's `attack` is its first hit (the first moment at 30% of its loudest), not its steepest rise: a knock of three thuds now lands by its first thud. Sound packs are measured again once.
 - `set_theme` checks every setting when it is set: a wrong `title_position`, `title_color`, `master`, frame size, frame rate, loudness or time is refused with the allowed values named, instead of failing later in a render.
 
+- The repeat check compares each clip at three moments and in more detail, so two different terminals, or a terminal and an empty card of its colour, are no longer taken for the same picture; a true copy still matches.
+- The README's first cut is made for YouTube with its title kept on the first shot, so its review has nothing to look at.
+
 ### Fixed
+- The critic missed slow dissolves between dark pictures, so it counted too few shots (7 of 12 in the Moonlight trial); it now finds them, and a moving shot is not taken for one. A title fading in or out, a fade up from black and the first frames rising out of it are not taken for cuts either: Moonlight counts exactly 12 shots in all five of its versions.
+- `Timeline.dissolve()` with neither cuts nor `on=` did nothing, without a word, so a film meant to dissolve cut hard (Moonlight did, since 0.1.2). It is refused now, with the calls that do what was meant.
+- Ducking under two voices that overlap (a narration inside a clip's own speech) ended at the first voice's end, so the song came back up while someone was still speaking.
+- `Timeline.export` gave a timeline the theme's frame or frame rate when only the other was asked for (a 9:16 timeline exported with `fps=` came out 16:9). After an export, `stems_plan` and the notes work as after `plan`.
+- A room in the rear speakers could briefly cancel itself in the stereo fold-down (left and right reverbs were independent); the pair now shares half its reverb, so it stays wide and never opposite.
+- `narrate(subtitles=True)` without whisper.cpp left the voice on the timeline after failing; it changes nothing now, and the CLI says what is missing instead of a traceback.
+- A sound effect's loudness against the music is judged at its hit, so a riser that peaks late is no longer called "hard to hear" from its quiet start.
+- Exporting to OTIO notes what OTIO cannot carry: narration, captions, J and L cuts and the room.
 - A cut's notes repeated a quiet film's loudness, already explained by the mixer, as a problem "at 0.00 s"; a problem with the whole file is now named without a time, and an explained one is not repeated.
 - A title placed on a shot with no time given filled the shot, as documented, but its note quoted a time that was never asked for.
 - A sound pack's `LICENCES.txt` written as `door.wav: CC-BY 4.0, by A. Foley` was not read, so its sounds had no licence; that form is read now, as well as the spaced columns.

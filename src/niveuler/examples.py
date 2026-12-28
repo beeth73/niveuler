@@ -63,7 +63,10 @@ def _song(path: Path, sr: int = 48000, seconds: float = 16.0, bpm: float = 120.0
         tb = np.arange(b) / sr
         f = (55.0, 55.0, 65.4, 49.0)[(k // 4) % 4]
         x[at:at + b] += (0.7 * loud * np.sin(2 * np.pi * f * tb) * np.minimum(1, tb / 0.03) * np.exp(-tb * 2.5)).astype(np.float32)
-    pad = 0.25 * np.sin(2 * np.pi * 220 * t) * (0.5 + 0.5 * (t >= seconds / 2))
+    # the pad moves to a new note every 8 bars (16 s), a phrase change cuts can follow; the first 16 s, and so the
+    # 16 s song, are as before (0.1.3)
+    note = np.array([220.0, 196.0, 246.9, 174.6])[(t // (32 * beat)).astype(int) % 4]
+    pad = 0.25 * np.sin(2 * np.pi * (np.cumsum(note) - note[0]) / sr) * (0.5 + 0.5 * (t >= seconds / 2))
     x += pad.astype(np.float32)
     x /= max(1e-6, np.abs(x).max()) / 0.7
     audio.write_plan(np.stack([x, x], 1), path, overwrite=True).apply()   # path is a fresh temporary file
@@ -86,12 +89,29 @@ def _clip(path: Path, w: int = 1280, h: int = 720, fps: int = 25, seconds: int =
         raise RuntimeError("FFmpeg could not make the example clip")
 
 
-def example(name: str = "clip") -> Path:
+def example(name: str = "clip", *, seconds: float | None = None) -> Path:
     """The path to an example file, made on this machine the first time it is asked for, then kept in the cache:
     "clip" (a 6 s video with sound), "song" (16 s at 120 BPM, with a drop), "photo", "portrait", or "folder"
-    (all of them in one folder, ready for nl.scan)."""
+    (all of them in one folder, ready for nl.scan).
+
+    `seconds` makes a song of another length, from 8 to 600 s (0.1.3): the 16 s song cannot score a 60 s film.
+    It keeps the same tempo and sound, with its drop halfway, and phrases every 8 bars so cuts can follow them.
+
+        >>> nl.example("song", seconds=60)"""
     if name not in NAMES:
         raise ValueError(f"no example called {name!r}; there are {', '.join(NAMES)}")
+    if seconds is not None:
+        if name != "song":
+            raise ValueError("seconds= sets the length of the example song only")
+        if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not 8 <= seconds <= 600:
+            raise ValueError(f"seconds must be a number from 8 to 600, not {seconds!r}")
+        if float(seconds) != 16.0:
+            out = _dir() / f"song_{float(seconds):g}s.wav"
+            if not out.exists():
+                tmp = config.temp_beside(out)
+                _song(tmp, seconds=float(seconds))
+                tmp.replace(out)
+            return out
     d = _dir()
     if name == "folder":
         f = d / "folder"

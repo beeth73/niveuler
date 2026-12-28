@@ -125,14 +125,14 @@ Asked for on 2026-12-28 ("fonts from Google Fonts and other fonts the user can p
 
 ### Fixes and release work
 
-- [ ] The README's first cut prints two "look" items (its title crosses a cut; the portrait fills 38% of the
+- [x] The README's first cut prints two "look" items (its title crosses a cut; the portrait fills 38% of the
       frame): show a first cut that comes out with nothing to look at
-- [ ] Every common audio format, as output: WAV, FLAC, ALAC, AIFF, MP3, AAC / M4A and Opus, for mixes and
+- [x] Every common audio format, as output: WAV, FLAC, ALAC, AIFF, MP3, AAC / M4A and Opus, for mixes and
       sound-only exports (reading already covers about 35 audio formats)
-- [ ] Narration as a first-class track: a voice file over any shots, the song ducked under it, subtitles from it,
+- [x] Narration as a first-class track: a voice file over any shots, the song ducked under it, subtitles from it,
       and J/L cuts (sound leading or trailing the picture)
-- [ ] A longer example song (or `nl.example("song", seconds=...)`): the 16 s one cannot score a 60 s film
-- [ ] The critic counts shots by the cuts it can see: slow dissolves between dark pictures go uncounted (T14: 7 of 12)
+- [x] A longer example song (or `nl.example("song", seconds=...)`): the 16 s one cannot score a 60 s film
+- [x] The critic counts shots by the cuts it can see: slow dissolves between dark pictures go uncounted (T14: 7 of 12)
 - [ ] conda-forge accepted; the conda badges and recipe in the repo follow
 - [ ] A newcomer run before tagging (QA 4.8)
 
@@ -140,21 +140,21 @@ Asked for on 2026-12-28 ("fonts from Google Fonts and other fonts the user can p
 
 A 60-second explainer cut with niveuler, and every gap it shows fixed in the library.
 
-- [ ] The explainer: 16:9 for GitHub and YouTube, 9:16 for Instagram and Shorts, from one timeline; built only from
+- [ ] *(The maintainer makes this one by hand, 2026-12-28.)* The explainer: 16:9 for GitHub and YouTube, 9:16 for Instagram and Shorts, from one timeline; built only from
       `nl.example` media and real commands with their real output, so anyone can rebuild it (`promo/explainer/`)
-- [ ] Terminals that type and scroll in a film (photos now push in: see below)
+- [x] Terminals that type and scroll in a film (photos now push in: see below)
       (the critic flagged every held card in the explainer's first render)
-- [ ] A fast low-resolution draft render, to see a cut before the full render
-- [ ] Reframing for vertical: keep the important part of a 16:9 picture (a terminal, a face) when cutting to 9:16,
+- [x] A fast low-resolution draft render, to see a cut before the full render
+- [x] Reframing for vertical: keep the important part of a 16:9 picture (a terminal, a face) when cutting to 9:16,
       instead of a centre crop
-- [ ] Title safe areas per platform (Instagram, Shorts and YouTube cover parts of the frame)
-- [ ] Any size, like a design tool: custom width x height in pixels from Python and the CLI (`--size 1080x1350`),
+- [x] Title safe areas per platform (Instagram, Shorts and YouTube cover parts of the frame)
+- [x] Any size, like a design tool: custom width x height in pixels from Python and the CLI (`--size 1080x1350`),
       plus named sizes: 1:1 and 4:5 posts, 9:16 stories and Shorts, 16:9, 21:9, 4:3, YouTube thumbnail, and the
       common LinkedIn, X, TikTok and Facebook shapes, each with its frame rate, safe area and fit
-- [ ] Every film format a platform accepts, as output: WebM (VP9 / AV1), HEVC and AV1 in MP4, ProRes and DNxHR in
+- [x] (D76; animated WebP needs an FFmpeg with libwebp) Every film format a platform accepts, as output: WebM (VP9 / AV1), HEVC and AV1 in MP4, ProRes and DNxHR in
       MOV, animated GIF and WebP, alongside today's .mov, .mp4, .m4v and .mkv; reading already covers all of
       YouTube's accepted formats and more
-- [ ] Export settings as a choice, so no one has to finish in another editor: shape (aspect ratio or exact
+- [x] Export settings as a choice, so no one has to finish in another editor: shape (aspect ratio or exact
       pixels), frame rate, video format and codec, audio format and quality, each with the destination's
       recommended default so beginners answer nothing; the same choices in Python, the CLI and the agent tools
 - [ ] Try `nl.models` against one cloud model; move it out of Experimental when it holds (D55)
@@ -162,7 +162,7 @@ A 60-second explainer cut with niveuler, and every gap it shows fixed in the lib
 - [x] Documentation laid out as Python's (D65): tutorial, how-to guides, setup and usage, library reference from the
       docstrings, glossary, what's new, index and search, built with Sphinx; every example runs in the tests
 - [ ] Publish the docs as a site (GitHub Pages)
-- [ ] `nl.help(open=True)`: the guide shipped inside the package, one offline HTML file with inline CSS and JS,
+- [x] `nl.help(open=True)`: the guide shipped inside the package, one offline HTML file with inline CSS and JS,
       every feature with what it does, an example and its options, generated from the code (text help is done)
 
 ## Later
@@ -179,6 +179,26 @@ A 60-second explainer cut with niveuler, and every gap it shows fixed in the lib
 - [ ] Stabilisation (needs an FFmpeg with vidstab); grouping by place
 - [ ] Perceptual duplicate finder; labels that survive rescans
 - [ ] Visual regression tests; a performance budget in CI (see QA.md, "Not covered yet")
+- [ ] Text to speech, for narration with a computer voice (asked for 2026-12-28; a first optional extra,
+      `niveuler[voice]`):
+      - `nl.speak(text, voice=...)` returns a plan for a recording, cached; `tl.narrate` places it as it places a
+        recorded voice, and captions come from the text itself, with no transcription.
+      - Open models by default, so a film sounds the same on any machine and may be used commercially: Kokoro
+        (Apache-2.0), MeloTTS (MIT), Piper (MIT engine; each voice has its own licence), Parler-TTS (Apache-2.0).
+        Models are downloaded only with the person's go, as `nl.models` does.
+      - The system's own voices as an option (`voice="apple:Kyoko"` on a Mac, Windows voices likewise): many
+        accents and languages, free, no download. Their licences allow personal, non-commercial use only (check
+        the current terms when building), so a system voice is used only after an explicit warning saying so,
+        which the person must accept each time, and the licence is written into the credits and the manifest.
+      - Cloud voices with the person's own key, as sound effects work.
+      - Every voice's model and licence in the credits; a non-commercial voice warned about first, as with sounds
+        made by models.
+      - No cloning of a real person's voice. At most one's own voice, behind an explicit flag stating consent.
+      - A note in the manifest that the voice is synthetic, since YouTube and others ask for synthetic voices to
+        be labelled.
+      - Languages: English and Japanese are well covered. Marathi needs a proper search for a good voice that may
+        be used commercially (AI4Bharat's Indic voices: check licences; Meta's MMS-TTS covers it but is
+        non-commercial; espeak-ng covers it but sounds robotic).
 
 ### After 0.1.3: compute, then VFX (agreed 2026-12-28, in this order)
 
@@ -199,3 +219,41 @@ differ, the tests say exactly where.
        selective grades and cut-out shots; stabilisation and reframing on the same footing.
 4. [ ] CGI through Blender: text and objects composited into real footage, rendered on whatever GPU there is,
        built on the Blender light effects and on the VFX recipes above.
+
+Faster renders (asked for 2026-12-29): rendering is the slowest step of every build, and of every review round.
+Measure before changing anything; the order below is a guess until the profile says otherwise.
+
+0. [ ] Measure a render: time each part of the filter graph (decoding stills, scaling, blur fill, push-in,
+       titles, dissolves, encoding), shot by shot, so the slowest part is known, not guessed.
+1. [ ] Shrink stills once before they move: a 4000-pixel painting scaled to about 1.5 times the frame before its
+       push-in, instead of decoding and scaling the full image 25 times a second.
+2. [ ] Compute static parts once: a still's blurred fill made once per shot, not blurred again on every frame.
+3. [ ] Encoder presets that follow `quality` (high: x264 slow, standard: medium, small: fast), and hardware
+       encoders (VideoToolbox, NVENC) for drafts, and for masters when chosen.
+4. [ ] Reuse unchanged shots between builds: each shot's rendered piece kept under a fingerprint of its inputs
+       (source, motion, titles, frame size); a changed label renders one shot again, and a dissolve only its
+       overlap. This turns a review round from minutes into seconds.
+5. [ ] Render pieces in parallel across cores, then join them, within memory and heat limits.
+6. [ ] Share work between exports: one mix for the film, the reel, the post and the web film; only the pictures
+       differ.
+7. [ ] Proof renders (the editor's proxy workflow): the same aspect ratio at a lower resolution while a cut is
+       taking shape (2K for a 4K or 8K film, a lower step for 1080p), then full settings once it is settled.
+       Today's `draft=True` (640 pixels, fast) is the quickest tier; a proof sits between draft and master.
+       - Everything that is placed (titles, safe areas, label sizes) is sized relative to the frame, so a proof
+         looks like the master, only softer. The tests check that a proof and its master place every title in
+         the same place.
+       - The critic's picture checks (cuts, dissolves, black, freezes) give the same answers on a proof; fine
+         detail (sharpness, text legibility at small sizes) is judged only on the master. Each review round runs
+         on a proof; the final approval always runs on the full render.
+
+Beside the compute steps (asked for 2026-12-29): local compute is the ideal, but few people can justify thousands
+on a GPU, so heavy features must also be reachable without buying one.
+
+- [ ] The notebooks run in Google Colab (and Kaggle): an "Open in Colab" badge on each, a first cell that installs
+      niveuler and FFmpeg there, and the same outputs as on a laptop. Anyone can then try the heavy features on a
+      free or rented GPU by the hour.
+      - Colab's machines are shared and temporary: a notebook says where its files go, fetches only public media
+        (as Moonlight does), and never asks for a person's own photos to be uploaded unless they choose to.
+      - Colab's GPU (usually an NVIDIA T4) is the CUDA test bed for step 2, so the CUDA path is checked on real
+        hardware, and the tests say where its results differ from a Mac's.
+      - The CPU path still gives the same result on any laptop; Colab is a choice, never a requirement.

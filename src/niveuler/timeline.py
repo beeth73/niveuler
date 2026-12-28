@@ -46,6 +46,8 @@ class Shot:
     sound: bool = True          # keep this clip's own sound (under the song)
     voice: bool = False         # its sound is the point (someone speaking): full level, the song ducks under it
     lut: str | None = None      # a .cube LUT for this shot alone, e.g. a camera's log to Rec.709 (0.1.3)
+    lead: float = 0.0           # seconds its sound starts before its picture: a J cut (0.1.3)
+    tail: float = 0.0           # seconds its sound runs on under the next shot: an L cut (0.1.3)
 
 
 def _check_pan(pan) -> None:
@@ -95,6 +97,17 @@ class Cue:
     seconds: float | None = None                # at most this long after the hit, faded out
     licence: str | None = None
     credit: str | None = None                   # how the credits name it (a made sound's model and prompt)
+
+
+@dataclass
+class Voice:
+    """Narration on a cut (0.1.3): a voice file over any shots, at full level on the dialogue track, the song
+    ducked under it wherever it speaks."""
+    source: str
+    at: float = 0.0                             # where in the cut the file starts
+    start: float = 0.0                          # seconds into the file
+    seconds: float | None = None                # how much of it; None = to its end (or the cut's)
+    gain_db: float = 0.0
 
 
 @dataclass
@@ -193,12 +206,24 @@ def _check_song_start(music) -> None:
                          f"{dur:.1f} s long: choose a start before {dur:.1f} s")
 
 
+def _under(t, run):
+    """A plan step that runs with theme `t` in force (Timeline.export)."""
+    def go():
+        from .theme import theme
+        with theme(t):
+            return run()
+    return go
+
+
 class Timeline(Result):
     """An edit as data: shots, an optional song and titles, with the frame size and rate."""
 
     kind = "timeline"
 
-    def __init__(self, *, like=None, size: tuple[int, int] | None = None, fps: float | None = None):
+    def __init__(self, *, like=None, size: tuple[int, int] | str | None = None, fps: float | None = None):
+        if isinstance(size, str):                         # "4:5", "instagram reel", "1080x1350" (0.1.3)
+            from .theme import size as named
+            size = named(size)
         size, fps = tuple(pick(size, "frame")), pick(fps, "fps")
         if like is not None:
             from .effects import _video_info, shape_of
@@ -221,17 +246,24 @@ class Timeline(Result):
         self.bars: str | None = None            # a letterbox shape such as "2.39"; None = the theme's (0.1.3)
         self.cues: list[Cue] = []               # sound effects placed on the cut (0.1.3)
         self.levels: dict[str, list[list[float]]] = {}   # track -> [times, gains in dB]: volume automation (0.1.3)
+        self.voices: list[Voice] = []           # narration (0.1.3)
+        self.captions: list[tuple[float, float, str]] = []   # (start, end, words) from narration, drawn low (0.1.3)
+        self.ambience: dict | None = None       # a room in the rear speakers: {level_db, room, tracks} (0.1.3)
 
     # ------------------------------------------------------------ building
 
     def add(self, source, *, start: float = 0.0, seconds: float | None = None, sound: bool = True,
-            voice: bool | str = False, lut=None) -> Timeline:
+            voice: bool | str = False, lut=None, lead: float = 0.0, tail: float = 0.0) -> Timeline:
         """Append a shot: a stretch of a clip, or a still (shown theme.photo_seconds unless told).
         `voice=True` marks a clip whose own sound is the point (someone speaking): it plays at full level
         and the song dips under it by theme.duck_db, easing down and back over theme.duck_ramp.
         `voice="auto"` decides from the clip's local transcript (Whisper on this machine, cached after the
         first time): a voice if anyone speaks for at least half a second within the shot. `lut` is a .cube file
-        for this shot alone, run before anything else (a camera's log-to-Rec.709 LUT, or a shot's own look)."""
+        for this shot alone, run before anything else (a camera's log-to-Rec.709 LUT, or a shot's own look).
+        `lead` and `tail` (0.1.3) let a clip's sound start before its picture (a J cut: we hear the next scene
+        coming) or run on under the next shot (an L cut), in seconds, faded in and out over a quarter of a second."""
+        lead = _num("lead", lead, 0.0, 30.0)
+        tail = _num("tail", tail, 0.0, 30.0)
         if lut is not None:
             from . import grade
             lut = str(Path(lut).expanduser().resolve())
@@ -245,6 +277,8 @@ class Timeline(Result):
         kind = _probe.kind_of(src, probe=True)
         if kind == "photo":
             self._check_still(src)
+            if lead or tail:
+                raise ValueError(f"{src.name} is a still, with no sound to lead or trail its picture")
             self.shots.append(Shot(str(src), 0.0, pick(seconds, "photo_seconds"), still=True, sound=False, lut=lut))
         elif kind == "video":
             from .effects import _video_info
@@ -258,8 +292,10 @@ class Timeline(Result):
                 voice = has and self._speaks(src, float(start), float(secs))
             if voice and not has:
                 raise ValueError(f"{src.name} has no sound, so it cannot carry a voice")
+            if (lead or tail) and not has:
+                raise ValueError(f"{src.name} has no sound to lead or trail its picture")
             self.shots.append(Shot(str(src), float(start), float(secs), sound=bool((sound or voice) and has),
-                                   voice=bool(voice and has), lut=lut))
+                                   voice=bool(voice and has), lut=lut, lead=lead, tail=tail))
         else:
             raise ValueError(f"{src.name} is {kind}, not a picture; use song() for sound")
         return self
@@ -283,6 +319,77 @@ class Timeline(Result):
             raise FileNotFoundError(f"{src} is not a file")
         self.music = Song(str(src), _num("song start", start, 0.0, 10 * 24 * 3600.0), _num("gain_db", gain_db, -60.0, 24.0))
         _check_song_start(self.music)
+        return self
+
+    def narrate(self, source, *, at: float = 0.0, start: float = 0.0, seconds: float | None = None,
+                gain_db: float = 0.0, subtitles: bool | str = False) -> Timeline:
+        """Narration over the cut (0.1.3): a voice file played from `at` seconds into the cut, over whatever shots
+        are there, at full level on the dialogue track (the centre speaker in 5.1). The song dips under it by
+        theme.duck_db wherever the voice actually speaks (measured from the file, so pauses let the music back up).
+        `subtitles=True` (or a language code such as "en") transcribes it on this machine with whisper.cpp and adds
+        each line as a caption at the foot of the frame, timed to the voice; `tl.subtitles_plan("film.srt")` writes
+        them as a file instead of, or as well as, drawing them.
+
+            >>> tl.narrate("voice.m4a", at=1.0, subtitles=True)"""
+        src = Path(source).expanduser().resolve()
+        if not src.is_file():
+            raise FileNotFoundError(f"{src} is not a file")
+        info = _probe.av_fields(src)
+        if info.get("acodec") is None:
+            raise ValueError(f"{src.name} has no sound to narrate with")
+        at = _num("narration at", at, 0.0, 10 * 24 * 3600.0)
+        start = _num("narration start", start, 0.0, 10 * 24 * 3600.0)
+        if seconds is not None:
+            seconds = _num("narration seconds", seconds, 0.0, MAX_SECONDS * 6, lo_open=True)
+        dur = info.get("dur_s")
+        if dur and start >= dur:
+            raise ValueError(f"{src.name} is {dur:.1f} s long; it has nothing after {start:g} s")
+        voice = Voice(str(src), at, start, seconds, _num("gain_db", gain_db, -60.0, 24.0))
+        lines: list = []
+        if subtitles:                               # transcribe first: if it fails, the timeline is unchanged
+            from . import speech
+            lang = subtitles if isinstance(subtitles, str) else "auto"
+            segs = speech.transcribe(src, language=lang).segments
+            end = start + (seconds if seconds is not None else float("inf"))
+            for r in segs.itertuples():
+                words = " ".join(str(r.text).split())
+                if not words or r.end_s <= start or r.start_s >= end:
+                    continue
+                a = at + max(0.0, r.start_s - start)
+                b = at + min(end, r.end_s) - start
+                lines.append((round(a, 3), round(max(a + 0.3, b), 3), words))
+        self.voices.append(voice)
+        self.captions += lines
+        return self
+
+    def subtitles_plan(self, path, *, overwrite: bool = False):
+        """Write the narration's captions (from narrate(..., subtitles=True)) as SRT or WebVTT, by the extension.
+        Returns the written path."""
+        import pandas as pd
+
+        from .text import write_subtitles
+        if not self.captions:
+            raise ValueError("there are no captions: narrate(..., subtitles=True) makes them from the voice")
+        df = pd.DataFrame(self.captions, columns=["start_s", "end_s", "text"])
+        return write_subtitles(df, path, overwrite=overwrite)
+
+    def room(self, level_db: float | None = -18.0, *, room: str = "hall", tracks=("music", "effects")) -> Timeline:
+        """A room in the rear speakers (0.1.3): the reverb of `tracks` sent to the surrounds only, `level_db` under
+        the tracks themselves, so a 5.1 or 7.1 film surrounds the audience instead of playing from the front alone.
+        Rooms are nl.dsp's ("small room", "room", "hall", "cathedral", "plate"). A stereo or mono mix has no rear
+        speakers, so nothing is added there (a note says so). `room(None)` removes it.
+
+            >>> tl.room(-16, room="hall")"""
+        from . import dsp
+        if level_db is None:
+            self.ambience = None
+            return self
+        if room not in dsp.ROOMS:
+            raise ValueError(f"no room called {room!r}; rooms are {', '.join(dsp.ROOMS)}")
+        if isinstance(tracks, str) or not all(isinstance(t, str) and t for t in tracks) or not tracks:
+            raise ValueError("tracks is a list of track names, such as [\"music\", \"effects\"]")
+        self.ambience = {"level_db": _num("room level_db", level_db, -60.0, 0.0), "room": room,
+                         "tracks": list(tracks)}
         return self
 
     def title(self, words: str, *, at: float | None = None, seconds: float | None = None, shot: int | None = None,
@@ -432,7 +539,11 @@ class Timeline(Result):
         """Soften chosen cuts into cross-dissolves centred on the cut, so the cut's beat and the length
         of the film stay the same. `cuts` are cut numbers (1 = between shots 1 and 2); `on="phrase"`
         picks the cuts that fall on the song's phrase changes, where an editor would let one image melt
-        into the next; every other cut stays hard. A dissolve is never longer than 40% of either shot."""
+        into the next; every other cut stays hard. One of the two is needed: with neither, nothing would change,
+        so it is refused. A dissolve is never longer than 40% of either shot."""
+        if cuts is None and on is None:   # it did nothing, silently: Moonlight cut hard for two releases (0.1.3)
+            raise ValueError("dissolve() needs cuts or on=: dissolve(on=\"phrase\") melts the cuts on the song's "
+                             "phrase changes, dissolve([1, 3]) chosen cuts, dissolve(range(1, len(tl.shots))) every cut")
         chosen = set(cuts or [])
         if isinstance(cuts, str):   # dissolve("phrase") is an easy guess (newcomer re-test 4)
             raise ValueError(f"dissolve({cuts!r}): pass on={cuts!r} to pick cuts from the song, or cut numbers "
@@ -480,15 +591,27 @@ class Timeline(Result):
             try:
                 if s.still:
                     with Image.open(_decode.as_png(s.source)) as _im:
-                        img = _im.convert("L").resize((64, 36), Image.Resampling.BOX)
-                    prints.append(np.asarray(img, np.float32) / 255.0)
+                        img = _im.convert("L").resize((128, 72), Image.Resampling.BOX)
+                    prints.append([np.asarray(img, np.float32) / 255.0])
                 else:
-                    prints.append(_frame_at(Path(s.source), s.start + s.seconds / 2, 64, 36).mean(2))
+                    # 128x72 (64x36 before 0.1.3): at the smaller size a few lines of terminal text averaged away,
+                    # and a terminal read as the same picture as an empty card of its colour. A clip is printed at
+                    # three moments, and a copy must match at all of them: two terminals with little typed yet look
+                    # alike at one moment, never at all three (the explainer, 0.1.3)
+                    prints.append([_frame_at(Path(s.source), s.start + s.seconds * f, 128, 72).mean(2)
+                                   for f in (0.3, 0.5, 0.7)])
             except Exception:
                 prints.append(None)
 
         def edges(a):
             return np.abs(np.diff(a, axis=0))[:, :-1] + np.abs(np.diff(a, axis=1))[:-1, :]
+
+        def same(pa, pb) -> bool:
+            ea, eb = edges(pa), edges(pb)
+            # the edges must match for their amount too: two dark terminals with a few different lines differ
+            # little in absolute terms, but their text is in different places (0.1.3)
+            return float(np.abs(pa - pb).mean()) < threshold and \
+                float(np.abs(ea - eb).mean()) < min(threshold / 3, 0.5 * float(ea.mean() + eb.mean()) + 1e-4)
 
         out = []
         for j in range(len(self.shots)):
@@ -498,9 +621,8 @@ class Timeline(Result):
                     hit = a.still or (a.start < b.start + b.seconds and b.start < a.start + a.seconds)
                 else:
                     pa, pb = prints[i], prints[j]
-                    hit = pa is not None and pb is not None and \
-                        float(np.abs(pa - pb).mean()) < threshold and \
-                        float(np.abs(edges(pa) - edges(pb)).mean()) < threshold / 3
+                    hit = pa is not None and pb is not None and all(
+                        same(pa[min(k, len(pa) - 1)], pb[min(k, len(pb) - 1)]) for k in range(max(len(pa), len(pb))))
                 if hit:
                     out.append((i + 1, j + 1))
                     break
@@ -534,7 +656,7 @@ class Timeline(Result):
                 else:
                     info = _video_info(Path(s.source))
                     w, h = info["w"], info["h"]
-                k = max(W / w, H / h) if get().fit == "cover" else min(W / w, H / h)
+                k = max(W / w, H / h) if get().fit in ("cover", "smart") else min(W / w, H / h)
                 fill = min(1.0, w * k * h * k / (W * H))
                 if get().fit == "contain" and fill < 0.6:
                     rows.append((a, b, "look", "small", f"shot {i + 1} fills {fill:.0%} of the frame "
@@ -720,6 +842,8 @@ class Timeline(Result):
                 "sound_effects": {k: list(v) for k, v in self.sound_effects.items()},
                 "sounds": [asdict(c) for c in self.cues],
                 "volume": {k: [list(v[0]), list(v[1])] for k, v in self.levels.items()},
+                "narration": [asdict(v) for v in self.voices], "captions": [list(c) for c in self.captions],
+                "room": self.ambience,
                 "grade": self.grading.to_dict() if self.grading is not None else None, "letterbox": self.bars}
 
     @staticmethod
@@ -741,14 +865,15 @@ class Timeline(Result):
         except Exception as e:
             raise ValueError(f"{src.name} cannot be read as a picture: {str(e)[:160]}") from None
 
-    def copy(self, *, size: tuple[int, int] | None = None, fps: float | None = None) -> Timeline:
+    def copy(self, *, size: tuple[int, int] | str | None = None, fps: float | None = None) -> Timeline:
         """The same cut (shots, titles, song, sound effects, grade and dissolves), checked again, at another frame size
         or frame rate: one edit delivered as a 16:9 film and a 9:16 reel (0.1.3).
 
             >>> reel = tl.copy(size=(1080, 1920))                    # then render it under the instagram theme"""
         d = json.loads(json.dumps(self.to_dict(), default=str))
         if size is not None:
-            d["size"] = list(size)
+            from .theme import size as named
+            d["size"] = list(named(size))
         if fps is not None:
             d["fps"] = fps
         out = type(self).load(d)
@@ -806,6 +931,8 @@ class Timeline(Result):
             s.start = _num(f"shot {i} start", s.start, 0.0, 10 * 24 * 3600.0)
             s.seconds = _num(f"shot {i} seconds", s.seconds, 0.0, MAX_SECONDS, lo_open=True)
             s.still, s.sound, s.voice = bool(s.still), bool(s.sound), bool(s.voice)
+            s.lead = _num(f"shot {i} lead", s.lead, 0.0, 30.0)
+            s.tail = _num(f"shot {i} tail", s.tail, 0.0, 30.0)
             if s.lut is not None:
                 from . import grade
                 if not isinstance(s.lut, str):
@@ -910,6 +1037,39 @@ class Timeline(Result):
                 if not ok:
                     raise PermissionError(f"an agent may not use the sound {c.source}: {why}")
             tl.cues.append(c)
+        voices = d.get("narration", [])
+        if not isinstance(voices, list) or len(voices) > 100:
+            raise ValueError("narration must be a list of at most 100")
+        for i, raw in enumerate(voices, 1):
+            v = fields(Voice, raw, "narration")
+            if not isinstance(v.source, str):
+                raise ValueError(f"narration {i}: source must be a path")
+            v.at = _num(f"narration {i} at", v.at, 0.0, 10 * 24 * 3600.0)
+            v.start = _num(f"narration {i} start", v.start, 0.0, 10 * 24 * 3600.0)
+            v.gain_db = _num(f"narration {i} gain_db", v.gain_db, -60.0, 24.0)
+            if v.seconds is not None:
+                v.seconds = _num(f"narration {i} seconds", v.seconds, 0.0, MAX_SECONDS * 6, lo_open=True)
+            if from_agent:
+                from . import config
+                ok, why = config.allowed_for_agents(v.source)
+                if not ok:
+                    raise PermissionError(f"an agent may not use the voice {v.source}: {why}")
+            tl.voices.append(v)
+        caps = d.get("captions", [])
+        if not isinstance(caps, list) or len(caps) > 5000:
+            raise ValueError("captions must be a list of at most 5000 [start, end, words]")
+        for i, c in enumerate(caps, 1):
+            if not (isinstance(c, list) and len(c) == 3 and isinstance(c[2], str) and len(c[2]) <= MAX_WORDS):
+                raise ValueError(f"caption {i} must be [start, end, words]")
+            a = _num(f"caption {i} start", c[0], 0.0, 10 * 24 * 3600.0)
+            b = _num(f"caption {i} end", c[1], a, 10 * 24 * 3600.0, lo_open=True)
+            tl.captions.append((a, b, c[2]))
+        amb = d.get("room")
+        if amb is not None:
+            if not isinstance(amb, dict) or set(amb) - {"level_db", "room", "tracks"}:
+                raise ValueError("room must be an object of level_db, room and tracks")
+            tl.room(amb.get("level_db", -18.0), room=amb.get("room", "hall"),
+                    tracks=tuple(amb.get("tracks", ("music", "effects"))))
         if from_agent:
             from . import config
             luts = [s.lut for s in shots if s.lut] + ([tl.grading.lut] if tl.grading is not None and tl.grading.lut else [])
@@ -936,6 +1096,11 @@ class Timeline(Result):
         rows += [f"  dissolve at cut {c} ({v:.2f} s)" for c, v in sorted(self.dissolves.items())]
         rows += [f"  sound at {c.at:.2f} s: {Path(c.source).name}" + (f", {c.pan}" if isinstance(c.pan, (str, int, float))
                  else ", moving" if c.pan else "") for c in self.cues]
+        rows += [f"  narration at {v.at:.2f} s: {Path(v.source).name}" for v in self.voices]
+        if self.captions:
+            rows.append(f"  {len(self.captions)} captions from the narration")
+        if self.ambience:
+            rows.append(f"  room in the rear speakers: {self.ambience['room']}, {self.ambience['level_db']:g} dB")
         rows += [f"  note: {n}" for n in self.notes]
         return "\n".join([head] + rows)
 
@@ -995,14 +1160,78 @@ class Timeline(Result):
         if self.cues:
             self.notes.append(f"{len(self.cues)} sound effect(s) placed with tl.sound are not in the OTIO file; "
                               f"render the cut and use its effects stem (tl.stems_plan)")
+        if self.voices:
+            self.notes.append(f"{len(self.voices)} narration recording(s) are not in the OTIO file; render the cut and "
+                              f"use its dialogue stem (tl.stems_plan)")
+        if self.captions:
+            self.notes.append("captions are not in the OTIO file; write them with tl.subtitles_plan and import them")
+        if any(s.lead or s.tail for s in self.shots):
+            self.notes.append("J and L cuts (lead, tail) are not in the OTIO file; extend those clips' sound there")
+        if self.ambience:
+            self.notes.append("the room (tl.room) is not in the OTIO file; it is in the rendered cut's room stem")
         return out
 
     def _mix(self, path: Path, ceiling_db: float | None = None, codec: str | None = None) -> None:
         from ._render import mix
         mix(self, path, ceiling_db, codec)
 
-    def plan(self, output, *, overwrite: bool = False) -> Plan:
+    def plan(self, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
         """Plan rendering the cut: every shot fitted to the frame (theme.fit), titles faded in and out,
-        sound mixed at the theme loudness, all encoded once into .mov (ProRes), .mp4 or .mkv (see _render)."""
+        sound mixed at the theme loudness, all encoded once (see _render). The file's name picks the format:
+        .mov (ProRes, or theme video_codec="dnxhr"), .mp4 (H.264, or HEVC or AV1), .mkv (lossless), .webm (VP9 with
+        Opus), .gif or .webp (moving pictures, no sound), or a sound file (.wav, .mp3, .m4a ...) for the sound alone.
+        `draft=True` renders small (640 pixels on the long side) and fast, without the checks, to see a cut before
+        the full render (0.1.3)."""
         from ._render import plan
-        return plan(self, output, overwrite=overwrite)
+        return plan(self, output, overwrite=overwrite, draft=draft)
+
+    def export(self, output, to: str | None = None, *, size=None, fps: float | None = None, video: str | None = None,
+               audio: str | None = None, quality: str | None = None, draft: bool = False,
+               overwrite: bool = False) -> Plan:
+        """The cut for one destination, every export setting a choice with that destination's default, so no one has
+        to finish in another editor (0.1.3). `to` is a preset ("instagram", "youtube", "broadcast", "master",
+        "cinema") or a named size ("instagram reel", "4:5", "tiktok" ...; `nl.exports()` lists both); then any of:
+        `size` ("1080x1350", a name, or (w, h)), `fps`, `video` (h264, hevc, av1, vp9, prores, dnxhr, ffv1), `audio`
+        (aac, ac3, eac3, opus, pcm), `quality` (high, standard, small). Unset choices keep the destination's default.
+        The theme in force is the base, and stays unchanged; the plan renders with these settings when applied.
+
+            >>> tl.export("reel.mp4", "instagram reel").apply()
+            >>> tl.export("film.webm", "youtube", video="av1", quality="standard").apply()"""
+        import sys
+        th = sys.modules["niveuler.theme"]       # the module: nl.theme is the `with` helper
+        base = th.get()
+        changes: dict = {}
+        if to is not None:
+            key = str(to).strip().lower()
+            if key in th.PRESETS:
+                changes.update(th.PRESETS[key])
+            elif key in th.SIZES:
+                changes.update({k: v for k, v in th.SIZES[key].items() if k != "about"})
+            else:
+                raise ValueError(f"no destination called {to!r}; presets are {', '.join(th.PRESETS)}, sizes are "
+                                 f"{', '.join(th.SIZES)}")
+        if size is not None:
+            named = size.strip().lower() if isinstance(size, str) else ""
+            changes.update({k: v for k, v in th.SIZES[named].items() if k != "about"} if named in th.SIZES
+                           else {"frame": th.size(size)})
+        for k, v in (("fps", fps), ("video_codec", video), ("audio_codec", audio), ("quality", quality)):
+            if v is not None:
+                changes[k] = v
+        with th.theme(base, **changes) as t:
+            # only what the destination or the call names changes: a timeline's own size or rate stays otherwise
+            resize = "frame" in changes or "fps" in changes
+            cut = self.copy(size=tuple(t.frame) if "frame" in changes else None,
+                            fps=t.fps if "fps" in changes else None) if resize else self
+            plan = cut.plan(output, overwrite=overwrite, draft=draft)
+        for step in plan.steps:                     # run with the same settings, whenever apply() is called
+            step.run = _under(t, step.run)
+        if cut is not self and plan.steps:          # the render is the copy's: hand its mix and notes back
+            last, run = plan.steps[-1], plan.steps[-1].run
+
+            def back(run=run):
+                out = run()
+                self.mixed = cut.mixed
+                self.notes[:] = cut.notes
+                return out
+            last.run = back
+        return plan

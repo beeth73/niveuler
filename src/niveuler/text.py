@@ -215,6 +215,15 @@ def render(text: str, *, size: int = 72, color="#ffffff", width: int | None = No
     return out
 
 
+def safe_box(frame: tuple[int, int], safe=None) -> tuple[int, int, int, int]:
+    """The part of the frame titles stay inside, as (left, top, right, bottom) pixels: the frame less the theme's
+    safe_area (top, right, bottom, left as fractions), where a platform's buttons and captions cover the picture
+    (0.1.3)."""
+    t, r, b, l = pick(safe, "safe_area")
+    W, H = frame
+    return int(W * l), int(H * t), int(W * (1 - r)), int(H * (1 - b))
+
+
 def check_fits(text: str, *, frame: tuple[int, int], size: int | None = None, position: str | None = None,
                margin: float = 0.08, bold: bool | None = None, language: str | None = None, font=None,
                **_ignored) -> int:
@@ -223,10 +232,11 @@ def check_fits(text: str, *, frame: tuple[int, int], size: int | None = None, po
     at the frame's height passed every option check, then needed 10 GB to draw). Raises ValueError."""
     position, bold, font = pick(position, "title_position"), pick(bold, "bold_titles"), pick(font, "font")
     W, H = frame
+    x0, y0, x1, y1 = safe_box(frame, _ignored.get("safe"))
     size = size or max(24, int(min(W, H) * (0.09 if position == "center" else 0.068)))
-    lines = wrap(text, int(W * (1 - 2 * margin)), size=size, bold=bold, language=language, font=font)
+    lines = wrap(text, int((x1 - x0) * (1 - 2 * margin)), size=size, bold=bold, language=language, font=font)
     tall = int(size * 1.15 * 1.15) * (len(lines) - 1) + int(size * 1.4)
-    if tall > H:
+    if tall > y1 - y0:
         raise ValueError(f"the title does not fit the frame: {len(lines)} line(s) at {size} px need about {tall} px "
                          f"of a {H} px frame; use a smaller size or fewer words")
     return size
@@ -234,13 +244,15 @@ def check_fits(text: str, *, frame: tuple[int, int], size: int | None = None, po
 
 def card(text: str, *, like=None, frame: tuple[int, int] = (1920, 1080), position: str | None = None,
          size: int | None = None, color=None, bold: bool | None = None, language: str | None = None, font=None,
-         shadow: float | None = None, background=None, margin: float = 0.08, scrim: float | None = None) -> Image.Image:
+         shadow: float | None = None, background=None, margin: float = 0.08, scrim: float | None = None,
+         safe=None) -> Image.Image:
     """A full-frame RGBA title card: text placed in the frame (center, lower-third, top), transparent
     around it unless `background` is a colour. `like=` a video or still takes its size.
 
     Readable over any picture by default: a soft drop shadow always, and for lower thirds a feathered
     dark band behind the text (`scrim`, 0 to turn it off), because a caption that disappears into a
-    white shirt is worse than none."""
+    white shirt is worse than none. Text stays inside the theme's safe_area (or `safe`, as (top, right, bottom,
+    left) fractions), clear of where Instagram, Shorts or TikTok draw their buttons and captions (0.1.3)."""
     position, color, bold = pick(position, "title_position"), pick(color, "title_color"), pick(bold, "bold_titles")
     shadow, font, scrim = pick(shadow, "shadow"), pick(font, "font"), pick(scrim, "scrim")
     if like is not None:
@@ -249,14 +261,16 @@ def card(text: str, *, like=None, frame: tuple[int, int] = (1920, 1080), positio
     W, H = frame
     # size by the short side, so a vertical 9:16 frame gets the same weight as 16:9; refused if it cannot fit
     size = check_fits(text, frame=frame, size=size, position=position, margin=margin, bold=bold,
-                      language=language, font=font)
-    img = render(text, size=size, color=color, width=int(W * (1 - 2 * margin)), bold=bold, language=language,
+                      language=language, font=font, safe=safe)
+    x0, y0, x1, y1 = safe_box(frame, safe)
+    sw, sh = x1 - x0, y1 - y0
+    img = render(text, size=size, color=color, width=int(sw * (1 - 2 * margin)), bold=bold, language=language,
                  font=font, shadow=shadow)
     out = Image.new("RGBA", (W, H), _rgba(background) if background else (0, 0, 0, 0))
-    x = (W - img.width) // 2
-    y = {"center": (H - img.height) // 2, "lower-third": int(H * 0.78) - img.height // 2,
-         "top": int(H * margin)}[position]
-    y = max(0, min(y, H - img.height))      # a tall block moves up rather than losing lines (final QA)
+    x = x0 + (sw - img.width) // 2
+    y = y0 + {"center": (sh - img.height) // 2, "lower-third": int(sh * 0.78) - img.height // 2,
+              "top": int(sh * margin)}[position]
+    y = max(y0, min(y, y1 - img.height))    # a tall block moves up rather than losing lines (final QA)
     scrim = (0.45 if position == "lower-third" else 0.0) if scrim is None else scrim
     if scrim > 0 and background is None:
         band = Image.new("L", (W, H), 0)
@@ -453,7 +467,8 @@ def burn_plan(video, subtitles, output, *, size: int | None = None, language: st
         img = render(words, size=size, color=color, width=int(W * 0.84), language=language, outline=outline,
                      shadow=0.5)
         frame = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        frame.alpha_composite(img, ((W - img.width) // 2, max(0, int(H * 0.92) - img.height)))
+        x0, _, x1, y1 = safe_box((W, H))                      # above the app's captions and buttons (0.1.3)
+        frame.alpha_composite(img, (x0 + (x1 - x0 - img.width) // 2, max(0, y1 - int(H * 0.08) - img.height)))
         cues.append((float(r.start_s), float(r.end_s), save_card(frame)))
     if not cues:
         raise ValueError("no subtitle cues with text")

@@ -167,11 +167,37 @@ print(ears.shape, field.shape, door.shape)
 **The binaural model.** The head is a sphere, following Brown and Duda (1998): each ear gets its own arrival time
 and a head-shadow filter. That places sound clearly left and right. It has no outer ears, though, so it is weak
 at telling front from back and at height, and sound may seem to sit inside your head. Measured head responses
-(HRTFs) do better; niveuler doesn't include them. As in the stereo fold-down, the LFE is left out, and a sound in
-front plays at the fold-down's level.
+(HRTFs) do better. niveuler includes none, but it uses your own: a folder of stereo WAVs named by angle
+(`30.wav`, `azi_-110.wav`), or a `.sofa` file, the standard most HRTF collections use (reading one needs
+`pip install h5py`). Each speaker takes the measurement nearest its angle:
+
+```{code-block} python
+ears = nl.spatial.binaural(done.audio, "5.1", hrir="~/HRTF/my-head.sofa")
+mine = nl.spatial.hrirs("~/HRTF/wavs", left_positive=True)   # a set that counts left as positive angles
+```
+
+As in the stereo fold-down, the LFE is left out, and a sound in front plays at the fold-down's level, with the
+model or with measurements.
 
 **For YouTube.** An AmbiX WAV still needs Google's spatial-media metadata tool to be marked as Ambisonics before
 upload, because FFmpeg doesn't write that mark.
+
+## A room round the audience
+
+A 5.1 film made from stereo music and sound effects plays mostly from the front: the rear speakers have only the
+sounds panned there. In a cinema the room itself comes from behind too. `Timeline.room` sends the reverb of the
+music and effects to the rear speakers only, under the tracks themselves, so the film surrounds the audience
+without moving anything that was placed:
+
+```python
+with nl.theme("cinema"):
+    tl.room(-16, room="hall")                      # "small room", "room", "hall", "cathedral" or "plate"
+    tl.plan("film-room.wav", overwrite=True).apply()
+    print(sorted(tl.mixed.stems))                  # the room is its own stem
+```
+
+A stereo or mono mix has no rear speakers, so the room is left out there, with a note. `Mix.room` does the same on
+a mixer of your own.
 
 ## Stems
 

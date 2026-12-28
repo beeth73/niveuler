@@ -8,6 +8,8 @@ Each guide takes one job from start to finish. They assume the [tutorial](../tut
 
 own-media
 destinations
+export
+narration
 cinematic
 surround
 mixing

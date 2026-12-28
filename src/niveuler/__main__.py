@@ -20,7 +20,6 @@
   niveuler --version"""
 from __future__ import annotations
 
-import re
 import typing
 import sys
 from pathlib import Path
@@ -89,7 +88,15 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if cmd == "fonts":
         return _fonts(args[1:])
+    if cmd == "exports":                               # destinations, sizes and export choices (0.1.3)
+        from .theme import exports
+        print(exports())
+        return 0
     if cmd in ("help", "-h", "--help"):
+        if cmd == "help" and len(args) > 1 and args[1] in ("--open", "--html"):   # the offline guide (0.1.3)
+            from . import _help
+            print(_help.open_page(show=args[1] == "--open"))
+            return 0
         if cmd == "help" and len(args) > 1:            # niveuler help cut: the same as nl.help("cut") (0.1.2)
             from . import _help
             try:
@@ -100,6 +107,8 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         print(__doc__)
         print("  niveuler help [TOPIC]   what niveuler can do, by topic (the same as nl.help() in Python)")
+        print("  niveuler help --open    the whole guide as one offline HTML page, opened in the browser")
+        print("  niveuler exports        destinations, named sizes and export choices")
         return 0
     print(f"niveuler: unknown command {cmd!r}\n", file=sys.stderr)
     print(__doc__, file=sys.stderr)
@@ -167,8 +176,16 @@ def _cut(argv: list[str]) -> int:
     ap.add_argument("--title", action="append", default=[], help="a title at the start (repeatable)")
     ap.add_argument("--for", dest="preset", choices=["instagram", "youtube", "broadcast", "master", "cinema"],
                     help="where it is going: frame, rate, fit, container and loudness to suit")
-    ap.add_argument("--size", help="WxH, e.g. 1920x1080 (default: the preset's or 1920x1080)")
+    ap.add_argument("--size", help="WxH such as 1080x1350, or a named size such as \"4:5\" or \"instagram reel\" "
+                    "(`niveuler exports` lists them; default: the preset's or 1920x1080)")
     ap.add_argument("--fps", type=float)
+    ap.add_argument("--video", choices=["h264", "hevc", "av1", "vp9", "prores", "dnxhr", "ffv1"],
+                    help="the video codec (default: the file type's own)")
+    ap.add_argument("--audio", choices=["aac", "ac3", "eac3", "opus", "pcm"], help="the sound codec")
+    ap.add_argument("--quality", choices=["high", "standard", "small"], help="how much a lossy encoder keeps")
+    ap.add_argument("--draft", action="store_true", help="a small, fast render to look at, unchecked")
+    ap.add_argument("--narration", help="a voice file over the whole cut; the song dips under it")
+    ap.add_argument("--captions", action="store_true", help="with --narration, captions from it (needs whisper.cpp)")
     ap.add_argument("-o", "--output", required=True)
     ap.add_argument("--otio", action="store_true", help="also write OUTPUT.otio for DaVinci Resolve")
     ap.add_argument("--manifest", action="store_true",
@@ -178,10 +195,15 @@ def _cut(argv: list[str]) -> int:
     a = ap.parse_args(argv)
     size = None
     if a.size:                                            # QA round 3, finding 9: no traceback for a typo
-        m = re.fullmatch(r"\s*(\d{2,5})\s*[xX×]\s*(\d{2,5})\s*", a.size)
-        if not m:
-            ap.error(f"--size must look like 1920x1080, not {a.size!r}")
-        size = (int(m.group(1)), int(m.group(2)))
+        from .theme import size as named
+        try:
+            size = named(a.size)
+        except ValueError as e:
+            ap.error(f"--size: {e}")
+    if a.captions and not a.narration:
+        ap.error("--captions are made from the narration, so they need --narration")
+    if a.narration and not Path(a.narration).expanduser().is_file():
+        ap.error(f"--narration {a.narration}: no such file")
     if a.pick is not None and a.pick < 1:
         ap.error(f"--pick must be 1 or more, not {a.pick}")
     if a.dissolve and not a.song:
@@ -192,6 +214,15 @@ def _cut(argv: list[str]) -> int:
     from .theme import set_theme
     if a.preset:
         set_theme(a.preset)
+    from .theme import SIZES
+    choices = {k: v for k, v in (("video_codec", a.video), ("audio_codec", a.audio), ("quality", a.quality)) if v}
+    if a.size and a.size.strip().lower() in SIZES:
+        choices["size"] = a.size                          # a named size brings its frame rate, fit and safe area
+    if choices:
+        try:
+            set_theme(a.preset, **choices)
+        except (ValueError, TypeError) as e:
+            ap.error(str(e))
     folder = Path(a.folder).expanduser()
     if not folder.is_dir():
         ap.error(f"{a.folder} is not a folder" + (" (it is a file: give the folder that holds it)" if folder.is_file() else ""))
@@ -207,8 +238,10 @@ def _cut(argv: list[str]) -> int:
                              order="mix" if a.mix else "table", pace=a.pace, day_breaks=a.day_breaks, best=a.best, pick=a.pick, faces=a.faces)
         if a.dissolve:
             tl.dissolve(on=a.dissolve)
-        plan = tl.plan(a.output, overwrite=a.overwrite)
-    except (ValueError, FileNotFoundError) as e:       # a usage error, not a traceback (final QA)
+        if a.narration:
+            tl.narrate(a.narration, subtitles=a.captions)
+        plan = tl.plan(a.output, overwrite=a.overwrite, draft=a.draft)
+    except (ValueError, FileNotFoundError, RuntimeError) as e:   # a usage error or a missing tool, not a traceback
         return _fail("niveuler cut", str(e))
     print(tl)
     print(str(plan).replace("ready: call apply()", "dry run: nothing written" if a.dry_run else "starting")

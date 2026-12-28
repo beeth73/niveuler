@@ -145,44 +145,116 @@ def peak_db(x: np.ndarray) -> float:
     return 20 * np.log10(p) if p > 0 else -np.inf
 
 
-def write_plan(x: np.ndarray, path, *, sr: int = SR, bits: int = 24, overwrite: bool = False) -> Plan:
-    """A plan to write a WAV file (24-bit by default), FLAC for a .flac name, or AC-3 / E-AC-3 for a .ac3 or .eac3
-    name (up to 5.1; the dialogue level and downmix levels set as `_render.audio_args` says). AC-3 can push peaks
-    about 1 dB past the samples, so leave that much headroom when writing one. Mono and stereo arrays are
-    written as stereo; quad, 5.1 and 7.1 arrays keep their channels, and the file says which speaker each is.
-    Nothing is written until `.apply()`."""
-    x, lay = _shaped(x)
-    out = Path(path).expanduser().resolve()
-    flac = out.suffix.lower() == ".flac"
-    dolby = out.suffix.lower().lstrip(".") if out.suffix.lower() in (".ac3", ".eac3") else None
-    if dolby:                                   # AC-3 / E-AC-3 for authoring and broadcast (0.1.3)
-        from ._render import audio_args
-        if lay.n > 6:
-            raise ValueError(f"{dolby.upper()} carries at most 5.1, not {lay.name}: fold it down first "
-                             f"(nl.layouts.convert(x, \"5.1\")) or write a .wav or .flac")
-        codec = audio_args(dolby, lay.name)
-    elif flac:
-        codec = ["-c:a", "flac", "-sample_fmt", "s16" if bits == 16 else "s32"] + (["-bits_per_raw_sample", "24"] if bits == 24 else [])
+# Sound files niveuler writes (0.1.3): the suffix picks the format; .m4a is AAC unless codec="alac".
+OUT_FORMATS = {".wav": "WAV", ".flac": "FLAC", ".aif": "AIFF", ".aiff": "AIFF", ".m4a": "AAC in M4A",
+               ".aac": "AAC (ADTS)", ".mp3": "MP3", ".opus": "Opus", ".ac3": "AC-3", ".eac3": "E-AC-3"}
+LOSSY = {".m4a", ".aac", ".mp3", ".opus", ".ac3", ".eac3"}
+FORMAT_MAX = {".mp3": "stereo", ".ac3": "5.1", ".eac3": "5.1"}   # the widest layout each format carries
+OPUS_RATES = {1: "96k", 2: "160k", 4: "256k", 6: "384k", 8: "512k"}
+
+
+def format_codec(path, codec: str | None = None) -> str:
+    """The codec a sound file of this name gets: pcm, flac, alac, aac, mp3, opus, ac3 or eac3."""
+    suffix = Path(path).suffix.lower()
+    if suffix not in OUT_FORMATS:
+        raise ValueError(f"niveuler writes sound as {', '.join(OUT_FORMATS)}, not {suffix or 'a name without an extension'!r}")
+    if codec is not None:
+        if suffix != ".m4a" or codec not in ("aac", "alac"):
+            raise ValueError("codec= chooses between aac and alac (Apple Lossless) for a .m4a file; other formats "
+                             "follow from the file's extension")
+        return codec
+    return {".wav": "pcm", ".aif": "pcm", ".aiff": "pcm", ".flac": "flac", ".m4a": "aac", ".aac": "aac",
+            ".mp3": "mp3", ".opus": "opus", ".ac3": "ac3", ".eac3": "eac3"}[suffix]
+
+
+def _codec_args(suffix: str, codec: str, lay, bits: int) -> list[str]:
+    from ._render import aac_rate, audio_args
+    if codec in ("ac3", "eac3"):
+        return audio_args(codec, lay.name)
+    if codec == "flac":
         if bits == 32:
             raise ValueError("FLAC holds whole numbers only: write 16 or 24 bits, or a .wav for 32-bit float")
-    else:
-        codec = ["-c:a", {16: "pcm_s16le", 24: "pcm_s24le", 32: "pcm_f32le"}[bits]]
+        return ["-c:a", "flac", "-sample_fmt", "s16" if bits == 16 else "s32"] + \
+            (["-bits_per_raw_sample", "24"] if bits == 24 else [])
+    if codec == "alac":
+        if bits == 32:
+            raise ValueError("Apple Lossless holds whole numbers only: write 16 or 24 bits")
+        return ["-c:a", "alac", "-sample_fmt", "s16p" if bits == 16 else "s32p"]
+    if codec == "aac":
+        return ["-c:a", "aac", "-b:a", aac_rate(lay.name)]
+    if codec == "mp3":
+        return ["-c:a", "libmp3lame", "-b:a", "320k"]
+    if codec == "opus":       # 5.1 and 7.1 need Opus's surround channel mapping (family 1)
+        return ["-c:a", "libopus", "-b:a", OPUS_RATES[lay.n], *(["-mapping_family", "1"] if lay.n > 2 else [])]
+    big = suffix in (".aif", ".aiff")
+    return ["-c:a", {16: "pcm_s16", 24: "pcm_s24", 32: "pcm_f32"}[bits] + ("be" if big else "le")]
 
-    def run():
-        from .config import new_temp                       # a name no other write uses (review finding 16)
-        tmp = new_temp(out.parent, f".{out.stem}.", f".part.{dolby}" if dolby else ".part.flac" if flac else ".part.wav")
+
+def write_plan(x: np.ndarray, path, *, sr: int = SR, bits: int = 24, overwrite: bool = False,
+               codec: str | None = None, ceiling_db: float | None = None) -> Plan:
+    """A plan to write a sound file, its format chosen by the name (0.1.3: every common format):
+
+    - .wav (24-bit by default; 16 or 32-bit float with `bits`), .aif / .aiff, .flac
+    - .m4a: AAC, or Apple Lossless with codec="alac"; .aac (ADTS), .mp3 (320k, stereo at most), .opus (Opus at
+      48 kHz, surround with its channel mapping)
+    - .ac3 / .eac3 for authoring and broadcast (up to 5.1; the dialogue level and downmix levels set as
+      `_render.audio_args` says)
+
+    Lossy formats can push peaks past the samples (about 1 dB is common). With `ceiling_db`, the encoded file's
+    true peak is measured and, when over, the sound is lowered just enough and encoded again; MixResult.write_plan
+    passes the theme's ceiling. Mono and stereo arrays are written as stereo; quad, 5.1 and 7.1 arrays keep their
+    channels, and the file says which speaker each is. Nothing is written until `.apply()`."""
+    x, lay = _shaped(x)
+    out = Path(path).expanduser().resolve()
+    suffix = out.suffix.lower()
+    if bits not in (16, 24, 32):
+        raise ValueError(f"bits must be 16, 24 or 32, not {bits!r}")
+    c = format_codec(out, codec)
+    most = FORMAT_MAX.get(suffix)
+    if most is not None and lay.n > layouts.get(most).n:
+        raise ValueError(f"{OUT_FORMATS[suffix]} carries at most {most}, not {lay.name}: fold it down first "
+                         f"(nl.layouts.convert(x, \"{most}\")) or write a .wav or .flac")
+    args = _codec_args(suffix, c, lay, bits)
+    rate = 48000 if c == "opus" else sr                 # Opus runs at 48 kHz only
+    lossy = suffix in LOSSY
+    notes: list[str] = []
+
+    def encode(tmp: Path, lower_db: float) -> None:
+        af = ["-af", f"volume=-{lower_db:.2f}dB"] if lower_db else []
         r = _ff.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "f32le", "-ar", str(sr), "-ch_layout", lay.name,
-                     "-i", "-", *codec, str(tmp)], input=np.ascontiguousarray(x).tobytes(), capture_output=True)
+                     "-i", "-", *af, *args, "-ar", str(rate),
+                     *(["-f", "ipod"] if suffix == ".m4a" else ["-f", "adts"] if suffix == ".aac" else []), str(tmp)],
+                    input=np.ascontiguousarray(x).tobytes(), capture_output=True)
         if r.returncode != 0:
             tmp.unlink(missing_ok=True)
             raise RuntimeError(r.stderr.decode(errors="replace").strip()[:200])
+
+    def run():
+        from .config import new_temp                       # a name no other write uses (review finding 16)
+        tmp = new_temp(out.parent, f".{out.stem}.", ".part" + suffix)
+        lowered = 0.0
+        encode(tmp, 0.0)
+        if lossy and ceiling_db is not None:              # measured after the encode, then corrected
+            from ._render import _aac_true_peak
+            for _ in range(3):
+                tp = _aac_true_peak(tmp)
+                if tp is None or tp <= ceiling_db:
+                    break
+                lowered += tp - ceiling_db + 0.2
+                encode(tmp, lowered)
+            if lowered:
+                notes.append(f"{OUT_FORMATS[suffix]} pushed the peaks over {ceiling_db:.0f} dBTP, so the sound was "
+                             f"lowered {lowered:.1f} dB and encoded again")
         tmp.replace(out)
 
-    size = len(x) * lay.n * bits // 8 + 44
-    kind = "FLAC" if flac else "WAV"
-    if dolby:
-        size = int(len(x) / sr * int(codec[codec.index("-b:a") + 1].rstrip("k")) * 125)
-        kind = {"ac3": "AC-3", "eac3": "E-AC-3"}[dolby]
-    return Plan(f"write {len(x) / sr:.1f} s of audio", overwrite=overwrite,
-                steps=[Step(f"{kind if dolby else f'{bits}-bit {kind}'}, {sr} Hz {lay.name}", [str(out)], est_bytes=size, est_seconds=len(x) / sr / 200,
-                            run=run)])
+    n = len(x) / sr
+    if lossy:
+        kbps = int(next((a for a in args if a.endswith("k")), "320k").rstrip("k"))
+        size, how = int(n * kbps * 125), f"{OUT_FORMATS[suffix]} {kbps} kb/s"
+    else:
+        size = len(x) * lay.n * bits // 8 + 44
+        how = f"{bits}-bit {OUT_FORMATS[suffix] if c != 'alac' else 'Apple Lossless in M4A'}"
+    plan = Plan(f"write {n:.1f} s of audio", overwrite=overwrite,
+                steps=[Step(f"{how}, {rate} Hz {lay.name}", [str(out)], est_bytes=size, est_seconds=n / 200, run=run)])
+    plan.notes = notes
+    return plan

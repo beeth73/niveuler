@@ -68,10 +68,11 @@ Try it now, on sample media niveuler makes for you:
 ```python
 import niveuler as nl
 
+nl.set_theme("youtube")                                  # where it is going: 1920x1080, other shapes over a soft fill
 lib = nl.scan(nl.example("folder"))                      # two photos, a clip and a song, made on your machine
 tl = lib.nl.timeline(song=nl.example("song"), seconds=2) # cut on the song's beat
-tl.title("My Year", at=0.5)
-print(tl.review())                                       # an editor's notes before rendering
+tl.title("My Year", shot=1)                              # kept on the first shot
+print(tl.review())                                       # an editor's notes before rendering: nothing to look at
 tl.plan("cut.mp4").apply()                               # one encode
 print(tl.check("cut.mp4"))                               # the finished file, measured
 ```
@@ -174,7 +175,7 @@ published as a site, its pages read on GitHub too:
 | Part | What it holds |
 |---|---|
 | [Tutorial](https://github.com/beeth73/niveuler/blob/main/docs/tutorial/index.md) | Start here: niveuler step by step, on sample media; every example runs as written |
-| [How-to guides](https://github.com/beeth73/niveuler/blob/main/docs/howto/index.md) | One job each: your own media, destinations, 5.1 sound, sound effects, subtitles, Resolve, models |
+| [How-to guides](https://github.com/beeth73/niveuler/blob/main/docs/howto/index.md) | One job each: your own media, destinations, exporting for any screen, narration, cinematic looks, 5.1 sound, mixing, sound effects, subtitles, fonts, Resolve, models |
 | [Setup and usage](https://github.com/beeth73/niveuler/blob/main/docs/using/index.md) | Installing, the `niveuler` command, configuration, troubleshooting |
 | Library reference | Every module, class and function, made from the docstrings (in the built site; `nl.help` and `help()` in Python) |
 | [Glossary](https://github.com/beeth73/niveuler/blob/main/docs/glossary.md) | The editing and sound terms used here |
