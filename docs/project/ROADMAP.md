@@ -99,16 +99,10 @@ own result.
 - [x] Spatial (stretch): first-order Ambisonics (AmbiX, ACN/SN3D) from any speaker mix or one sound at any
       direction and height, written as an unlabelled 4-channel WAV; a binaural render for headphones from a
       spherical-head model (Brown and Duda); `nl.spatial` (D72)
-- [ ] A showcase notebook, as Moonlight was for 0.1.2: a short film with SFX placed round the room in 5.1, and the
-      same mix for headphones
-- Not in 0.1.3: Dolby Atmos (proprietary, licensed tools; the open spatial formats above instead) and a visual
-  mixer (the API comes first; an HTML mixer view in a notebook may follow)
-- Verified by measurement (layouts, per-channel loudness, fold-down, phase), not by listening on a surround system
-
-### Picture: a cinematic look
-
-Asked for on 2026-12-28 ("all cinematic stuff, recipes, custom LUTs"). Decided in D67.
-
+- [x] A showcase notebook, as Moonlight was for 0.1.2: `docs/notebooks/room.ipynb` (*A room of sound*), a 5.1 film
+      from niveuler's own examples with three made sounds placed and moving round the room, a scope frame and a
+      warm print look, the critic's speaker table, and four deliveries (AC-3, a stereo reel, binaural, AmbiX); its
+      build found the recipe's scope bars leaving a thin strip on a vertical reel, now fixed
 - [x] Colour looks by name (warm film, teal and orange, bleach bypass, cool night, golden hour, faded, matte, vivid,
       black and white, noir, sepia) with exposure, contrast, saturation, warmth, tint and strength; a before and
       after preview

@@ -30,7 +30,7 @@ TOPICS: dict[str, tuple[str, str, list[str]]] = {
               "layout from mono to 7.1.",
               'nl.sound.analyze("song.mp3"); nl.set_theme("cinema")      # 5.1',
               ["sound.analyze", "sound.Mix", "layouts.get", "layouts.convert", "layouts.fold_down", "sfx",
-               "layouts.pan_gains", "layouts.delivered", "sfx.generate", "sfx.foley", "spatial.binaural", "spatial.ambisonics", "Timeline.stems_plan",
+               "layouts.pan_gains", "layouts.delivered", "sfx.generate", "sfx.foley", "spatial.binaural", "spatial.ambisonics", "Timeline.sound", "Timeline.stems_plan",
                "speech.transcribe"]),
     "mixing": ("EQ, compression, reverb and delay by name or by knob, on sound, tracks, buses and a cut.",
                'tl.effects("dialogue", "voice clarity", "small room"); print(nl.dsp.describe())',

@@ -58,6 +58,21 @@ nl.sfx.on_times(cuts, sfx, shutter, tl.cuts(), gain_db=-12)
 print(len(cuts.events), "clicks")
 ```
 
+## On the cut itself
+
+`Timeline.sound` puts an effect on a cut, so it renders with the film, saves with the timeline, and comes out as
+the `effects` stem. It takes a sound file, a pack row with `pack=`, or a made sound:
+
+```python
+tl = nl.Timeline(size=(640, 360)).add(nl.example("photo"), seconds=3).add(nl.example("clip"), seconds=3)
+tl.sound(shutter, 3.0, pack=sfx)                                  # the click on the cut, with its licence
+tl.sound(sfx.find("whoosh").iloc[0], 2.4, pack=sfx, align="peak", gain_db=-10)
+tl.effects("effects", "small room")                               # the effects track, in a room
+print(tl)
+```
+
+In a surround cut, `pan=` places each one in the room, as in [surround](surround.md).
+
 ## Licences
 
 Each placement carries its sound's licence into the mix's events, and printing a rendered mix counts any sound

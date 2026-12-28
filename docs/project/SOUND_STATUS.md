@@ -3,7 +3,7 @@
 Status of the sound part of 0.1.3, as of 2026-12-28 (updated the same day, after effects, AC-3, the surround critic, made sounds and spatial sound). The full list, with the rest of 0.1.3, is in the
 [roadmap](ROADMAP.md); each finished item has a decision entry in [DECISIONS](DECISIONS.md).
 
-**9 of 10 items done** (spatial sound, the stretch goal, included); the showcase notebook is left. Work is on the `dev` branch; `main` stays at the released 0.1.2 until 0.1.3 ships.
+**All 10 items done**, spatial sound (the stretch goal) and the showcase notebook included. Work is on the `dev` branch; `main` stays at the released 0.1.2 until 0.1.3 ships.
 
 ## Done
 
@@ -11,6 +11,7 @@ Status of the sound part of 0.1.3, as of 2026-12-28 (updated the same day, after
 |---|---|---|
 | Channel layouts | mono, stereo, quad, 5.1 and 7.1 through reading, mixing, metering, limiting and writing; theme `channels`; the `cinema` preset (5.1, -24 LUFS); voices in the centre speaker | D63 |
 | 5.1 delivery | six AAC channels in .mp4; multichannel WAV and FLAC tagged with their speakers | D63 |
+| Showcase notebook and effects on a cut | `docs/notebooks/room.ipynb`: a 5.1 film with made sounds moving round the room, four deliveries; `Timeline.sound` puts effects on a cut | D73 |
 | Spatial sound | `nl.spatial`: AmbiX for 360-degree video (from a mix, or one sound at any direction and height) and a binaural render for headphones (a spherical head, not measured HRTFs) | D72 |
 | Sounds made by models | `nl.sfx.generate` (ElevenLabs, Stable Audio, or a local server) and `nl.sfx.foley` from a shot's picture; cached, placed by the hit, licence in the credits; tested against imitations only | D71 |
 | Surround critic | silent speakers, phase, cancelling in the fold-down, the LFE (above 120 Hz, bass only there), the fold-down's loudness and peak; `review().channels`; the mixer holds the fold-down under the ceiling | D70 |
@@ -23,6 +24,6 @@ All measured, none yet listened to on a surround system.
 
 ## Left
 
-1. **A showcase notebook:** a short film with sound placed round the room in 5.1, as Moonlight was for 0.1.2.
+Nothing on this list. Not done anywhere: listening on a real 5.1 system and on headphones.
 
 Out of scope for 0.1.3: Dolby Atmos and a visual mixer.

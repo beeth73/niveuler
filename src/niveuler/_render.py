@@ -143,6 +143,14 @@ def mix(tl, path: Path, ceiling_db: float | None = None, codec: str | None = Non
             curve = (ts, dbs)
         mix.place(x, 0.0, gain_db=tl.music.gain_db, fade_out=min(th.song_fade, tl.duration / 4), curve=curve,
                   label=Path(tl.music.source).name, track="music")
+    for c in tl.cues:                                        # sound effects on the cut (0.1.3)
+        x = audio.read(c.source, sr=mix.sr, dur=None if c.seconds is None else c.offset + c.seconds)
+        pan = c.pan if c.pan is None or isinstance(c.pan, (int, float, str)) else (c.pan[0], c.pan[1])
+        try:
+            mix.place(x, c.at - c.offset, gain_db=c.gain_db, fade_out=0.05, label=Path(c.source).stem,
+                      source=c.credit or c.source, licence=c.licence, track="effects", pan=pan)
+        except ValueError:
+            tl.notes.append(f"the sound {Path(c.source).name} at {c.at:.2f} s falls outside the cut; left out")
     fx = {k: list(v) for k, v in (("dialogue", get().dialogue_effects), ("music", get().music_effects)) if v}
     fx.update(tl.sound_effects)                              # the timeline's own choice wins over the theme's
     for track, names in fx.items():                          # named nl.dsp settings on the cut's tracks (0.1.3)
@@ -252,6 +260,17 @@ def plan(tl, output, *, overwrite: bool = False) -> Plan:
         graph = [f"[0:v]setpts=PTS-STARTPTS,{tb}[base]"]
     last, k = "base", (n if len(pieces) == 1 else 1)
     look, shape_bars = tl._grading()
+    bar_notes = []
+    if shape_bars:
+        bt, bs = grade.bars((W, H), shape_bars)
+        covered = 1 - (H - 2 * bt) * (W - 2 * bs) / (W * H)
+        if covered > 0.4 and tl.bars is None:      # the theme's or a recipe's bars, in a frame they don't suit
+            bar_notes.append(f"the theme's {shape_bars} letterbox would cover {covered:.0%} of this {W}x{H} frame, so "
+                             f'it was left off; tl.letterbox("{shape_bars}") puts it back')
+            shape_bars = None
+        elif covered > 0.4:                        # e.g. scope bars in a vertical frame, asked for by name (0.1.3)
+            bar_notes.append(f"the {shape_bars} letterbox covers {covered:.0%} of this {W}x{H} frame; "
+                             f'tl.letterbox("none") drops it')
     if look is not None or shape_bars:                  # the grade and bars on the picture, under the titles (0.1.3)
         steps = []
         if look is not None:
@@ -277,16 +296,11 @@ def plan(tl, output, *, overwrite: bool = False) -> Plan:
     if pf > 0:   # up from black and down to black, titles with it, as a film opens and closes (0.1.2)
         graph.append(f"[{last}]fade=t=in:st=0:d={pf:.3f},fade=t=out:st={tl.duration - pf:.3f}:d={pf:.3f}[ends]")
         last = "ends"
-    has_sound = tl.music is not None or any(s.sound for s in tl.shots)
+    has_sound = tl.music is not None or any(s.sound for s in tl.shots) or bool(tl.cues)
     ends = tl._song_runs_out()
     tl.notes = list(getattr(tl, "_kept", [])) + ([ends[1]] if ends else []) + [f"shot {j} shows the same picture as shot {i} ({Path(tl.shots[j - 1].source).name} and "
                   f"{Path(tl.shots[i - 1].source).name})" for i, j in tl.repeats()] + title_notes
-    if shape_bars:
-        bt, bs = grade.bars((W, H), shape_bars)
-        covered = 1 - (H - 2 * bt) * (W - 2 * bs) / (W * H)
-        if covered > 0.4:                          # e.g. scope bars in a vertical frame (0.1.3)
-            tl.notes.append(f"the {shape_bars} letterbox covers {covered:.0%} of this {W}x{H} frame; "
-                            f'tl.letterbox("none") drops it')
+    tl.notes += bar_notes
     tl.notes = list(dict.fromkeys(tl.notes))   # a note kept while building and found again here is said once
     plan = Plan(f"render a {tl.duration:.1f} s cut of {n} shots to {out.name}", overwrite=overwrite)
 

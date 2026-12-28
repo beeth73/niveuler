@@ -22,3 +22,6 @@ LANDSCAPE
 
 The worked notebook *Moonlight*, a whole film from The Met's paintings and Beethoven, is in the repository:
 [moonlight.ipynb](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/moonlight.ipynb).
+*A room of sound*, a 5.1 film with sound placed round the room and delivered as AC-3, a stereo reel, binaural and
+AmbiX, all from niveuler's own examples, is beside it:
+[room.ipynb](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/room.ipynb).

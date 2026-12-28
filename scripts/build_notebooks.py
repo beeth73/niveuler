@@ -31,6 +31,9 @@ DOCS = HERE / "docs" / "notebooks"
 NOTEBOOKS = {
     "moonlight": ("Moonlight: The Met and Beethoven, cut with niveuler", "moonlight.mp4",
                   "The film this notebook makes, from eleven paintings and Beethoven's Adagio sostenuto."),
+    "room": ("A room of sound: a 5.1 film with niveuler 0.1.3", "room.mp4",
+             "The film this notebook makes: niveuler's own example media, a scope frame and a warm print look, three "
+             "sounds placed round the room. The page plays its stereo fold-down."),
 }
 
 

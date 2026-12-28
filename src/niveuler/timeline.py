@@ -48,6 +48,51 @@ class Shot:
     lut: str | None = None      # a .cube LUT for this shot alone, e.g. a camera's log to Rec.709 (0.1.3)
 
 
+def _check_pan(pan) -> None:
+    """An angle, a place name, or keyframes [times, angles] of the same length with times in order."""
+    from . import layouts
+    if pan is None:
+        return
+    if isinstance(pan, bool):
+        raise ValueError("pan is an angle, a place such as \"rear left\", or keyframes ([times], [angles])")
+    if isinstance(pan, (int, float, str)):
+        layouts.direction(pan)
+        return
+    if not (isinstance(pan, (list, tuple)) and len(pan) == 2 and all(isinstance(v, (list, tuple)) for v in pan)):
+        raise ValueError("pan keyframes are ([times], [angles])")
+    ts, angs = pan
+    if len(ts) != len(angs) or not ts or len(ts) > 1000:
+        raise ValueError("pan keyframes need the same number of times and angles (1 to 1000)")
+    for t in ts:
+        _num("pan time", t, 0.0, MAX_SECONDS)
+    if any(b < a for a, b in zip(ts, ts[1:])):
+        raise ValueError("pan keyframe times must be in order")
+    for a in angs:
+        if isinstance(a, bool):
+            raise ValueError("pan angles are numbers or place names")
+        layouts.direction(a)
+
+
+def _pan_value(pan):
+    if pan is None or isinstance(pan, (int, float, str)):
+        return pan
+    return [list(pan[0]), list(pan[1])]
+
+
+@dataclass
+class Cue:
+    """A sound effect on a cut (0.1.3): a file played so its hit lands at `at` seconds, on the effects track."""
+    source: str
+    at: float
+    gain_db: float = -6.0
+    pan: float | str | list | None = None      # an angle or a name, or [times, angles] for a sound that moves
+    align: str = "attack"                       # attack, peak or start: which moment of the file lands at `at`
+    offset: float = 0.0                         # seconds from the file's start to that moment, measured when added
+    seconds: float | None = None                # at most this long after the hit, faded out
+    licence: str | None = None
+    credit: str | None = None                   # how the credits name it (a made sound's model and prompt)
+
+
 @dataclass
 class Title:
     words: str
@@ -170,6 +215,7 @@ class Timeline(Result):
         self.sound_effects: dict[str, list[str]] = {}   # track -> named nl.dsp settings and rooms (0.1.3)
         self.grading: Grade | None = None        # an nl.grade.Grade for the whole cut; None = the theme's look (0.1.3)
         self.bars: str | None = None            # a letterbox shape such as "2.39"; None = the theme's (0.1.3)
+        self.cues: list[Cue] = []               # sound effects placed on the cut (0.1.3)
 
     # ------------------------------------------------------------ building
 
@@ -533,7 +579,50 @@ class Timeline(Result):
         bars = self.bars if self.bars is not None else get().letterbox
         return (None if g is None or g.is_identity else g), (None if bars == "none" else bars)
 
-    SOUND_TRACKS = ("music", "dialogue", "clips")
+    SOUND_TRACKS = ("music", "dialogue", "clips", "effects")
+
+    def sound(self, source, at: float, *, gain_db: float = -6.0, pan=None, align: str = "attack",
+              seconds: float | None = None, licence: str | None = None, pack=None) -> Timeline:
+        """A sound effect on the cut, placed so its hit lands `at` seconds into the film, on the "effects" track
+        (0.1.3). `source` is a sound file, a row of a sound pack (with `pack=` the nl.sfx.register library it came
+        from, whose licence it carries), or a sound made by nl.sfx.generate or foley.
+
+        - `align`: "attack" (the steepest rise: knocks, clicks, impacts; the default), "peak" (the loudest moment:
+          whooshes, risers) or "start" (the file's start), measured once when added.
+        - `pan`: where it sits in the room in a surround cut ("rear left", an angle), or keyframes
+          ([times], [angles]) for a sound that moves, times from the file's start; None keeps the file's channels.
+        - `seconds`: keep at most this long after the hit (a long ambience), faded out.
+        - `licence`: the sound's licence for the credits (a made sound or a pack row brings its own).
+
+        >>> tl.sound("knock.wav", 4.0, pan="rear left").sound(whoosh, 9.5, align="peak", pan=([0, 2], [-90, 90]))
+        >>> tl.effects("effects", "hall")                              # the effects in a hall
+        """
+        from . import audio, sfx
+        credit = None
+        made = getattr(source, "note", None)
+        if made is not None and hasattr(source, "path"):            # a GeneratedSound
+            path, credit, licence = Path(source.path), source.source, licence or source.licence
+        elif pack is not None:                                      # a row of a registered pack
+            path = Path(pack.root) / source.path
+            own = getattr(source, "licence", None)
+            licence = licence or (own if isinstance(own, str) else None)
+        else:
+            path = Path(source).expanduser()
+        if not path.is_file():
+            raise FileNotFoundError(f"{path}: no such sound file")
+        if align not in ("attack", "peak", "start"):
+            raise ValueError(f"align must be attack, peak or start, not {align!r}")
+        _check_pan(pan)
+        mono = audio.read(path, sr=sfx.HSR, channels=1)[:, 0]
+        if not len(mono):
+            raise ValueError(f"{path.name} has no sound")
+        attack, peak = sfx.hit_points(mono, sfx.HSR)
+        offset = {"attack": attack, "peak": peak, "start": 0.0}[align]
+        self.cues.append(Cue(str(path.resolve()), _num("at", at, 0.0, MAX_SECONDS), _num("gain_db", gain_db, -60.0, 24.0),
+                             _pan_value(pan), align, round(offset, 4),
+                             None if seconds is None else _num("seconds", seconds, 0.0, MAX_SECONDS, lo_open=True),
+                             licence, credit))
+        return self
 
     def effects(self, track: str, *settings: str) -> Timeline:
         """Effects on one of the cut's sound tracks: "music" (the song), "dialogue" (clips marked voice=True) or
@@ -596,6 +685,7 @@ class Timeline(Result):
                 "song": asdict(self.music) if self.music else None, "duration_s": round(self.duration, 3), "notes": self.notes,
                 "dissolves": {str(k): v for k, v in sorted(self.dissolves.items())},
                 "sound_effects": {k: list(v) for k, v in self.sound_effects.items()},
+                "sounds": [asdict(c) for c in self.cues],
                 "grade": self.grading.to_dict() if self.grading is not None else None, "letterbox": self.bars}
 
     @staticmethod
@@ -724,6 +814,32 @@ class Timeline(Result):
             tl.grade(**g)
         if d.get("letterbox") is not None:
             tl.letterbox(d["letterbox"])
+        cues = d.get("sounds", [])
+        if not isinstance(cues, list) or len(cues) > MAX_SHOTS:
+            raise ValueError(f"sounds must be a list of at most {MAX_SHOTS}")
+        for i, raw in enumerate(cues, 1):
+            c = fields(Cue, raw, "sound")
+            if not isinstance(c.source, str):
+                raise ValueError(f"sound {i}: source must be a path")
+            c.at = _num(f"sound {i} at", c.at, 0.0, MAX_SECONDS)
+            c.gain_db = _num(f"sound {i} gain_db", c.gain_db, -60.0, 24.0)
+            c.offset = _num(f"sound {i} offset", c.offset, 0.0, MAX_SECONDS)
+            if c.seconds is not None:
+                c.seconds = _num(f"sound {i} seconds", c.seconds, 0.0, MAX_SECONDS, lo_open=True)
+            if c.align not in ("attack", "peak", "start"):
+                raise ValueError(f"sound {i}: align must be attack, peak or start")
+            _check_pan(c.pan)
+            c.pan = _pan_value(c.pan)
+            for k in ("licence", "credit"):
+                v = getattr(c, k)
+                if v is not None and (not isinstance(v, str) or len(v) > 500):
+                    raise ValueError(f"sound {i}: {k} must be text of at most 500 characters")
+            if from_agent:
+                from . import config
+                ok, why = config.allowed_for_agents(c.source)
+                if not ok:
+                    raise PermissionError(f"an agent may not use the sound {c.source}: {why}")
+            tl.cues.append(c)
         if from_agent:
             from . import config
             luts = [s.lut for s in shots if s.lut] + ([tl.grading.lut] if tl.grading is not None and tl.grading.lut else [])
@@ -748,6 +864,8 @@ class Timeline(Result):
         rows += [f"  title at {x.at:.2f} s for {x.seconds:.1f} s{f' (on shot {x.shot})' if x.shot else ''}: "
                  f"{len(x.words)} characters" for x in self._fitted_titles()[0]]
         rows += [f"  dissolve at cut {c} ({v:.2f} s)" for c, v in sorted(self.dissolves.items())]
+        rows += [f"  sound at {c.at:.2f} s: {Path(c.source).name}" + (f", {c.pan}" if isinstance(c.pan, (str, int, float))
+                 else ", moving" if c.pan else "") for c in self.cues]
         rows += [f"  note: {n}" for n in self.notes]
         return "\n".join([head] + rows)
 

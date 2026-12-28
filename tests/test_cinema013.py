@@ -283,12 +283,17 @@ def test_a_cut_can_refuse_the_themes_bars_and_look():
 
 
 @needs_ffmpeg
-def test_a_recipe_renders_and_warns_about_bars_in_a_vertical_frame(tmp_path):
+def test_a_recipe_leaves_its_bars_off_a_vertical_frame_but_named_bars_stay(tmp_path):
     nl.set_theme("instagram", recipe="film")
     tl = nl.Timeline(size=(270, 480)).song(nl.example("song")).add(nl.example("clip"), seconds=2, voice=True)
     tl.plan(tmp_path / "film.mp4").apply()
-    assert any("letterbox covers" in n for n in tl.notes)
+    assert any("was left off" in n for n in tl.notes)               # scope bars on a reel left a thin strip
     assert "no problems found" in str(tl.check(tmp_path / "film.mp4"))
+    from niveuler.effects import _frame_at
+    assert _frame_at(tmp_path / "film.mp4", 1.0, 270, 480)[:60].mean() > 0.05                         # picture at the top, not a bar
+    tl.letterbox("2.39").plan(tmp_path / "named.mp4").apply()
+    assert any("letterbox covers" in n for n in tl.notes)
+    assert _frame_at(tmp_path / "named.mp4", 1.0, 270, 480)[:60].mean() < 0.02
 
 
 def test_otio_export_writes_the_grade_beside_it(tmp_path):

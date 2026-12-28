@@ -831,3 +831,34 @@ names Google's metadata tool rather than claiming a file YouTube treats as 360 s
 
 Not listened to on headphones, and not tried in a 360-degree player.
 
+## D73. Sound effects on a cut, and recipe bars that suit the frame (2026-12-28)
+
+**Decided:**
+- `Timeline.sound(source, at, ...)` places a sound effect on a cut, as `nl.sfx.place` does on a Mix. The source is
+  a file, a pack row (`pack=`) or a made sound. The hit lands at `at`; `align`'s offset is measured once when the
+  sound is added and saved.
+- Each cue goes on the `effects` track with its pan (an angle, a name, or keyframes whose times count from the
+  file's start), its gain, and its licence and credit. `tl.effects("effects", ...)` treats that track.
+- Cues save and load with the timeline, checked as shots are. An agent's timeline may place only sounds inside
+  the folders agents may read.
+- Bars from the theme or a recipe that would cover more than 40% of the frame are left off, with a note.
+  Bars set on the timeline (`tl.letterbox(...)`) stay, with the note they had.
+
+**Why:**
+- The showcase notebook needed sound effects on a cut, which only a hand-built Mix could hold before, so they never
+  saved with a timeline or reached its stems.
+- Building the notebook showed the `film` recipe's 2.39 bars on a 9:16 reel: a thin strip of picture with a tall
+  photo cropped to a band. A recipe says how a film should feel. Its bars aren't the person's own choice, and on a
+  vertical frame they ruin it.
+
+**Evidence:**
+- `tests/test_cues.py` (4 tests):
+  - A knock lands within 20 ms of its time, in the rear-left speaker, more than 10 times louder there than in FR.
+  - Cues round-trip through save and load, and eight bad values are refused.
+  - An agent is refused a sound outside its folders.
+  - A cut with only effects renders with sound, and a hall on the effects track rings on after the knock.
+- `test_cinema013`: a recipe's bars are left off a 270x480 frame (picture at the top), and named bars stay
+  (black at the top).
+- The notebook builds from scratch: 3.6 MB page, critic "no problems found", files probed as AAC 5.1, AC-3 5.1,
+  AAC stereo, 24-bit binaural and 4-channel AmbiX.
+

@@ -100,6 +100,16 @@ print(done)
 
 Angles are joined as written: `[0, 270]` turns right round the back, `[0, -90]` turns left.
 
+On a cut, `tl.sound(file, at, pan=...)` does the same: keyframe times count from the sound file's start.
+
+```python
+nl.set_theme("cinema")
+tl = nl.Timeline(size=(640, 360)).add(nl.example("photo"), seconds=4)
+tl.sound(nl.example("clip"), 1.0, align="start", seconds=2, pan=([0, 2], [-110, -250]))   # left, behind, right
+tl.plan("behind.mov", overwrite=True).apply()
+nl.set_theme()
+```
+
 ## Stems
 
 Each track's bus comes out as a stem, at the mix's loudness gain:
