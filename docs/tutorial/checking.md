@@ -51,3 +51,12 @@ print(nl.critique.review("checked.mp4", strict).ok)
 ```python
 nl.strip("checked.mp4", frames=4).save("strip.png")
 ```
+
+## Delivering it
+
+A checked film can go anywhere from the same timeline. `tl.export("reel.mp4", "instagram reel")` makes the cut
+for a phone, and `nl.exports()` lists every place a film goes, each with its frame, frame rate, codecs and safe
+area. The `cinema` preset mixes in 5.1 for a television, and `nl.spatial.binaural` makes a mix for headphones.
+[Exporting for any screen](../howto/export.md), [5.1 and spatial sound](../howto/surround.md) and
+[narration](../howto/narration.md) show each step.
+

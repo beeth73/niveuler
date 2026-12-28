@@ -16,6 +16,7 @@ flowchart LR
     P -->|"apply()"| F["Finished film<br/>one encode"]
     F -->|"check()"| K["Checked result<br/>loudness, flashes, black, freezes"]
     C -->|"save / to_otio"| J["cut.json / cut.otio<br/>DaVinci Resolve"]
+    C -->|"export(path, to)"| X["The same edit for each screen<br/>reel, post, web, 5.1 television"]
 ```
 
 Your original files are only ever read. Everything niveuler makes goes to the place you name, or to its own cache, and a folder you have scanned is protected from writes.
@@ -27,7 +28,7 @@ flowchart TB
     P["People<br/>Python: import niveuler as nl · terminal: niveuler cut, doctor"]
     A["AI agents<br/>MCP server · tools.call"]
     T["tools, mcp<br/>arguments checked · only your media folders · results marked as data"]
-    API["Public API<br/>scan, lib.nl · Timeline · theme · title, subtitle, light<br/>critique, picture, scoring, look · sound, sfx, speech · text, fonts · effects · models (experimental)"]
+    API["Public API<br/>scan, lib.nl · Timeline · theme · title, subtitle, light<br/>export, sizes, recipes, grade · critique, picture, scoring, look<br/>sound, layouts, spatial, sfx, speech · text, fonts · effects, terminal · models (experimental)"]
     R["Rules every write keeps<br/>plan: Plan, check_write, protect · config: folders, endpoints"]
     H["Internal helpers<br/>_render, _otio · _decode, _color · _ff (every FFmpeg call) · _net (HTTP rules)"]
     X["Programs on your machine<br/>FFmpeg, ffprobe · whisper.cpp · Blender · LibRaw"]
@@ -40,7 +41,8 @@ flowchart TB
 
 - **catalog** reads a folder into a DataFrame (path, kind, bytes, date taken, duration, width and height, codecs, content hash), caches it by folder, and protects the folder. **accessor** adds `lib.nl`, so a filtered table can become a timeline, a contact sheet or a list of copies (D31, after seaborn's `data=`).
 - **timeline** holds the edit. Shots, the song and titles are plain dataclasses, and `to_dict()` and `load()` round-trip them as JSON (D30).
-- **theme** sets the house style once: frame size, frame rate, loudness, title look (D29). Presets: `instagram`, `youtube`, `broadcast`, `master`.
+- **theme** sets the house style once: frame size, frame rate, loudness, title look (D29). Presets: `instagram`, `youtube`, `broadcast`, `master` and `cinema` (5.1); named sizes for each app, with their safe areas; recipes for a look (`film`, `noir` and others). `Timeline.export` uses the same names for one more destination without changing the theme (D76).
+- **sound**, **layouts** and **spatial** mix in any layout from mono to 7.1, fold 5.1 down to stereo, add a room in the rear speakers, and render binaural sound for headphones and AmbiX for 360-degree players.
 - **_ff** is the only door to FFmpeg. Every input is a local `file:` path behind a protocol allow-list, every call has a time limit, and `%` in an image path can never pick a different file (S3, S8, D49, D50).
 
 ## A render, step by step
@@ -55,9 +57,9 @@ flowchart TD
     ST --> PC
     G --> T["titles: drawn as transparent cards<br/>(any script, shaped text)"]
     G2 --> T
-    M["sound: song and clip audio mixed in numpy,<br/>ducked under voices, at the target loudness (-14 LUFS),<br/>true peaks limited under the ceiling"] --> E
+    M["sound: song, voices and effects mixed in numpy,<br/>in stereo or 5.1, ducked under voices,<br/>at the target loudness, true peaks under the ceiling"] --> E
     T --> E["encode once<br/>tagged BT.709"]
-    E --> C["check(): black, flashes, freezes,<br/>loudness measured on the file"]
+    E --> C["check(): cuts and dissolves, black, flashes, freezes,<br/>loudness and peaks measured on the file,<br/>speakers and fold-down in 5.1"]
 ```
 
 - Pictures are joined in FFmpeg; sound is mixed in numpy, where loudness can be measured and limited exactly (D20, D31). If a song cannot reach the target without passing the peak ceiling, it stays under the ceiling and a note says so. The film is encoded lossily once. Pieces in between are lossless, so long cuts do not lose quality (D45).

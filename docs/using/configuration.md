@@ -7,7 +7,7 @@ niveuler needs no configuration to start. This page lists where it keeps things 
 | What | Where |
 |---|---|
 | Settings (model endpoints, MCP connectors, protected folders) | `$NIVEULER_CONFIG`; else `%APPDATA%\niveuler` on Windows; else `$XDG_CONFIG_HOME/niveuler` or `~/.config/niveuler` |
-| What niveuler makes for itself (scans, song maps, scores, examples) | `$NIVEULER_CACHE`, else `~/.cache/niveuler`; never inside a scanned folder |
+| What niveuler makes for itself (scans, song maps, scores, examples, fonts fetched from Google Fonts with their licences) | `$NIVEULER_CACHE`, else `~/.cache/niveuler`; never inside a scanned folder |
 
 Secrets are never written to the settings: they name the environment variables that hold keys.
 
@@ -34,6 +34,7 @@ print(nl.config.media_roots())
 | `NIVEULER_WHISPER_CLI` | the whisper.cpp program, if it is not `whisper-cli` on the PATH |
 | `NIVEULER_WHISPER_MODEL` | the whisper.cpp model file; else the largest in `~/.cache/whisper-cpp` or `~/.cache/whisper` |
 | `NIVEULER_WHISPER_TIMEOUT` | seconds before a transcription is stopped (default 7200) |
+| `NIVEULER_NO_SHAPING` | `1` makes niveuler act as if text shaping were missing, to test that complex scripts are refused cleanly |
 | `NIVEULER_BLENDER` | the Blender program, if it is not found by itself |
 | `NIVEULER_FACE_MODEL` | the YuNet face model file, if it is not in the settings folder's `models/` |
 | `NIVEULER_PROGRESS` | `1` forces progress bars on, `0` off |

@@ -27,7 +27,12 @@ niveuler is at 0.1.2: an alpha. This page says which names are meant to last, so
 | Records | `nl.Manifest`, `nl.manifest.diff` | Stable |
 | Agents | `nl.tools.describe`, `nl.tools.call`, the tool names and their arguments, `nl.mcp.serve` | Provisional |
 | Models and connectors | `nl.models` (`add`, `ask`, `describe`), `nl.mcp.connect`, `nl.mcp.add_connector`, the Canva preset | Experimental |
-| Command line | `niveuler cut`, `doctor`, `tools`, `mcp`, `protected` | Provisional |
+| Delivery *(new in 0.1.3)* | `Timeline.export`, `Timeline.copy`, `nl.exports`, `nl.sizes`, `nl.size`, safe areas in titles; theme `audio_codec`, `video`, `quality` | Provisional |
+| Looks *(new in 0.1.3)* | `nl.recipes`, theme `recipe=`, `Timeline.grade`, `Timeline.letterbox`, `nl.grade` (`make`, `describe`, `read_cube`, `bars`) | Provisional |
+| Voices and effects *(new in 0.1.3)* | `Timeline.narrate`, J and L cuts (`lead=`, `tail=`), `Timeline.sound`, `Timeline.effects`, `Timeline.volume`, `Timeline.room`, `Timeline.repeats`, `Timeline.subtitles_plan`; `nl.dsp` (EQ, compressor, gate, de-esser, delay, reverb, `chain`) | Provisional |
+| Spatial sound *(new in 0.1.3)* | `nl.spatial` (`binaural`, `hrirs`, `head_response`, `ambisonics`, `encode`, `decode`, `write_ambix_plan`) | Provisional |
+| Files *(new in 0.1.3)* | `nl.audio` (`read`, `info`, `loudness`, `peak_db`, `write_plan`), `nl.picture.info`, `nl.fonts.google`, `nl.terminal` | Provisional |
+| Command line | `niveuler cut`, `doctor`, `tools`, `mcp`, `protected`, `fonts`, `exports`, `help` | Provisional |
 
 ### What "experimental" means for models and connectors
 
@@ -41,6 +46,9 @@ Answer quality is the model's: the 3B model described scenes well but misjudged 
 Reports from people who try them are welcome (see CONTRIBUTING). The MCP *server*, which gives agents niveuler's own tools, is tested end to end and is not experimental.
 
 A naming note: `nl.theme` is the context manager (`with nl.theme("instagram"): ...`); the module holding it is `niveuler.theme`, reached with `from niveuler.theme import ...` or `sys.modules["niveuler.theme"]` (`import niveuler.theme as T` gives the function too, since Python takes the attribute). The short name went to the call people use most, as `seaborn.axes_style` does.
+
+Names new in 0.1.3 start as provisional: they have been used in whole films (*Moonlight* and *A room of sound*)
+and are likely to stay, but a later minor release may still change their arguments, with a CHANGELOG entry.
 
 ## How names change
 

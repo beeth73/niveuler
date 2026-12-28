@@ -41,3 +41,16 @@ loudness -35.8 LUFS, range 0.0 LU, true peak -31.4 dB
 1 problem(s)
      0.00-6.00 s  problem loudness: -35.8 LUFS, target -14 ± 1
 ```
+
+## Whole films
+
+Two notebooks make a finished film from start to end, with a note before every step:
+
+- [*Moonlight*](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/moonlight.ipynb), the film of 0.1.3:
+  eleven paintings from The Met cut to Beethoven on the harmony changes, a title page in English, Marathi and
+  Japanese, and the same cut delivered to YouTube, a reel, a 4:5 post, the web, a 5.1 television and headphones.
+- [*A room of sound*](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/room.ipynb): sound placed round
+  a 5.1 room, from niveuler's own examples, delivered as AC-3, a stereo reel, binaural and AmbiX.
+
+![Moonlight's title page](../notebooks/moonlight.png)
+

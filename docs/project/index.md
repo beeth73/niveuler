@@ -8,6 +8,7 @@ project's own record; most readers need only the [tutorial](../tutorial/index.md
 :maxdepth: 1
 
 OVERVIEW
+WHY_NOT_FFMPEG
 HOW_IT_WORKS
 gallery
 API
@@ -21,7 +22,8 @@ SOUND_STATUS
 LANDSCAPE
 ```
 
-The worked notebook *Moonlight*, a whole film from The Met's paintings and Beethoven, is in the repository:
+The worked notebook *Moonlight*, the film of 0.1.3 and its name, is in the repository: a whole film from The Met's
+paintings and Beethoven, titled in three scripts and delivered to every screen, in 5.1 and for headphones:
 [moonlight.ipynb](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/moonlight.ipynb).
 *A room of sound*, a 5.1 film with sound placed round the room and delivered as AC-3, a stereo reel, binaural and
 AmbiX, all from niveuler's own examples, is beside it:

@@ -53,6 +53,22 @@ p.apply()
 with `burn=True`); `nl.light(photo_or_clip, "leak")` lays real light rendered in Blender on top. Both need those
 programs installed, and say so plainly when they are not.
 
+## A look for the whole film
+
+A recipe sets a look in one word: frame rate, bars, colour, fades and how photos move. `nl.recipes()` lists them,
+and a theme takes one with `recipe=`:
+
+```python
+print(nl.recipes())
+nl.set_theme("youtube", recipe="film")
+nl.set_theme()
+```
+
+Titles take any font: a role such as `"serif"` or `"display"`, a font file of your own, or a family fetched from
+Google Fonts with `nl.fonts.google("Playfair Display")`, its licence saved beside it. Titles also keep inside
+each destination's safe area, clear of the app's buttons. [Cinematic looks](../howto/cinematic.md) and
+[fonts](../howto/fonts.md) go further.
+
 ## Measuring a picture
 
 `nl.picture.measure(path)` describes a picture in numbers (brightness, contrast, saturation, crushed shadows,

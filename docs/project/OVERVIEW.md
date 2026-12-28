@@ -2,6 +2,8 @@
 
 ![What niveuler does today](../overview.png)
 
+The picture was drawn for 0.1.2. 0.1.3 adds delivery to every screen, 5.1 and headphones, narration, looks and fonts; they are in the boxes below.
+
 A technical reading of the overview picture, top to bottom. For the parts and their diagrams, see [How it works](HOW_IT_WORKS.md); for which names are meant to last, see [API.md](API.md). Decisions are cited as Dnn ([DECISIONS.md](DECISIONS.md)).
 
 ## Top row: folder → table → plan
@@ -23,7 +25,9 @@ The nine boxes in the middle. Each was tried on a real year-end film's media dur
 
 ### Critique (`nl.critique.review(film)`)
 - One decode finds cuts (FFmpeg scene score 0.3), flash shots (< 0.6 s), black runs (luma < 0.10 for ≥ 0.08 s), freezes (> 8 s) and loudness (EBU R128 integrated LUFS and true peak).
-- Defaults: −14 LUFS ±1 LU, true peak ≤ −1 dBTP. Returns `issues` (start_s, end_s, severity, kind, detail) and a written verdict.
+- Slow dissolves count as cuts too: a gradual change between two different pictures, told apart from a title or a fade that only brightens or darkens the same picture (D77).
+- In a 5.1 file it also checks each speaker: one that never sounds, a rear pair out of phase, an LFE carrying more than bass, and a stereo fold-down that clips or where channels cancel.
+- Defaults: −14 LUFS ±1 LU, true peak ≤ −1 dBTP. Returns `issues` (start_s, end_s, severity, kind, detail) and a written verdict, with problems apart from items to look at that may be intended.
 
 ### Speech (`nl.speech.transcribe`)
 - Runs whisper.cpp on this machine, any language (D18). Gives one row per segment, or per word with `words=True` for cutting on words.
@@ -33,6 +37,9 @@ The nine boxes in the middle. Each was tried on a real year-end film's media dur
 - `analyze(song)` → `SongMap`: tempo (70 to 180 BPM, folded toward 115), beats refined to transients, bars, phrase changes (spectral novelty), drops and a loudness curve.
 - A pulse check refuses beats for audio with no steady pulse, such as speech, hiss or random hits (D49, T12). Tempo is also measured in 8 s windows, and a song whose tempo changes says so (`tempo_range`, D50).
 - `Mix` sums in float numpy at 48 kHz, normalises to the target LUFS, and limits to the ceiling using 4× oversampled, 16-tap true peaks (D20, D31). A song too quiet to reach the target under the ceiling stays under it, with a note.
+- Mixes have tracks, buses and stems, in any layout from mono and stereo to quad, 5.1 and 7.1 (`nl.layouts`). Each track can carry EQ, compression and reverb, and music is ducked only while a voice speaks.
+- A room (`tl.room`) puts the music's reverb in the rear speakers, half shared between them so they never cancel. The 5.1 mix folds down to stereo by the ITU coefficients, and the fold-down is measured too.
+- `nl.spatial` turns a mix into binaural sound for headphones (a spherical head model, or your own measured head responses from a SOFA file) and into AmbiX for 360-degree players.
 
 ### SFX (`nl.sfx`)
 - `register(folder)` indexes a sound-effects pack, reading licences from `LICENCES.txt`. Each sound gets two hit points: `attack` (the steepest rise) and `peak` (the loudest 20 ms).
@@ -47,29 +54,37 @@ The nine boxes in the middle. Each was tried on a real year-end film's media dur
 - `nl.fonts` indexes the installed fonts and picks, for each stretch of text, a face that covers its characters. Chinese, Japanese and Korean faces are chosen by `language`.
 - Where Raqm or FriBiDi is missing, complex scripts are refused, not drawn wrongly.
 - Titles are measured before drawing and refused if they cannot fit the frame (D52).
+- Fonts by role (`"serif"`, `"sans"`, `"display"`, `"mono"`), your own font files, and Google Fonts fetched by name with their licences (`nl.fonts.google`). Titles keep inside each destination's safe area, clear of the app's buttons and captions.
 
 ### Timeline (`nl.Timeline`)
 - The edit as data: shots (clip stretches or held stills), a song, titles.
   - `snap` puts cuts on beats, bars or phrases.
-  - `dissolve` softens cuts on phrases, drops or bars.
+  - `dissolve` softens chosen cuts, or those on phrases, drops or bars; with neither it is refused.
   - `pace` sets shot lengths from the song's loudness.
+  - `narrate` adds a voice with captions from its transcript; J and L cuts let sound lead or trail the picture.
+  - `grade` and `letterbox`, or a recipe such as `"film"` or `"noir"` (`nl.recipes()`), give a look; your own LUTs work too.
+  - `repeats` finds the same picture used twice; `review` reports it.
 - `plan(out)` renders in one encode, by size:
   - up to 24 shots in one FFmpeg graph;
   - longer cuts in lossless FFV1 pieces of 12 shots, then one final pass adds titles and sound (D45, T11).
 - After rendering, `check` reviews the result against the cuts it planned.
 - `save`/`load` use JSON; `load(..., from_agent=True)` re-checks every value and file.
-- `to_otio` writes OpenTimelineIO for DaVinci Resolve (D31). `notes` says what the render had to compromise on.
+- `export(out, to)` makes the same edit for another destination: a name from `nl.exports()` sets frame, frame rate, fit, codecs and safe area, and the theme in force is left as it was.
+- `to_otio` writes OpenTimelineIO for DaVinci Resolve (D31), voices, captions and ambience included. `notes` says what the render had to compromise on.
 
 ### Theme (`nl.set_theme`, `nl.theme`)
-- House style set once, like seaborn's `set_theme` (D29): title colour, position and font; shadow; fade (0.4 s); loudness (−14 LUFS); ceiling (−1 dBFS); song fade (1.5 s). Explicit arguments always win.
+- House style set once, like seaborn's `set_theme` (D29): title colour, position and font; shadow; fade (0.4 s); loudness (−14 LUFS); ceiling (−1 dBFS); song fade (1.5 s); channels and audio codec. Explicit arguments always win.
 - Destination presets:
 
-| Preset | Frame | fps | Fit | Master | Loudness |
+| Preset | Frame | fps | Master | Loudness | Sound |
 |---|---|---|---|---|---|
-| `instagram` | 1080×1920 | 30 | cover | .mp4 | −14 |
-| `youtube` | 1920×1080 | 25 | contain | .mp4 | −14 |
-| `broadcast` | 1920×1080 | 25 | contain | .mov | −23 |
-| `master` | 1920×1080 | 25 | contain | .mov | left as is |
+| `instagram` | 1080×1920 | 30 | .mp4 | −14 | stereo |
+| `youtube` | 1920×1080 | 25 | .mp4 | −14 | stereo |
+| `broadcast` | 1920×1080 | 25 | .mov | −23 | stereo |
+| `master` | 1920×1080 | 25 | .mov | left as is | stereo |
+| `cinema` | 1920×1080 | 24 | .mov | −24 | 5.1 |
+
+- Named sizes for the places a film goes (`nl.sizes()`): Instagram reel, story and post, YouTube and Shorts, TikTok, LinkedIn, X, Facebook, and plain shapes from 9:16 to 21:9 and 4K, each with the margins its app leaves clear.
 
 ## Who and what works through it
 
@@ -83,7 +98,8 @@ The nine boxes in the middle. Each was tried on a real year-end film's media dur
 ## The footer
 
 - **Out:**
-  - Video: ProRes `.mov`, H.264 `.mp4`, lossless FFV1 `.mkv`.
+  - Video: H.264, HEVC, AV1, VP9, ProRes, DNxHR and lossless FFV1, in `.mp4`, `.mov`, `.mkv` and `.webm`; `.gif` and `.webp` for moving pictures without sound.
+  - Sound: AAC, AC-3, E-AC-3, Opus or PCM with the picture; `.wav`, `.mp3`, `.m4a` and others alone; AmbiX for 360-degree players.
   - Edits: `.otio` for DaVinci Resolve.
   - Subtitles: SRT/VTT, or burned in.
 - **Reads:** stills through Pillow, then LibRaw for camera RAW (`niveuler[raw]`), then FFmpeg for HEIC, EXR and the rest (D24). Video and audio through FFmpeg. Runs on Linux, Windows and macOS; CI tests all three.

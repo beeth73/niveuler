@@ -42,11 +42,11 @@ model's weights licence matters more than its code licence.
 | FFmpeg ebur128 | LGPL | BS.1770 loudness | Measured 2026-12-27: surrounds weighted +1.5 dB, LFE left out, exactly per BS.1770, so it stays the meter for every layout |
 | pyloudnorm | MIT | BS.1770 in Python | A cross-check in tests, not a dependency |
 | Spotify pedalboard | GPL-3.0 (JUCE, VST3 SDK, Rubber Band) | Effects as objects in a chain: `Pedalboard([Compressor(), Reverb()])` | Learn the API shape only; not used |
-| spaudiopy | MIT | Ambisonics, VBAP panning, binaural decoding in Python | Candidate optional extra (`niveuler[spatial]`) for the spatial stretch goal |
+| spaudiopy | MIT | Ambisonics, VBAP panning, binaural decoding in Python | Learned from, not used: 0.1.3's `nl.spatial` (ambisonics, binaural from a spherical head or a SOFA file) is niveuler's own numpy, so no extra is needed |
 | EBU ADM Renderer (EAR, Python) and libear (C++) | EAR BSD-style (to confirm), libear Apache-2.0 | Open object-based audio (ITU-R BS.2127), the standards route to "Atmos-like" mixes | Learn from now; ADM export is a later possibility |
 | IAMF (AOMedia), muxer and demuxer in FFmpeg | open spec; FFmpeg LGPL | Open immersive audio format | Watch; which platforms play it was not checked |
 | Steam Audio | Apache-2.0 | HRTF binaural, SOFA support, ambisonics, room acoustics | Learn from; a C SDK built for games, too heavy to embed |
-| pyroomacoustics | permissive (licence file to confirm) | Room impulse responses from geometry | Candidate to make "small room" and "hall" reverbs for `afir` |
+| pyroomacoustics | permissive (licence file to confirm) | Room impulse responses from geometry | Not used: 0.1.3 makes its rooms from synthetic impulse responses (decaying, darkening noise in `nl.dsp`), with no geometry |
 | Demucs | code MIT; weights licence unclear; no longer actively maintained | Split a song into stems | Not shipped; at most an optional user-installed step, with the weights question stated |
 | Soundtrap, Audacity, Ardour | closed; GPL; GPL | Track controls: volume, pan, mute, solo, effects, automation lanes | The control set copied as an API, no code taken |
 

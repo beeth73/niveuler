@@ -1,7 +1,8 @@
 # niveuler documentation
 
 Personal films as data, for people and AI agents: a table of your media, a timeline cut on the beat, titles in any
-script, sound at a measured loudness in stereo or surround, and a review of the result, all on your own machine.
+script, sound at a measured loudness in stereo, 5.1 or for headphones, the same edit delivered to every screen, and
+a review of the result, all on your own machine.
 
 ![What niveuler does](overview.png)
 
@@ -27,7 +28,8 @@ print(tl.check("cut.mp4"))                                # the finished film, m
 : start here: niveuler step by step, on sample media
 
 [How-to guides](howto/index.md)
-: one job each, start to finish: your own media, destinations, 5.1, sound effects, subtitles
+: one job each, start to finish: your own media, destinations, exporting for any screen, narration, looks,
+  5.1 and headphones, mixing, sound effects, subtitles, fonts
 
 [Library reference](library/index.md)
 : every module, class and function

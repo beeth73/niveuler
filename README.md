@@ -1,6 +1,6 @@
 # niveuler
 
-**Personal films as data, for people and AI agents.** Your media folder becomes a pandas table. A cut becomes a timeline you can print, diff and open in DaVinci Resolve. Titles work in any language and script, the sound lands at a measured loudness, and a critic reviews the result. Everything runs on your own machine.
+**Personal films as data, for people and AI agents.** Your media folder becomes a pandas table. A cut becomes a timeline you can print, diff and open in DaVinci Resolve. Titles work in any language and script, the sound is mixed in stereo or 5.1 at a measured loudness, and one edit is delivered to every screen it is going to: a television, a phone, headphones. A critic reviews the result. Everything runs on your own machine.
 
 <table>
 <tr><td>Testing</td><td>
@@ -75,7 +75,10 @@ tl.title("My Year", shot=1)                              # kept on the first sho
 print(tl.review())                                       # an editor's notes before rendering: nothing to look at
 tl.plan("cut.mp4").apply()                               # one encode
 print(tl.check("cut.mp4"))                               # the finished file, measured
+tl.export("reel.mp4", "instagram reel").apply()          # the same edit for a phone, 9:16, clear of the app's buttons
 ```
+
+`nl.exports()` lists every destination: presets such as `"instagram reel"` and `"cinema"`, and sizes such as `"4:5"`, `"1280x720"` or a GIF for a README.
 
 On your own folder, the same with your house style and pandas filters:
 
@@ -108,11 +111,24 @@ nl.subtitle("talk.mp4", burn=True).apply()               # transcribed on this m
 nl.light("IMG_0412.RW2", "glint").apply()                # real light from Blender, laid on top
 ```
 
+## Sound for every room
+
+The same timeline can be mixed in 5.1 for a television, with an AC-3 track, a room round the audience in the rear speakers, and a fold-down that stays clear in stereo. `nl.spatial.binaural` turns that mix into one for headphones, and narration, sound effects and J and L cuts go on their own tracks:
+
+```python
+nl.set_theme("cinema", audio_codec="ac3")                # 5.1, for a television
+tl.room(-16, room="hall")                                # the room, in the rear speakers
+tl.plan("film-5.1.mp4").apply()
+print(nl.critique.review("film-5.1.mp4"))                # surround faults too: a silent centre, rears out of phase
+```
+
+The [surround guide](https://github.com/beeth73/niveuler/blob/main/docs/howto/surround.md), [narration](https://github.com/beeth73/niveuler/blob/main/docs/howto/narration.md) and [exporting for any screen](https://github.com/beeth73/niveuler/blob/main/docs/howto/export.md) go further.
+
 ## A whole film, step by step: Moonlight
 
-<a href="https://github.com/beeth73/niveuler/blob/main/docs/notebooks/moonlight.ipynb"><img alt="The opening of Moonlight: Harpignies' Moonrise with the title" src="https://raw.githubusercontent.com/beeth73/niveuler/main/docs/notebooks/moonlight.png" width="640"></a>
+<a href="https://github.com/beeth73/niveuler/blob/main/docs/notebooks/moonlight.ipynb"><img alt="The title page of Moonlight in English, Marathi and Japanese, over Harpignies' Moonrise" src="https://raw.githubusercontent.com/beeth73/niveuler/main/docs/notebooks/moonlight.png" width="640"></a>
 
-Eleven moonlit paintings from The Met's Open Access collection, cut to a public-domain recording of the *Adagio sostenuto* from Beethoven's *Moonlight* Sonata. [The notebook](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/moonlight.ipynb) does all of it, with a note before every step. It fetches the paintings and the recording, linking every file and printing the commands to fetch them by hand. It cuts on the harmony, because the movement has no beat, and adds dissolves, slow push-ins, titles and credits. It trims the black mounts from the museum photographs, then renders the film, checks it and makes a 9:16 reel from the same cut. [moonlight.html](https://raw.githubusercontent.com/beeth73/niveuler/main/docs/notebooks/moonlight.html) is the same notebook as one offline page, with the film playable at the top: download it and open it in a browser.
+*Moonlight* is the name of 0.1.3, and its film. Eleven moonlit paintings from The Met's Open Access collection, cut to a public-domain recording of the *Adagio sostenuto* from Beethoven's *Moonlight* Sonata. [The notebook](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/moonlight.ipynb) does all of it, with a note before every step. It fetches the paintings, the recording and three Google Fonts, linking every file and printing the commands to fetch them by hand. It cuts on the harmony, because the movement has no beat, with a slow dissolve at every cut, push-ins, gallery labels and credits, and a title page in three scripts: *Moonlight*, चंद्रप्रकाश and 月光. Then it renders the film, checks it, and delivers the same cut to YouTube, a reel, a 4:5 post and the web, in 5.1 with a hall round the audience, and for headphones. Each release from now on has a name, and a notebook made on its theme. [moonlight.html](https://raw.githubusercontent.com/beeth73/niveuler/main/docs/notebooks/moonlight.html) is the same notebook as one offline page, with the film playable at the top: download it and open it in a browser.
 
 ```bash
 pip install niveuler jupyterlab
@@ -128,7 +144,7 @@ jupyter lab moonlight.ipynb
 4. **`tl.plan(path)`** says what will be written; **`apply()`** renders it with one encode.
 5. **`tl.check(path)`** measures the finished file (loudness, flashes, black, freezes); **`tl.to_otio()`** opens the cut in DaVinci Resolve.
 
-Pictures are joined in FFmpeg and sound is mixed in numpy, so loudness is measured, not guessed. Long cuts render in lossless pieces, and the film is encoded lossily once. Colour is managed: ICC profiles are read, HDR is brought to SDR where FFmpeg can, and output is tagged BT.709. When the result falls short of a target (a quiet song that cannot reach -14 LUFS without clipping, say), a note says so. [How it works](https://github.com/beeth73/niveuler/blob/main/docs/project/HOW_IT_WORKS.md) has the parts, the render, the write rules and the agent safety boundary, with diagrams.
+Pictures are joined in FFmpeg and sound is mixed in numpy, so loudness is measured, not guessed. Long cuts render in lossless pieces, and the film is encoded lossily once. Colour is managed: ICC profiles are read, HDR is brought to SDR where FFmpeg can, and output is tagged BT.709. When the result falls short of a target (a quiet song that cannot reach -14 LUFS without clipping, say), a note says so. [How it works](https://github.com/beeth73/niveuler/blob/main/docs/project/HOW_IT_WORKS.md) has the parts, the render, the write rules and the agent safety boundary, with diagrams; [Why niveuler, if FFmpeg exists](https://github.com/beeth73/niveuler/blob/main/docs/project/WHY_NOT_FFMPEG.md) says what it adds to FFmpeg, layer by layer.
 
 ## Use it from an AI agent
 
@@ -189,7 +205,7 @@ published as a site, its pages read on GitHub too:
 git clone https://github.com/beeth73/niveuler && cd niveuler
 python -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
-pytest -q && ruff check src tests && mypy
+pytest -m "not slow" -n 4                # about a minute; `pytest -n 4 && ruff check src tests && mypy` before a commit
 ```
 
 Read [CONTRIBUTING.md](https://github.com/beeth73/niveuler/blob/main/CONTRIBUTING.md) before sending a change. Security problems go through [SECURITY.md](https://github.com/beeth73/niveuler/blob/main/SECURITY.md), not public issues.
