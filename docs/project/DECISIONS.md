@@ -687,6 +687,9 @@ into a new session and `forget` undoes it; broken files, empty folders and non-f
 Google: fetched once with licence and source then offline, italic, a missing weight warned, an unknown family and
 odd names (paths, CSS syntax, empty, 80 letters) refused, a font URL off fonts.gstatic.com refused before any
 request, http refused. By hand on macOS: a copy of the system's Google Sans Code (variable, weight 300 to 800) drew a
-true Bold; Georgia saved as WOFF was added and drawn; Playfair Display's bold title now uses a made Bold. Not yet
-tried: the real Google service (needs the person's go for a download), WOFF2 (brotli is not installed here).
+true Bold; Georgia saved as WOFF was added and drawn; Playfair Display's bold title now uses a made Bold. The real service, on the
+person's go (2026-12-28): `google("Playfair Display")` made three CSS requests, fetched two TrueType files (123 KB
+each) from fonts.gstatic.com and the OFL from Google's repository in 2.9 s; a second call made no request; the bold
+title used the fetched Bold; a misspelled family was refused after one CSS request. Not yet tried: WOFF2 (brotli is
+not installed here).
 

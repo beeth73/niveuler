@@ -123,7 +123,7 @@ Asked for on 2026-12-28 ("fonts from Google Fonts and other fonts the user can p
       Regular and Bold (installed variable fonts get their Bold on demand); `nl.fonts.forget`; `niveuler fonts`
 - [x] Google Fonts: `nl.fonts.google(family, weights=, italic=)`, fetched once with its licence and source, then used
       by name in titles, the theme and saved timelines; agents may name it but never fetch
-- [ ] Try `nl.fonts.google` against the real service (so far tested against a fake server only)
+- [x] Tried against the real service (2026-12-28): Playfair Display fetched, licensed, drawn bold (D68)
 
 ### Fixes and release work
 
