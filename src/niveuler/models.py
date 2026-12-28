@@ -46,6 +46,11 @@ from .result import Result
 
 SEND_SIDE = 1024
 FORMAT = 1
+TEXT_APIS = ("openai", "anthropic")
+# Endpoints that make sound (0.1.3, D71): ElevenLabs' sound effects, Stability's Stable Audio 2.5 / 2.0 (answers at
+# once) and 3.0 (a job polled until done), and "sound", a small protocol any local server can speak (see
+# niveuler._soundgen), for Stable Audio Open, MMAudio and other models run on this machine.
+SOUND_APIS = ("elevenlabs", "stability", "stability-3", "sound")
 
 
 class ModelError(RuntimeError):
@@ -61,14 +66,19 @@ class Endpoint:
     name: str
     base_url: str
     model: str
-    api: str = "openai"            # "openai" or "anthropic"
+    api: str = "openai"            # "openai" or "anthropic"; for sound: see SOUND_APIS (0.1.3)
     key_env: str | None = None     # the environment variable holding the API key, if one is needed
     allow_media: bool = False      # may pictures and video frames be sent (only matters off this machine)
     timeout: float = 300.0
+    licence: str | None = None     # sound endpoints: the terms the made sounds come under, written into credits
 
     @property
     def local(self) -> bool:
         return _net.is_local(self.base_url)
+
+    @property
+    def makes_sound(self) -> bool:
+        return self.api in SOUND_APIS
 
 
 # ---------------------------------------------------------------- configuration
@@ -83,14 +93,20 @@ def endpoints() -> dict[str, Endpoint]:
 
 
 def add(name: str, base_url: str, *, model: str, api: str = "openai", key_env: str | None = None,
-        allow_media: bool = False, timeout: float = 300.0) -> Endpoint:
-    """Add or replace an endpoint in the config. Keys are never stored: name the variable that holds one."""
-    if api not in ("openai", "anthropic"):
-        raise ValueError("api must be 'openai' (the /v1/chat/completions shape) or 'anthropic'")
+        allow_media: bool = False, timeout: float = 300.0, licence: str | None = None) -> Endpoint:
+    """Add or replace an endpoint in the config. Keys are never stored: name the variable that holds one.
+
+    api is "openai" or "anthropic" for language and vision models, or one that makes sound for nl.sfx.generate
+    (0.1.3): "elevenlabs", "stability" (Stable Audio 2.5 and 2.0), "stability-3" (Stable Audio 3.0) or "sound" (a
+    server on this machine speaking niveuler's small protocol). `licence` is the terms its sounds come under; it is
+    written into every placement and the credits, and a non-commercial one is said before anything is made."""
+    if api not in TEXT_APIS + SOUND_APIS:
+        raise ValueError(f"api must be one of {', '.join(TEXT_APIS + SOUND_APIS)}: 'openai' (the /v1/chat/completions "
+                         f"shape) or 'anthropic' for text, the others for sound")
     if key_env and (key_env.startswith("sk-") or len(key_env) > 64):
         raise ValueError("key_env is the NAME of an environment variable (e.g. ANTHROPIC_API_KEY), not the key itself")
     _net.check(base_url, sends_secret=bool(key_env or allow_media))   # refuse plain http off this machine now, not later
-    ep = Endpoint(name, base_url.rstrip("/"), model, api, key_env, allow_media, timeout)
+    ep = Endpoint(name, base_url.rstrip("/"), model, api, key_env, allow_media, timeout, licence)
     all_ = {k: asdict(v) for k, v in endpoints().items()}
     all_[name] = asdict(ep)
     config.write_json(_file(), all_)
@@ -103,13 +119,17 @@ def remove(name: str) -> None:
     config.write_json(_file(), all_)
 
 
-def _pick(endpoint: str | Endpoint | None) -> Endpoint:
+def _pick(endpoint: str | Endpoint | None, sound: bool = False) -> Endpoint:
     if isinstance(endpoint, Endpoint):
         return endpoint
-    eps = endpoints()
+    eps = {k: v for k, v in endpoints().items() if v.makes_sound == sound}
+    if endpoint is not None and endpoint in endpoints() and endpoint not in eps:
+        raise ModelError(f"'{endpoint}' is a {'text' if sound else 'sound'} endpoint; "
+                         f"{'nl.sfx.generate' if not sound else 'nl.models.ask'} needs a {'sound' if not sound else 'text'} one")
     if endpoint is None:
         if not eps:
-            raise ModelError("no model endpoint configured; add one with nl.models.add(name, base_url, model=...)")
+            what = "sound endpoint" if sound else "model endpoint"
+            raise ModelError(f"no {what} configured; add one with nl.models.add(name, base_url, model=...{', api=...' if sound else ''})")
         local = [e for e in eps.values() if e.local]
         return (local or list(eps.values()))[0]  # a local endpoint first, when there is one
     if endpoint not in eps:

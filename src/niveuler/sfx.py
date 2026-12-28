@@ -165,15 +165,100 @@ def on_times(mix, lib: SfxLibrary, sound, times, **kw) -> list[dict]:
     return [place(mix, lib, sound, t, **kw) for t in times]
 
 
-def credits(events: pd.DataFrame, lib: SfxLibrary) -> list[str]:
-    """One line per distinct sound used in a mix, with its credit and licence, for the film's description."""
+def credits(events: pd.DataFrame, lib: SfxLibrary | None = None) -> list[str]:
+    """One line per distinct sound used in a mix, with its credit and licence, for the film's description: library
+    sounds (from `lib`) and sounds made by models (nl.sfx.generate, nl.sfx.foley; 0.1.3)."""
     used = events.dropna(subset=["source"]).source.unique() if len(events) else []
-    t = lib.table.set_index("path")
+    t = lib.table.set_index("path") if lib is not None else pd.DataFrame()
     out = []
+    lic = events.set_index("source").licence if len(events) and "licence" in events else pd.Series(dtype=object)
     for s in used:
+        if isinstance(s, str) and s.startswith(GENERATED):
+            got = lic.get(s)
+            got = got.iloc[0] if isinstance(got, pd.Series) else got
+            out.append(f"{s[len(GENERATED):]} ({got if isinstance(got, str) else 'NO LICENCE'})")
+            continue
         if s in t.index:
             r = t.loc[s]
             credit = r.credit if isinstance(r.credit, str) and r.credit else "no credit recorded"
             lic = r.licence if isinstance(r.licence, str) else "NO LICENCE"
             out.append(f"{Path(s).name}: {credit} ({lic})")
     return out
+
+
+# ---- sounds made by models (0.1.3, D71) ------------------------------------------------------------------------
+
+GENERATED = "generated: "      # how a made sound's source starts in a mix's events
+
+
+class GeneratedSound(Result):
+    """A sound a model made: the file (cached), its hit points, and where it came from, ready to place."""
+
+    kind = "generated_sound"
+
+    def __init__(self, path: Path, note: dict, cached: bool):
+        self.path, self.note, self.cached = Path(path), note, cached
+        mono = audio.read(self.path, sr=HSR, channels=1)[:, 0]
+        self.seconds = len(mono) / HSR
+        self.attack_s, self.peak_s = hit_points(mono, HSR)
+
+    @property
+    def licence(self) -> str:
+        return self.note["licence"]
+
+    @property
+    def source(self) -> str:
+        n = self.note
+        how = "Foley" if n.get("foley") else "made"
+        seed = f", seed {n['seed']}" if n.get("seed") is not None else ""
+        return f'{GENERATED}{how} by {n["model"]} ({n["endpoint"]}{seed}) from "{n["prompt"]}"'
+
+    def _fields(self) -> dict:
+        return {"path": str(self.path), "seconds": round(self.seconds, 3), "attack_s": self.attack_s,
+                "peak_s": self.peak_s, "cached": self.cached, **self.note}
+
+    def __str__(self) -> str:
+        n = self.note
+        return (f'"{n["prompt"]}": {self.seconds:.2f} s by {n["model"]} via {n["endpoint"]}'
+                f'{" (from the cache)" if self.cached else ""}; hit at {self.attack_s:.2f} s; licence: {n["licence"]}')
+
+    def audio(self, sr: int = audio.SR) -> np.ndarray:
+        """The sound as float32 (samples, channels)."""
+        return audio.read(self.path, sr=sr)
+
+    def place(self, mix, at_s: float, *, align: str = "attack", gain_db: float = -6.0, fade_out: float = 0.05,
+              track: str = "effects", pan=None) -> dict:
+        """Put the sound on a mix so its hit lands at `at_s`, as `place` does for a library sound; its model,
+        prompt and licence go into the mix's events, so `credits(mix.events)` lists it."""
+        offset = {"attack": self.attack_s, "peak": self.peak_s, "start": 0.0}[align]
+        return mix.place(self.audio(mix.sr), at_s - offset, gain_db=gain_db, fade_out=fade_out,
+                         label=self.note["prompt"][:40], source=self.source, licence=self.licence, track=track, pan=pan)
+
+
+def generate(prompt: str, seconds: float = 3.0, *, endpoint=None, seed: int | None = None, loop: bool = False,
+             refresh: bool = False) -> GeneratedSound:
+    """A sound effect made from words by a model, through a sound endpoint added with nl.models.add (EXPERIMENTAL).
+
+        >>> nl.models.add("sfx", "https://api.stability.ai", model="stable-audio-2.5", api="stability",
+        ...               key_env="STABILITY_API_KEY")
+        >>> door = nl.sfx.generate("a heavy wooden door slams in a stone hall", seconds=3)
+        >>> door.place(mix, 12.0, pan="rear left")
+
+    The words are sent to the endpoint as they are; nothing else is. The sound is cached by what was asked, so
+    asking again is free; refresh=True makes a new one. A non-commercial licence is warned about before anything is
+    made. See niveuler._soundgen for the four wire formats."""
+    from . import _soundgen                      # experimental, and the only way in to nl.models from here (D55)
+    path, note, cached = _soundgen.generate(prompt, float(seconds), endpoint=endpoint, seed=seed, loop=loop,
+                                            refresh=refresh)
+    return GeneratedSound(path, note, cached)
+
+
+def foley(clip, prompt: str = "", *, start: float = 0.0, seconds: float | None = None, endpoint=None,
+          seed: int | None = None, refresh: bool = False) -> GeneratedSound:
+    """Sound made for a shot's own picture (Foley), by a video-to-audio model such as MMAudio on a 'sound' endpoint
+    (EXPERIMENTAL). The span of `clip` from `start` for `seconds` is sent as a small silent MP4 (at most 640 px wide):
+    only to an endpoint on this machine, or one added with allow_media=True. `prompt` may say what to listen for."""
+    from . import _soundgen                      # experimental, and the only way in to nl.models from here (D55)
+    path, note, cached = _soundgen.foley(Path(clip).expanduser(), prompt, start=start, seconds=seconds,
+                                         endpoint=endpoint, seed=seed, refresh=refresh)
+    return GeneratedSound(path, note, cached)

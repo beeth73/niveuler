@@ -49,6 +49,7 @@ audio
 sound
 dsp
 layouts
+spatial
 sfx
 speech
 ```

@@ -62,3 +62,64 @@ print(len(cuts.events), "clicks")
 
 Each placement carries its sound's licence into the mix's events, and printing a rendered mix counts any sound
 without one, so a finished film can list what it used and under what terms.
+
+`nl.sfx.credits(pd.DataFrame(mix.events), lib)` gives one line per sound used, with its credit and licence, ready
+for a film's description.
+
+## Sounds made by models
+
+*Experimental, as `nl.models` is.* When no library has the sound you need, a model can make one from a sentence.
+niveuler doesn't include a model. You add an endpoint once, then ask for sounds by name:
+
+```{code-block} python
+# Stability's Stable Audio 2.5 (a hosted service; your key is read from the environment, never stored)
+nl.models.add("sfx", "https://api.stability.ai", model="stable-audio-2.5", api="stability",
+              key_env="STABILITY_API_KEY")
+door = nl.sfx.generate("a heavy wooden door slams in a stone hall", seconds=3)
+print(door)                                     # its length, hit point, model and licence
+door.place(mix, 12.0, pan="rear left")          # the slam itself lands at 12.0 s
+print(nl.sfx.credits(pd.DataFrame(mix.events)))
+```
+
+Four kinds of endpoint can make sound:
+
+| `api=` | Service | Lengths |
+|---|---|---|
+| `"elevenlabs"` | ElevenLabs sound effects (`model="eleven_text_to_sound_v2"`), key in `xi-api-key` | 0.5 to 30 s, `loop=True` for a seamless loop |
+| `"stability"` | Stable Audio 2.5 or 2.0 (`model="stable-audio-2.5"`) | 1 to 190 s, `seed=` repeats a sound |
+| `"stability-3"` | Stable Audio 3.0 (`model="stable-audio-3"`), which works in the background | 1 to 380 s |
+| `"sound"` | a server on your own machine (see below) | any |
+
+**What is sent and kept**
+
+- Only your words go to the endpoint, with the length, seed and model. Nothing else is sent.
+- Each sound is cached under niveuler's cache by what was asked, so running a notebook again doesn't pay again.
+  `refresh=True` asks for a new one.
+- A note is kept beside each sound with its prompt, model, seed, date and licence.
+- Each sound is placed by its hit, as a library sound is. Its model, prompt and licence go into the mix's events,
+  so `credits` lists it.
+
+**Licences.** Stability's terms allow commercial use when the output infringes no one's copyright. ElevenLabs'
+terms depend on your plan. For your own server, say the model's licence with `nl.models.add(..., licence="...")`.
+A non-commercial licence, such as MMAudio's CC BY-NC weights, is warned about before anything is made.
+
+### Your own model, on your own machine
+
+A model run on your machine, such as Stable Audio Open, MMAudio or ThinkSound, needs a small server that speaks
+this protocol:
+
+- `POST /generate` takes JSON: `{"prompt", "seconds", "seed", "loop", "model"}`.
+- `POST /foley` takes the same, plus `"video"`: a base64 MP4 of the shot, with no sound and at most 640 px wide.
+- Either one answers with the audio, in any format FFmpeg reads. An `x-seed` header may say which seed it used.
+
+```{code-block} python
+nl.models.add("local", "http://localhost:8000", model="stable-audio-open-1.0", api="sound",
+              licence="Stability AI Community License")
+steps = nl.sfx.foley("walk.mp4", "footsteps on gravel", start=4, seconds=3)   # sound made for the shot itself
+steps.place(mix, 4.0, align="start")
+```
+
+`nl.sfx.foley` sends the shot's picture, so it's refused for an endpoint off your machine unless that endpoint
+was added with `allow_media=True`.
+
+These calls have been tested against a server that imitates each service, not yet against the real ones.

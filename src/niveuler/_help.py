@@ -30,7 +30,8 @@ TOPICS: dict[str, tuple[str, str, list[str]]] = {
               "layout from mono to 7.1.",
               'nl.sound.analyze("song.mp3"); nl.set_theme("cinema")      # 5.1',
               ["sound.analyze", "sound.Mix", "layouts.get", "layouts.convert", "layouts.fold_down", "sfx",
-               "layouts.pan_gains", "layouts.delivered", "Timeline.stems_plan", "speech.transcribe"]),
+               "layouts.pan_gains", "layouts.delivered", "sfx.generate", "sfx.foley", "spatial.binaural", "spatial.ambisonics", "Timeline.stems_plan",
+               "speech.transcribe"]),
     "mixing": ("EQ, compression, reverb and delay by name or by knob, on sound, tracks, buses and a cut.",
                'tl.effects("dialogue", "voice clarity", "small room"); print(nl.dsp.describe())',
                ["dsp.apply", "dsp.eq", "dsp.compressor", "dsp.reverb", "sound.Mix.track", "sound.Mix.bus_effects",
@@ -60,7 +61,7 @@ TOPICS: dict[str, tuple[str, str, list[str]]] = {
 }
 ALIASES = {"scan": "folder", "table": "folder", "timeline": "cut", "edit": "cut", "text": "titles", "font": "fonts", "typeface": "fonts", "google fonts": "fonts", "woff": "fonts",
            "subtitles": "titles", "audio": "sound", "music": "sound", "presets": "shapes", "theme": "shapes",
-           "aspect": "shapes", "surround": "sound", "ac3": "sound", "ac-3": "sound", "dolby": "sound", "fold-down": "sound", "channels": "sound", "5.1": "sound", "critic": "check", "review": "check", "plan": "safety", "mcp": "agents",
+           "aspect": "shapes", "surround": "sound", "ac3": "sound", "ac-3": "sound", "dolby": "sound", "fold-down": "sound", "foley": "sound", "binaural": "sound", "headphones": "sound", "ambisonics": "sound", "ambix": "sound", "360": "sound", "generate": "sound", "stable audio": "sound", "elevenlabs": "sound", "channels": "sound", "5.1": "sound", "critic": "check", "review": "check", "plan": "safety", "mcp": "agents",
            "tools": "agents", "ai": "models", "light": "effects",
            "eq": "mixing", "reverb": "mixing", "compressor": "mixing", "dsp": "mixing", "grade": "look",
            "grading": "look", "lut": "look", "luts": "look", "colour": "look", "color": "look", "recipe": "look",

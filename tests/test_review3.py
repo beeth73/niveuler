@@ -288,7 +288,8 @@ def test_saved_titles_refuse_every_font_file_name():
 def test_nothing_but_the_package_entry_point_imports_models():
     users = []
     for f in sorted(SRC.glob("*.py")):
-        if f.name in ("models.py", "__init__.py"):
+        # _soundgen is itself experimental (D71): nl.sfx.generate and foley load it only when called
+        if f.name in ("models.py", "__init__.py", "_soundgen.py"):
             continue
         for node in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
             if isinstance(node, ast.ImportFrom) and (node.module == "models" or any(a.name == "models" for a in node.names)):

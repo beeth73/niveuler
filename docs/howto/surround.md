@@ -122,6 +122,30 @@ tv = nl.layouts.fold_down(done.audio)
 print(tv.shape, nl.audio.loudness(tv)["integrated_lufs"])
 ```
 
+## Headphones and 360-degree video
+
+`nl.spatial.binaural` renders a mix as headphones should hear it. Each speaker becomes a virtual speaker round a
+model head, so a sound on the left reaches the left ear first and brighter. `nl.spatial.ambisonics` turns the mix
+into first-order AmbiX, the four-channel sound field that 360-degree players turn as the viewer looks round:
+
+```python
+ears = nl.spatial.binaural(done.audio, "5.1")
+nl.audio.write_plan(ears, "film-headphones.wav", overwrite=True).apply()
+field = nl.spatial.ambisonics(done.audio, "5.1")
+nl.spatial.write_ambix_plan(field, "film-ambix.wav", overwrite=True).apply()
+door = nl.spatial.encode(nl.audio.read(nl.example("clip"), dur=1), "rear left", elevation=30)   # one sound, any height
+print(ears.shape, field.shape, door.shape)
+```
+
+**The binaural model.** The head is a sphere, following Brown and Duda (1998): each ear gets its own arrival time
+and a head-shadow filter. That places sound clearly left and right. It has no outer ears, though, so it is weak
+at telling front from back and at height, and sound may seem to sit inside your head. Measured head responses
+(HRTFs) do better; niveuler doesn't include them. As in the stereo fold-down, the LFE is left out, and a sound in
+front plays at the fold-down's level.
+
+**For YouTube.** An AmbiX WAV still needs Google's spatial-media metadata tool to be marked as Ambisonics before
+upload, because FFmpeg doesn't write that mark.
+
 ## Checking
 
 `nl.critique.review` (and `tl.check`) measure loudness with ITU-R BS.1770 weights in the film's own layout:

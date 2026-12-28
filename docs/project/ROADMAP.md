@@ -91,11 +91,14 @@ own result.
 - [x] The critic for multichannel sound: loudness over every channel (ITU BS.1770 weights, LFE left out), the
       stereo fold-down (does a TV's downmix cancel anything), phase, silent channels, the LFE level (D70); and
       the mixer keeps the fold-down under the ceiling (`protect_fold_down`)
-- [ ] SFX made by models, opt-in through `nl.models`: text to sound (Stable Audio Open / 3.0 Small-SFX) and Foley
-      generated from a shot's own video (MMAudio, ThinkSound and others); never bundled; each generated sound placed
-      like any SFX, its model and licence written into the mix's events and credits; non-commercial weights said so
-      before anything is generated (docs/project/LANDSCAPE.md)
-- [ ] Spatial (stretch): first-order Ambisonics (AmbiX) for 360-degree video, and a binaural render for headphones
+- [x] SFX made by models, opt-in through `nl.models`: `nl.sfx.generate` (ElevenLabs, Stable Audio 2.5 / 2.0 and 3.0,
+      or a local server speaking niveuler's small protocol for Stable Audio Open and others) and `nl.sfx.foley`
+      from a shot's own picture (MMAudio, ThinkSound ... on a local server); cached, placed by the hit, model and
+      licence in the events and credits; non-commercial licences said first (D71)
+- [ ] Try `nl.sfx.generate` against a real service and a real local model (tested so far against imitations)
+- [x] Spatial (stretch): first-order Ambisonics (AmbiX, ACN/SN3D) from any speaker mix or one sound at any
+      direction and height, written as an unlabelled 4-channel WAV; a binaural render for headphones from a
+      spherical-head model (Brown and Duda); `nl.spatial` (D72)
 - [ ] A showcase notebook, as Moonlight was for 0.1.2: a short film with SFX placed round the room in 5.1, and the
       same mix for headphones
 - Not in 0.1.3: Dolby Atmos (proprietary, licensed tools; the open spatial formats above instead) and a visual

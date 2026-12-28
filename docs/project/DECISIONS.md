@@ -752,3 +752,82 @@ render guard: the room mix folds to +1.3 dBTP without it and to -1.0 dBTP with i
 hand). On niveuler's own 5.1 renders (AC-3, E-AC-3, YouTube 5.1) the critic found no problems and marked the empty
 surrounds. Not listened to.
 
+## D71. Sound made by models: four wire formats, one cache, the licence in every placement (2026-12-28)
+
+**Decided:** sound endpoints are `nl.models` endpoints with a sound `api` and an optional `licence`. Text and sound
+endpoints are kept apart: `ask` will not use a sound endpoint, and `generate` will not use a text one. The four
+formats follow the services' own documentation, read on 2026-12-28:
+
+- **ElevenLabs:** `POST /v1/sound-generation`, JSON, `xi-api-key`, 0.5 to 30 s. MP3 is asked for, because every
+  plan may ask for it; no seed.
+- **Stable Audio 2.5 / 2.0:** `POST /v2beta/audio/stable-audio-2/text-to-audio`, a multipart form, Bearer key, 1 to
+  190 s, WAV, seed.
+- **Stable Audio 3.0:** the same at `stable-audio`, which answers 202 and a job id, polled every 5 s at
+  `/v2beta/audio/results/{id}`. The id must be letters, digits, `_` or `-` before it goes in a URL.
+- **`sound`:** niveuler's own protocol, for local servers: `POST /generate` and `POST /foley`, JSON, any audio
+  reply.
+
+Only the prompt, length, seed, loop setting and model are sent. Foley adds a silent MP4 of the shot, at most 640
+px wide, and is refused off the machine without `allow_media=True`.
+
+Each reply must be at least 64 bytes and readable by FFmpeg before it is kept. It is cached under `generated-sfx/`
+by a hash of what was asked, with a JSON note of the prompt, model, seed, licence and date. A `GeneratedSound`
+measures its hit points as library sounds are measured. When it is placed, its source in the events reads
+`generated: made by <model> (<endpoint>, seed N) from "<prompt>"`, with its licence, and `sfx.credits` lists those
+lines (`lib` is now optional). A licence that reads as non-commercial or research-only is warned about before the
+request. A local endpoint with no licence given records "NO LICENCE RECORDED".
+
+**Why:** the 0.1.3 plan (survey in LANDSCAPE.md) and the user's go to finish the sound list (2026-12-28). Nothing is
+bundled or downloaded: the person chooses the service or runs the model. A cache keyed on the request keeps a
+re-run notebook from paying again, and the licence travelling with each placement keeps the credits honest, as for
+library sounds. A small protocol of our own, rather than one server's, lets any local model be wrapped in a few
+lines.
+
+**Evidence:** `tests/test_soundgen.py` (7 tests) against a real HTTP server on this machine imitating all four:
+- the exact JSON and form bodies sent, and the key headers;
+- the seed read back, and the 3.0 job polled to completion;
+- the hit placed on time;
+- the credits line;
+- a second call served from the cache, and `refresh` asking again;
+- Foley's MP4 sent to a local server, refused for a remote one and for a text-only API;
+- the non-commercial warning;
+- text and sound endpoints kept apart;
+- an empty prompt, a reply that is not a sound, and a hostile job id all refused, with nothing half-kept.
+
+Not tried against the real services (they need the person's keys and paid credits) or a real local model (it
+needs a download).
+
+## D72. Spatial sound: first-order AmbiX, and a spherical head for headphones (2026-12-28)
+
+**Decided:** `nl.spatial` gives first-order Ambisonics in the AmbiX convention, the one YouTube and Facebook take:
+ACN order (W, Y, Z, X), SN3D weights, azimuth anticlockwise, so niveuler's -90 (left) is AmbiX +90.
+- A speaker mix is encoded speaker by speaker at its layout's angles, with the LFE left out.
+- `decode` is a basic projection decoder, for listening back and for tests.
+- AmbiX is written by Python's `wave` as plain 24-bit PCM, with no channel mask, so no player reads it as quad.
+
+Binaural is rendered with Brown and Duda's (1998) spherical-head model, with a radius of 8.75 cm, using:
+- Woodworth's arrival time;
+- the one-pole, one-zero head shadow, with alpha_min 0.1 and theta_min 150 degrees;
+- a 512-tap response per ear and speaker, convolved with `dsp._convolve`.
+
+Each speaker is a virtual source, and the LFE is left out. The level is scaled so a sound in front has the stereo
+fold-down's power over 20 Hz to 20 kHz.
+
+**Why:** the stretch goal of the sound list, which the user asked to finish (2026-12-28). Both need no download.
+The spherical head needs no data at all, and it is honest about what it is: it places sound left and right well,
+front against back and height poorly. Measured HRTFs would do better but would mean shipping or downloading data,
+and this FFmpeg has no `sofalizer` to load them. FFmpeg also writes no spatial-audio mark into MP4, so the guide
+names Google's metadata tool rather than claiming a file YouTube treats as 360 sound.
+
+**Evidence:** `tests/test_spatial.py` (5 tests):
+- A source ahead is all in X, hard left all in +Y, overhead all in Z.
+- A quad back-left source decodes loudest in back left, and an LFE puts nothing into the field.
+- At 90 degrees the far ear hears it 0.6 to 0.75 ms late (measured 0.667 ms; Woodworth gives about 0.66) and more
+  than 8 dB darker from 3 to 8 kHz, with under 2 dB of difference below 300 Hz. A source ahead is the same in
+  both ears, and 30 degrees to the right mirrors the left.
+- A 5.1 rear-left source is brighter in the left ear. A centre source is within 1 dB of the fold-down's level;
+  before the calibration it was 2.3 dB quieter, which the test found.
+- The AmbiX file is 4 channels, 24 bits, 48 kHz, plain PCM, and reads back sample for sample.
+
+Not listened to on headphones, and not tried in a 360-degree player.
+
