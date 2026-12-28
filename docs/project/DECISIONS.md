@@ -693,3 +693,30 @@ each) from fonts.gstatic.com and the OFL from Google's repository in 2.9 s; a se
 title used the fetched Bold; a misspelled family was refused after one CSS request. Not yet tried: WOFF2 (brotli is
 not installed here).
 
+## D69. AC-3, E-AC-3 and the fold-down for stereo-only places (2026-12-28)
+
+**Decided:** the theme gains `audio_codec` ("auto" keeps the old choice: AAC in .mp4, 24-bit PCM in .mov and .mkv;
+"aac", "ac3", "eac3", "pcm" force one) and `max_channels` (the widest layout the destination plays; None for no
+limit). The delivered layout is the narrowest of the mix's own, `max_channels` and the codec's limit (AC-3 and
+E-AC-3: 5.1, as FFmpeg's encoders allow), and never wider than the mix. The fold-down happens in `Mix.render`
+before the loudness gain and the limiter, so the loudness and true peak are set on what is delivered, and the
+stems are folded with it. The `instagram` preset sets `max_channels="stereo"`. AC-3 and E-AC-3 are written at
+640 kb/s for 5.1 (AC-3's most, what Blu-ray and streaming use), with `dialnorm` set to the theme's loudness (rounded,
+held to -31..-1) and the downmix levels (`center_mixlev`, `surround_mixlev`, and the Lo/Ro levels with
+`dmix_mode` Lo/Ro) at 0.707. Lossy AC-3 gets the same 1 dB margin and after-encode true-peak correction as AAC.
+A codec the container cannot carry is refused when planning.
+
+**Why:** the user chose this next item (2026-12-28). Televisions and authoring ask for AC-3; Instagram plays stereo
+only, and a 5.1 file sent there is folded by the app, at a loudness nobody set. Folding before loudness means the
+stereo lands on the destination's target. Without the metadata, a decoder folds with the encoder's defaults (centre
+-4.5 dB, surrounds -6 dB) and plays at -31 dialnorm, so the film a viewer hears is not the one that was checked.
+
+**Evidence:** `tests/test_delivery013.py` (10 tests): the delivered-layout rule (no spreading, the narrower cap
+wins); theme checks; a 5.1 mix delivered in stereo lands within 0.6 dB of -14 LUFS with its stems folded too; the
+metadata values; PCM in .mp4 refused; FFmpeg's decoder's own stereo of a niveuler .ac3 has the ITU shape (residual
+more than 40 dB down after one overall gain; by hand it was 101 dB down, against 17 dB with the encoder's default
+levels); a cinema film in AC-3 measures within 1 dB of -24 LUFS (by hand -24.0, true peak -9.5 dBTP) with no
+problems found; an Instagram reel mixed in 5.1 is stereo AAC with the note; 7.1 in E-AC-3 comes out 5.1 with the
+note. FFmpeg labels the AC-3 layout 5.1(side): AC-3 has one pair of surrounds, and the labels change, not the
+channels. Not listened to on a surround system or a television.
+

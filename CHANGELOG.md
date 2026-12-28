@@ -23,6 +23,8 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 - Google Fonts: `nl.fonts.google("Playfair Display")` fetches a family once over https, with its licence and a note of where it came from, and returns the name to pass as `font=`. Only this call fetches fonts. Agents can name a fetched font but cannot fetch one.
 - `niveuler fonts`: list fonts by source, `add` and `forget` a path, `google FAMILY [--italic]`.
 - A how-to guide, "Fonts: your own, and Google Fonts", and `nl.help("fonts")`.
+- AC-3 and E-AC-3 sound: the theme's `audio_codec` ("auto", "aac", "ac3", "eac3", "pcm") picks the codec for a cut, in .mp4, .mov or .mkv. The dialogue level is set to the theme's loudness, and the downmix levels to niveuler's ITU fold-down, so a television's stereo of the 5.1 matches `layouts.fold_down`. A 7.1 mix is folded to 5.1, which AC-3 carries at most. Peaks are measured after encoding and corrected, as for AAC. `audio.write_plan` writes `.ac3` and `.eac3` files.
+- A destination's channel limit: the theme's `max_channels` folds a wider mix down before its loudness and peaks are set, with a note. The `instagram` preset plays stereo only, so a 5.1 mix sent there arrives as stereo at -14 LUFS. `Mix.render(deliver=, codec=)` and `layouts.delivered` do the same for your own mixes.
 
 ### Changed
 - `set_theme` checks every setting when it is set: a wrong `title_position`, `title_color`, `master`, frame size, frame rate, loudness or time is refused with the allowed values named, instead of failing later in a render.

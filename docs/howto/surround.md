@@ -33,6 +33,55 @@ nl.set_theme()
 
 For an .mp4, `nl.set_theme("youtube", channels="5.1")` gives six AAC channels.
 
+## AC-3 and E-AC-3
+
+Televisions, Blu-ray authoring and many broadcasters ask for Dolby Digital (AC-3) or Dolby Digital Plus
+(E-AC-3). Set the theme's `audio_codec`:
+
+```python
+nl.set_theme("cinema", master=".mp4", audio_codec="ac3")      # or "eac3"; .mov and .mkv work too
+tl.plan("film-ac3.mp4", overwrite=True).apply()
+print(tl.check("film-ac3.mp4"))
+nl.set_theme()
+```
+
+`audio_codec` is `"auto"` unless you change it: AAC in an .mp4, and 24-bit PCM in a .mov or .mkv. The other values
+are `"aac"`, `"ac3"`, `"eac3"` and `"pcm"`. A file that can't carry the codec, such as PCM in an .mp4, is refused
+when you plan the cut.
+
+AC-3 and E-AC-3 are written at 640 kb/s for 5.1. niveuler also sets two kinds of metadata to match the mix:
+
+- **Dialogue level** (`dialnorm`) is the theme's loudness, so a television plays the film at the level it was
+  mixed for. AC-3 can only hold -31 to -1, so a loudness outside that is held to the nearer end.
+- **Downmix levels** tell a decoder how to make stereo of the 5.1. They are set to niveuler's own fold-down
+  (centre and surrounds 3 dB down), so a television's stereo matches what `nl.layouts.fold_down` gives you. With
+  the encoder's own levels, the centre would come out 1.5 dB lower and the surrounds 3 dB lower.
+
+Both codecs carry at most 5.1. A 7.1 mix is folded to 5.1 first, and the cut's notes say so. Like AAC, AC-3 can push
+peaks past the mix, so the finished file is measured and corrected if it goes over the ceiling. The picture is
+copied, not encoded again.
+
+`nl.audio.write_plan(x, "mix.ac3")` writes a sound file on its own, as `.ac3` or `.eac3`.
+
+## Destinations that play stereo only
+
+Some places play only stereo. Instagram is one, and the `instagram` preset says so with
+`max_channels="stereo"`. A 5.1 mix sent there is folded down to stereo before its loudness and peaks are set, so it
+still lands on -14 LUFS. The cut's notes say what was done:
+
+```python
+nl.set_theme("instagram", channels="5.1")
+reel = nl.Timeline(size=(360, 640)).song(nl.example("song"))
+reel.add(nl.example("photo"), seconds=3).add(nl.example("clip"), seconds=3, voice=True)
+reel.plan("reel.mp4", overwrite=True).apply()
+print([n for n in reel.notes if "delivered" in n])
+nl.set_theme()
+```
+
+Set `max_channels` yourself for any destination, such as `nl.set_theme("youtube", channels="5.1", max_channels="stereo")`. A
+mix is never spread into more channels than it was mixed in, so `max_channels="5.1"` leaves a stereo mix as it is.
+`Mix.render(deliver="stereo")` does the same for a mix you build yourself.
+
 ## Placing sounds in the room
 
 `pan=` takes an angle in degrees (0 ahead, -90 left, 180 behind), a name (`"left"`, `"rear right"`, `"behind"`,

@@ -104,7 +104,7 @@ PIECE = 12        # shots per rendered piece of a long cut
 ONE_GRAPH = 24    # up to this many shots render in one graph (about 90 MB per open input, T11); more go in pieces
 
 
-def mix(tl, path: Path, ceiling_db: float | None = None) -> None:
+def mix(tl, path: Path, ceiling_db: float | None = None, codec: str | None = None) -> None:
     from . import sound
     mix = sound.Mix(tl.duration)
     th = get()
@@ -148,10 +148,11 @@ def mix(tl, path: Path, ceiling_db: float | None = None) -> None:
     for track, names in fx.items():                          # named nl.dsp settings on the cut's tracks (0.1.3)
         if names and track in mix.tracks:
             mix.track(track, effects=names)
-    done = mix.render(ceiling_db=ceiling_db)
+    done = mix.render(ceiling_db=ceiling_db, codec=codec)
     tl.mixed = done                                   # kept for tl.stems_plan(): the parts of what was just heard
     if ceiling_db is not None and ceiling_db < th.ceiling_db:   # the lossy margin, explained (newcomer test 13)
-        why = f" ({th.ceiling_db:.0f} dB, less 1 dB because AAC can push peaks up that much)"
+        name = {"ac3": "AC-3", "eac3": "E-AC-3"}.get(codec or "", "AAC")
+        why = f" ({th.ceiling_db:.0f} dB, less 1 dB because {name} can push peaks up that much)"
         tl.notes += [n.replace(f"to stay under {ceiling_db:.0f} dBFS", f"to stay under {ceiling_db:.0f} dBFS{why}")
                      for n in done.notes]
     else:
@@ -168,6 +169,7 @@ def plan(tl, output, *, overwrite: bool = False) -> Plan:
     out = Path(output).expanduser().resolve()
     if out.suffix.lower() not in (".mov", ".mp4", ".m4v", ".mkv"):   # refused when planning, not mid-encode (0.1.1)
         raise ValueError(f"a cut is written to .mp4, .mov (ProRes master) or .mkv (lossless), not {out.suffix or 'a name without an extension'!r}")
+    codec = audio_codec(out)                          # refused now if the file cannot carry it (0.1.3)
     W, H = tl.size
     F = tl.fps
     fit = get().fit
@@ -311,13 +313,14 @@ def plan(tl, output, *, overwrite: bool = False) -> Plan:
             maps = ["-map", f"[{last}]"]
             if has_sound:
                 wav = Path(tmp) / "mix.wav"
-                lossy = out.suffix.lower() in (".mp4", ".m4v")
-                # AAC overshoots peaks, often by about 1 dB, so lossy files get that much more headroom; transient-heavy
-                # music can overshoot further, which _hold_aac_peaks measures and corrects after the encode (0.1.2)
-                tl._mix(wav, get().ceiling_db - 1.0 if lossy else None)
+                lossy = codec != "pcm"
+                # AAC and AC-3 overshoot peaks, often by about 1 dB, so lossy files get that much more headroom;
+                # transient-heavy music can overshoot further, which _hold_aac_peaks measures and corrects after the
+                # encode (0.1.2). The mix comes back in the layout delivered (folded down when it must be, 0.1.3).
+                tl._mix(wav, get().ceiling_db - 1.0 if lossy else None, codec=codec)
                 cmd += ["-i", str(wav)]
                 maps += ["-map", f"{k}:a"]
-                acodec = ["-c:a", "pcm_s24le"] if out.suffix.lower() in (".mov", ".mkv") else ["-c:a", "aac", "-b:a", aac_rate()]
+                acodec = audio_args(codec, tl.mixed.layout)
             else:
                 acodec = ["-an"]
             venc = _encoder(out)                           # before the temporary file exists (newcomer test 6)
@@ -333,10 +336,10 @@ def plan(tl, output, *, overwrite: bool = False) -> Plan:
             if r.returncode != 0:
                 part.unlink(missing_ok=True)
                 raise RuntimeError(f"FFmpeg could not render the cut: {r.stderr.strip()[-500:]}")
-            if has_sound and acodec[1] == "aac":
+            if has_sound and codec != "pcm":
                 try:
-                    _hold_aac_peaks(tl, part, wav, venc_copy=["-c:v", "copy"],
-                                    remix=lambda c: tl._mix(wav, c), mixed_at=get().ceiling_db - 1.0)
+                    _hold_aac_peaks(tl, part, wav, venc_copy=["-c:v", "copy"], acodec=acodec,
+                                    remix=lambda c: tl._mix(wav, c, codec=codec), mixed_at=get().ceiling_db - 1.0)
                 except BaseException:
                     part.unlink(missing_ok=True)
                     raise
@@ -351,11 +354,56 @@ def plan(tl, output, *, overwrite: bool = False) -> Plan:
     return plan
 
 
-def aac_rate() -> str:
-    """AAC bit rate for the theme's layout: 320k for stereo (as before), about 96k for each further channel."""
+def aac_rate(layout: str | None = None) -> str:
+    """AAC bit rate for a layout (the theme's unless given): 320k for stereo (as before), about 96k for each further
+    channel."""
     from . import layouts
-    n = layouts.get(get().channels).n
+    n = layouts.get(layout or get().channels).n
     return {1: "192k", 2: "320k", 4: "448k", 6: "512k", 8: "640k"}[n]
+
+
+# AC-3 and E-AC-3 rates (0.1.3): 640k is the most AC-3 allows and what Blu-ray and streaming use for 5.1.
+AC3_RATES = {"ac3": {1: "192k", 2: "256k", 4: "448k", 6: "640k"}, "eac3": {1: "128k", 2: "224k", 4: "384k", 6: "640k"}}
+CODEC_CONTAINERS = {"aac": (".mp4", ".m4v", ".mov", ".mkv"), "ac3": (".mp4", ".m4v", ".mov", ".mkv"),
+                    "eac3": (".mp4", ".m4v", ".mov", ".mkv"), "pcm": (".mov", ".mkv")}
+
+
+def audio_codec(out: Path) -> str:
+    """The theme's audio codec for a file: "auto" is AAC in .mp4 and PCM (24-bit) in .mov and .mkv, as before
+    0.1.3. A codec the file cannot carry (PCM in .mp4) is refused when planning, not mid-encode."""
+    c = get().audio_codec
+    suffix = out.suffix.lower()
+    if c == "auto":
+        return "aac" if suffix in (".mp4", ".m4v") else "pcm"
+    if suffix not in CODEC_CONTAINERS[c]:
+        raise ValueError(f"a {suffix} file cannot carry {c} sound; use {', '.join(CODEC_CONTAINERS[c])}, or "
+                         f"another audio_codec")
+    return c
+
+
+def audio_args(codec: str, layout: str) -> list[str]:
+    """FFmpeg's audio options for a codec and the layout delivered.
+
+    AC-3 and E-AC-3 carry metadata a decoder acts on, so niveuler sets it to match the mix: the dialogue level
+    (dialnorm) is the theme's loudness, rounded and held to AC-3's -31 to -1, so a TV plays it at the level it
+    was mixed for; and the downmix levels a decoder uses to make stereo of 5.1 are -3 dB for the centre and the
+    surrounds (0.707), the ITU fold-down niveuler itself uses, instead of the encoder's -4.5 and -6 dB."""
+    from . import layouts
+    n = layouts.get(layout).n
+    if codec == "pcm":
+        return ["-c:a", "pcm_s24le"]
+    if codec == "aac":
+        return ["-c:a", "aac", "-b:a", aac_rate(layout)]
+    if n not in AC3_RATES[codec]:
+        raise ValueError(f"{codec} carries at most 5.1, not {layout}")
+    args = ["-c:a", codec, "-b:a", AC3_RATES[codec][n]]
+    loud = get().loudness
+    if loud is not None:
+        args += ["-dialnorm", str(int(min(-1, max(-31, round(loud)))))]
+    if n > 2:
+        args += ["-center_mixlev", "0.707", "-surround_mixlev", "0.707", "-dmix_mode", "2",
+                 "-loro_cmixlev", "0.707", "-loro_surmixlev", "0.707"]
+    return args
 
 
 def _aac_true_peak(path: Path) -> float | None:
@@ -368,7 +416,7 @@ def _aac_true_peak(path: Path) -> float | None:
 
 
 def _hold_aac_peaks(tl, part: Path, wav: Path, *, venc_copy: list[str], remix=None, mixed_at: float | None = None,
-                    tries: int = 4) -> None:
+                    tries: int = 4, acodec: list[str] | None = None) -> None:
     """Measure after encoding, then correct: AAC can push peaks of transient-heavy music 1.5 dB or more past the
     mix (the explainer's song went to -0.3 dBTP from a -2 dBTP mix). When the encoded file is over the theme's
     ceiling, the limiter runs again that much lower (`remix`), so only the peaks come down and the loudness holds,
@@ -377,6 +425,8 @@ def _hold_aac_peaks(tl, part: Path, wav: Path, *, venc_copy: list[str], remix=No
     (Linux's FFmpeg overshot more than macOS's), so one pass is not assumed to be enough."""
     ceiling = get().ceiling_db
     lowered = 0.0
+    acodec = acodec or ["-c:a", "aac", "-b:a", aac_rate()]
+    name = {"ac3": "AC-3", "eac3": "E-AC-3"}.get(acodec[1], "AAC")      # the same check for AC-3 (0.1.3)
     tp = _aac_true_peak(part)
     for _ in range(tries):
         if tp is None or tp <= ceiling:
@@ -392,7 +442,8 @@ def _hold_aac_peaks(tl, part: Path, wav: Path, *, venc_copy: list[str], remix=No
         fixed = part.with_name(part.name + ".peaks" + part.suffix)
         r = _ff.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", str(part), "-i", str(wav),
                      "-map", "0:v:0", "-map", "1:a:0", *venc_copy, *af,
-                     "-c:a", "aac", "-b:a", aac_rate(), "-movflags", "+faststart", str(fixed)],
+                     *acodec, *(["-movflags", "+faststart"] if part.suffix.lower() in (".mp4", ".m4v", ".mov")
+                                else []), str(fixed)],
                     capture_output=True, text=True)
         if r.returncode != 0:
             fixed.unlink(missing_ok=True)
@@ -400,9 +451,9 @@ def _hold_aac_peaks(tl, part: Path, wav: Path, *, venc_copy: list[str], remix=No
         fixed.replace(part)
         tp = _aac_true_peak(part)
     if tp is not None and tp > ceiling:
-        tl.notes.append(f"AAC still peaks at {tp:.1f} dBTP after {tries} corrections, over the {ceiling:.0f} dBTP "
+        tl.notes.append(f"{name} still peaks at {tp:.1f} dBTP after {tries} corrections, over the {ceiling:.0f} dBTP "
                         f"ceiling: lower the theme's ceiling_db or loudness for this song")
     if lowered:
         how = "its peaks limited" if remix is not None else "the sound lowered"
-        tl.notes.append(f"AAC pushed the peaks over {ceiling:.0f} dBTP, so {how} {lowered:.1f} dB more and the "
+        tl.notes.append(f"{name} pushed the peaks over {ceiling:.0f} dBTP, so {how} {lowered:.1f} dB more and the "
                         f"sound encoded again (the picture was copied, not encoded again)")

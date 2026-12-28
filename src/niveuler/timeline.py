@@ -806,9 +806,9 @@ class Timeline(Result):
             self.notes.append(f"shots use their own LUTs, which OTIO cannot carry: {', '.join(luts)}")
         return out
 
-    def _mix(self, path: Path, ceiling_db: float | None = None) -> None:
+    def _mix(self, path: Path, ceiling_db: float | None = None, codec: str | None = None) -> None:
         from ._render import mix
-        mix(self, path, ceiling_db)
+        mix(self, path, ceiling_db, codec)
 
     def plan(self, output, *, overwrite: bool = False) -> Plan:
         """Plan rendering the cut: every shot fitted to the frame (theme.fit), titles faded in and out,

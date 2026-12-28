@@ -80,8 +80,8 @@ own result.
 
 - [x] Channel layouts end to end: mono, stereo, quad (4.0), 5.1 and 7.1, carried through reading, mixing, metering,
       limiting and writing; `set_theme(channels="5.1")` and a `"cinema"` preset
-- [ ] Surround delivery: AAC 5.1 in MP4 and multichannel WAV and FLAC done (D63); still to do: AC-3, a destination that takes only stereo
-      (Instagram, phones) gets a fold-down and a note saying so
+- [x] Surround delivery: AAC 5.1 in MP4, multichannel WAV and FLAC (D63); AC-3 and E-AC-3 with their dialogue
+      and downmix levels set to the mix, and a stereo fold-down for destinations that play stereo only (D69)
 - [x] Tracks with volume, pan, mute, solo and fades; automation (volume and pan keyframes over time); buses for
       dialogue, music, SFX and the master; each bus exported as a stem
 - [x] Surround panning by angle round the listener, and sources that move; SFX placed in space ("a door, rear

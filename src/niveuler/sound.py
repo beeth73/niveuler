@@ -402,6 +402,9 @@ def env(n: int, fade_in: int = 0, fade_out: int = 0) -> np.ndarray:
     return e[:, None]
 
 
+CODEC_NAMES = {"ac3": "AC-3", "eac3": "E-AC-3", "aac": "AAC", "pcm": "PCM"}
+
+
 class Mix:
     """A bus of fixed length in a channel layout: the theme's (`channels`, stereo unless changed) or the one given.
     Place clips on it; render at a target loudness.
@@ -567,20 +570,39 @@ class Mix:
             out[i:i + len(t)] = mono[i:i + len(t)] * layouts.pan_gains(self.layout, np.interp(t, ts, angs))
         return out
 
-    def render(self, target_lufs: float | None | str = "theme", ceiling_db: float | None = None) -> MixResult:
+    def render(self, target_lufs: float | None | str = "theme", ceiling_db: float | None = None,
+               deliver: str | None = "theme", codec: str | None = None) -> MixResult:
         """The finished mix. Gain is set so the EBU R128 integrated loudness hits the target (the theme's
         loudness, -14 LUFS unless changed; None leaves the level alone). Peaks above `ceiling_db` are
         caught by a transparent limiter, at most theme.max_limit_db deep; beyond that the whole mix is
-        held lower and the note says by how much, because squashing a mix flat is worse than a quieter one."""
+        held lower and the note says by how much, because squashing a mix flat is worse than a quieter one.
+
+        `deliver` is the widest layout the destination plays (the theme's max_channels unless given; None for the
+        mix's own), and `codec` the one it will be encoded with (AC-3 carries at most 5.1). A wider mix is folded
+        down first, with the ITU gains, and its loudness and peaks are then set on what is delivered, so a 5.1
+        mix sent to Instagram lands at -14 LUFS in stereo (0.1.3). A note says so."""
+        from . import layouts
         from .theme import get, pick
         if target_lufs == "theme":
             target_lufs = get().loudness
+        if deliver == "theme":
+            deliver = get().max_channels
         ceiling_db = pick(ceiling_db, "ceiling_db")
         stems = self.stems()
-        x = np.zeros((self.n, self.layout.n), np.float32)
+        notes, gain = [], 0.0
+        out = layouts.delivered(self.layout, deliver, codec)
+        if out.name != self.layout.name:
+            stems = {b: layouts.convert(st, out, self.layout) for b, st in stems.items()}
+            by_destination = deliver is not None and layouts.get(deliver).name == out.name
+            why = (f"the destination plays {out.name} at most" if by_destination else
+                   f"{CODEC_NAMES.get(codec or '', codec)} carries at most {out.name}")
+            how = ("ITU-R BS.775: centre and surrounds -3 dB, LFE left out" if out.n <= 2 else
+                   "each speaker into its nearest; 7.1's side and back surrounds share 5.1's surrounds")
+            notes.append(f"mixed in {self.layout.name}, delivered in {out.name}: {why}, so the mix was folded down "
+                         f"({how}) before its loudness was set")
+        x = np.zeros((self.n, out.n), np.float32)
         for st in stems.values():
             x += st
-        notes, gain = [], 0.0
         if target_lufs is not None:
             L = audio.loudness(x, self.sr)
             if L["integrated_lufs"] is None:
@@ -611,7 +633,7 @@ class Mix:
                          f"the peaks allow no more (QA 3.1 expects within 1 dB, or this note)")
         k = np.float32(10 ** (gain / 20))
         stems = {b: st * k for b, st in stems.items()}  # at the mix's gain; the limiter acts on the sum alone
-        return MixResult(x, self.sr, L, gain, notes, pd.DataFrame(self.events), layout=self.layout.name, stems=stems)
+        return MixResult(x, self.sr, L, gain, notes, pd.DataFrame(self.events), layout=out.name, stems=stems)
 
 
 def _max_filter(r: np.ndarray, width: int) -> np.ndarray:

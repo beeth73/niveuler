@@ -75,6 +75,21 @@ def get(layout: Layout | str | int) -> Layout:
     raise ValueError(f"no channel layout called {layout!r}; layouts are {', '.join(LAYOUTS)}")
 
 
+CODEC_MAX = {"ac3": "5.1", "eac3": "5.1"}   # the widest layout FFmpeg's AC-3 and E-AC-3 encoders carry
+
+
+def delivered(mixed: Layout | str | int, most: Layout | str | int | None = None,
+              codec: str | None = None) -> Layout:
+    """The layout a mix is delivered in: the mix's own, folded down when the destination (`most`, the theme's
+    max_channels) or the codec (AC-3 carries at most 5.1) takes fewer channels. Never wider than the mix: a
+    stereo mix is not spread into 5.1."""
+    lay = get(mixed)
+    for cap in (most, CODEC_MAX.get(codec or "")):
+        if cap is not None and get(cap).n < lay.n:
+            lay = get(cap)
+    return lay
+
+
 def _gap(a: float, b: float) -> float:
     d = abs(a - b) % 360.0
     return min(d, 360.0 - d)

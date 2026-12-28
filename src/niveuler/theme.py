@@ -44,6 +44,9 @@ class Theme:
     song_fade: float = 1.5             # the song fades out over this many seconds at the end of a cut
     picture_fade: float = 0.0          # seconds the picture fades up from black at the start and down at the end (0.1.2)
     channels: str = "stereo"           # the mix's channel layout: mono, stereo, quad, 5.1 or 7.1 (0.1.3)
+    max_channels: str | None = None    # the widest layout the destination plays; a wider mix is folded down to it
+                                       # (ITU gains, with a note), e.g. "stereo" for Instagram (0.1.3)
+    audio_codec: str = "auto"          # auto (AAC in .mp4, PCM in .mov and .mkv), aac, ac3, eac3 or pcm (0.1.3)
     dialogue_effects: tuple = ()       # named nl.dsp settings on the voice track of every cut (0.1.3)
     music_effects: tuple = ()          # and on the song
     duck_db: float = -12.0             # how far the song dips under a shot marked voice=True
@@ -72,7 +75,9 @@ class Theme:
 
 # Where the film is going (seaborn's set_context): each preset changes only what that place needs.
 PRESETS: dict[str, dict[str, Any]] = {
-    "instagram": dict(frame=(1080, 1920), fps=30.0, fit="blur", master=".mp4", loudness=-14.0, title_position="center"),
+    # Instagram plays stereo only: a 5.1 mix made for it is folded down to stereo before its loudness is set (0.1.3)
+    "instagram": dict(frame=(1080, 1920), fps=30.0, fit="blur", master=".mp4", loudness=-14.0, title_position="center",
+                      max_channels="stereo"),
     "youtube": dict(frame=(1920, 1080), fps=25.0, fit="blur", master=".mp4", loudness=-14.0),
     "broadcast": dict(frame=(1920, 1080), fps=25.0, fit="contain", master=".mov", loudness=-23.0, ceiling_db=-1.0),
     "master": dict(frame=(1920, 1080), fps=25.0, fit="contain", master=".mov", loudness=None),
@@ -120,6 +125,7 @@ MOTIONS = ("none", "push")
 
 POSITIONS = ("center", "lower-third", "top")
 MASTERS = (".mov", ".mp4", ".m4v", ".mkv")
+AUDIO_CODECS = ("auto", "aac", "ac3", "eac3", "pcm")
 
 
 def _check(t: Theme) -> None:
@@ -225,6 +231,13 @@ def set_theme(theme: Theme | str | None = None, *, recipe: str | None = None, **
         if str(new.channels).lower() not in layouts.LAYOUTS:
             raise ValueError(f"channels must be one of {', '.join(layouts.LAYOUTS)}, not {new.channels!r}")
         new = replace(new, channels=str(new.channels).lower())
+        if new.max_channels is not None:
+            if str(new.max_channels).lower() not in layouts.LAYOUTS:
+                raise ValueError(f"max_channels must be None or one of {', '.join(layouts.LAYOUTS)}, "
+                                 f"not {new.max_channels!r}")
+            new = replace(new, max_channels=str(new.max_channels).lower())
+        if new.audio_codec not in AUDIO_CODECS:
+            raise ValueError(f"audio_codec must be one of {', '.join(AUDIO_CODECS)}, not {new.audio_codec!r}")
         _check(new)
         _current = new
     return _current

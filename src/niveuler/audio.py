@@ -131,13 +131,22 @@ def peak_db(x: np.ndarray) -> float:
 
 
 def write_plan(x: np.ndarray, path, *, sr: int = SR, bits: int = 24, overwrite: bool = False) -> Plan:
-    """A plan to write a WAV file (24-bit by default), or FLAC for a .flac name. Mono and stereo arrays are
+    """A plan to write a WAV file (24-bit by default), FLAC for a .flac name, or AC-3 / E-AC-3 for a .ac3 or .eac3
+    name (up to 5.1; the dialogue level and downmix levels set as `_render.audio_args` says). AC-3 can push peaks
+    about 1 dB past the samples, so leave that much headroom when writing one. Mono and stereo arrays are
     written as stereo; quad, 5.1 and 7.1 arrays keep their channels, and the file says which speaker each is.
     Nothing is written until `.apply()`."""
     x, lay = _shaped(x)
     out = Path(path).expanduser().resolve()
     flac = out.suffix.lower() == ".flac"
-    if flac:
+    dolby = out.suffix.lower().lstrip(".") if out.suffix.lower() in (".ac3", ".eac3") else None
+    if dolby:                                   # AC-3 / E-AC-3 for authoring and broadcast (0.1.3)
+        from ._render import audio_args
+        if lay.n > 6:
+            raise ValueError(f"{dolby.upper()} carries at most 5.1, not {lay.name}: fold it down first "
+                             f"(nl.layouts.convert(x, \"5.1\")) or write a .wav or .flac")
+        codec = audio_args(dolby, lay.name)
+    elif flac:
         codec = ["-c:a", "flac", "-sample_fmt", "s16" if bits == 16 else "s32"] + (["-bits_per_raw_sample", "24"] if bits == 24 else [])
         if bits == 32:
             raise ValueError("FLAC holds whole numbers only: write 16 or 24 bits, or a .wav for 32-bit float")
@@ -146,7 +155,7 @@ def write_plan(x: np.ndarray, path, *, sr: int = SR, bits: int = 24, overwrite: 
 
     def run():
         from .config import new_temp                       # a name no other write uses (review finding 16)
-        tmp = new_temp(out.parent, f".{out.stem}.", ".part.flac" if flac else ".part.wav")
+        tmp = new_temp(out.parent, f".{out.stem}.", f".part.{dolby}" if dolby else ".part.flac" if flac else ".part.wav")
         r = _ff.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "f32le", "-ar", str(sr), "-ch_layout", lay.name,
                      "-i", "-", *codec, str(tmp)], input=np.ascontiguousarray(x).tobytes(), capture_output=True)
         if r.returncode != 0:
@@ -156,6 +165,9 @@ def write_plan(x: np.ndarray, path, *, sr: int = SR, bits: int = 24, overwrite: 
 
     size = len(x) * lay.n * bits // 8 + 44
     kind = "FLAC" if flac else "WAV"
+    if dolby:
+        size = int(len(x) / sr * int(codec[codec.index("-b:a") + 1].rstrip("k")) * 125)
+        kind = {"ac3": "AC-3", "eac3": "E-AC-3"}[dolby]
     return Plan(f"write {len(x) / sr:.1f} s of audio", overwrite=overwrite,
-                steps=[Step(f"{bits}-bit {kind}, {sr} Hz {lay.name}", [str(out)], est_bytes=size, est_seconds=len(x) / sr / 200,
+                steps=[Step(f"{kind if dolby else f'{bits}-bit {kind}'}, {sr} Hz {lay.name}", [str(out)], est_bytes=size, est_seconds=len(x) / sr / 200,
                             run=run)])
