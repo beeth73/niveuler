@@ -184,7 +184,7 @@ def _gradual(path: str, cuts: list[float], fps: float = 8.0) -> list[float]:
     # the opening fade: until the picture stops brightening. A title often arrives during it, and a fade with a
     # title in it is neither a pure fade nor a pure title, so nothing before its end is taken for a dissolve
     bright = raw.mean(1)
-    opened = next((i for i in range(n) if bright[i] > 3.0 and bright[i] >= 0.9 * bright[i:i + int(2 * fps)].max()), 0)
+    opened = next((i for i in range(n) if bright[i] > 3.0 and bright[i] >= 0.9 * float(np.max(bright[i:i + int(2 * fps)]))), 0)
     for half in (2, 4, 6, 8, 10, 12):                     # dissolves of about 0.5 to 3 s
         for t in range(max(2 * half, opened + 2 * half), n - 2 * half):
             if flat[[t - 2 * half, t - half, t + half, t + 2 * half]].any():

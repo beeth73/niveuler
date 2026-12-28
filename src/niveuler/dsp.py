@@ -253,7 +253,7 @@ def _ffmpeg(x: np.ndarray, af: str, sr: int, lay: layouts.Layout) -> np.ndarray:
                   input=np.ascontiguousarray(x, np.float32).tobytes(), capture_output=True)
     if out.returncode != 0:
         raise RuntimeError(f"FFmpeg could not apply {af!r}: {out.stderr.decode(errors='replace').strip()[-300:]}")
-    y = np.frombuffer(out.stdout, np.float32).reshape(-1, lay.n)
+    y: np.ndarray = np.frombuffer(out.stdout, np.float32).reshape(-1, lay.n)
     if len(y) < len(x):                                        # filters keep the length; pad if one rounds short
         y = np.concatenate([y, np.zeros((len(x) - len(y), lay.n), np.float32)])
     return y[: len(x)].copy()
