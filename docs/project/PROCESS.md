@@ -42,6 +42,18 @@ fault. It lints, checks types, runs every test in parallel, fails below 84% cove
 warnings as errors. It also checks the project's own rules: every file has its licence notice, every module its
 page, every result can be read by people and by code, and every text file is opened with its encoding named.
 
+**The Mac pre-ship run** (from 0.1.5, the owner's rule). `check.sh` runs in the one environment the work was
+done in, and that is not enough: on the night of 0.1.4, CI on GitHub found five faults that environment could not,
+one push at a time. Before the release is pushed, the same checks run on the Mac in the environments CI uses:
+
+- the oldest supported Python (3.10) and the newest (3.13), each in a fresh environment with the newest
+  dependencies pip picks there (0.1.4's typing failed on a numpy release the working environment did not have);
+- without FriBiDi and without CJK fonts, as on CI's machines, so a test that needs them says so instead of failing;
+- Windows' path and file-name rules, as tests that run on every system;
+- the tests CI skips: Blender's scenes, effects and golden images, Whisper, and every format FFmpeg can write here.
+
+Then the release is pushed once, and CI confirms it rather than finding faults in it.
+
 **The privacy check.** Before every commit, the staged change is searched for the owner's private words and for
 paths on their machine. Both counts must be zero. Nobody's own media is ever committed.
 
