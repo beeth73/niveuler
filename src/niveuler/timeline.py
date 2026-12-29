@@ -77,18 +77,11 @@ def _check_pan(pan) -> None:
     if isinstance(pan, str) or (np.ndim(pan) == 0 and isinstance(pan, (int, float, np.number))):
         layouts.direction(pan if isinstance(pan, str) else float(pan))
         return
-    if not (isinstance(pan, (list, tuple)) and len(pan) == 2 and all(isinstance(v, (list, tuple)) for v in pan)):
+    from . import _keys
+    if not _keys.is_keys(pan):
         raise ValueError("pan keyframes are ([times], [angles])")
-    ts, angs = pan
-    if len(ts) != len(angs) or not ts or len(ts) > 1000:
-        raise ValueError("pan keyframes need the same number of times and angles (1 to 1000)")
-    for t in ts:
-        if isinstance(t, bool) or not isinstance(t, (int, float, np.number)):
-            raise ValueError("pan keyframe times are numbers of seconds")
-        _num("pan time", t, 0.0, MAX_SECONDS)
-    if any(b < a for a, b in zip(ts, ts[1:])):
-        raise ValueError("pan keyframe times must be in order")
-    for a in angs:
+    _keys.times("pan", pan[0], pan[1], MAX_SECONDS, max_keys=1000, noun="angles")
+    for a in pan[1]:
         if isinstance(a, bool) or not isinstance(a, (int, float, str, np.number)):
             raise ValueError("pan angles are numbers or place names")
         layouts.direction(a if isinstance(a, str) else float(a))

@@ -19,7 +19,6 @@ crossover), so a long film is never held in memory whole.
 """
 from __future__ import annotations
 
-import re
 import subprocess
 
 import numpy as np
@@ -83,13 +82,8 @@ def _fold_loudness(path: str, lay: layouts.Layout) -> dict:
     af = f"aformat=channel_layouts={lay.name},pan=stereo|c0={side(0)}|c1={side(1)},ebur128=peak=true"
     r = _ff.run(["ffmpeg", "-hide_banner", "-nostats", "-i", path, "-map", "0:a:0", "-af", af, "-f", "null", "-"],
                 capture_output=True, text=True)
-    s = r.stderr[r.stderr.rfind("Summary:"):] if "Summary:" in r.stderr else ""
-
-    def grab(label: str):
-        g = re.search(rf"{label}:\s+(-?\d+(?:\.\d+)?)", s)
-        v = float(g.group(1)) if g else None
-        return None if v is None or v <= -70 else v
-    return {"stereo_lufs": grab("I"), "stereo_true_peak_db": grab("Peak")}
+    s = _ff.ebur128(r.stderr)
+    return {"stereo_lufs": s["I"], "stereo_true_peak_db": s["Peak"]}
 
 
 def check(path: str, channels: int, ceiling_db: float):

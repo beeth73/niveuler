@@ -4,6 +4,8 @@
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 """Foundations (0.1.4): the critic told the cut's own dissolves, the shared helpers."""
 
+import pytest
+
 import niveuler as nl
 
 from .conftest import needs_ffmpeg
@@ -42,3 +44,19 @@ def test_notes_are_ranked_and_name_their_tradition():
     dd = c.to_dict()
     assert dd["rank"] == 2 and "EBU" in dd["tradition"]
     assert save(c) == {"kind": "layer.safe", "words": str(c)}         # saved lean: rank and tradition come from rules
+
+
+def test_one_ebur128_parser_and_one_keyframe_check():
+    from niveuler import _ff, _keys
+    log = "noise\nSummary:\n  Integrated loudness:\n    I:         -16.2 LUFS\n  Loudness range:\n    LRA:   7.5 LU\n" \
+          "  True peak:\n    Peak:       -1.3 dBFS\n"
+    assert _ff.ebur128(log) == {"I": -16.2, "LRA": 7.5, "Peak": -1.3}
+    silent = "Summary:\n    I:         -70.0 LUFS\n    LRA:   0.0 LU\n    Peak:      -inf dBFS\n"
+    assert _ff.ebur128(silent) == {"I": None, "LRA": 0.0, "Peak": None}
+    assert _ff.ebur128(silent, silence_as_none=False)["I"] == -70.0 and _ff.ebur128("") == dict.fromkeys(("I", "LRA", "Peak"))
+    assert _keys.times("pan", [0, 1.5], [0, 90], 10, max_keys=5) == [0.0, 1.5]
+    for bad, why in [([1, 0], "in order"), ([0, True], "numbers"), ([0, 11], "from 0 to 10"), ([0], "same number")]:
+        with pytest.raises(ValueError, match=why):
+            _keys.times("pan", bad, [0, 90], 10, max_keys=5)
+    with pytest.raises(ValueError, match="must rise"):
+        _keys.times("a layer", [0, 0], [1, 2], 10, max_keys=5, rising=True)

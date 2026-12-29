@@ -67,15 +67,11 @@ def check_value(what: str, v, seconds: float):
     lo, hi = LIMITS[what]
     if isinstance(v, (int, float)) and not isinstance(v, bool):
         return _number(f"the layer's {what}", v, lo, hi)
-    if not isinstance(v, (list, tuple)) or len(v) != 2 or not all(isinstance(p, (list, tuple)) for p in v):
+    from . import _keys
+    if not _keys.is_keys(v):
         raise ValueError(f"the layer's {what} is a number or keyframes [[times], [values]], not {v!r}")
-    ts, vs = v
-    if not ts or len(ts) != len(vs) or len(ts) > MAX_KEYS:
-        raise ValueError(f"the layer's {what} keyframes need the same number of times and values, 1 to {MAX_KEYS}")
-    ts = [_number(f"a {what} keyframe time", t, 0.0, seconds) for t in ts]
-    if any(b <= a for a, b in zip(ts, ts[1:])):
-        raise ValueError(f"the layer's {what} keyframe times must rise")
-    return [ts, [_number(f"a {what} keyframe value", x, lo, hi) for x in vs]]
+    ts = _keys.times(f"the layer's {what}", v[0], v[1], seconds, max_keys=MAX_KEYS, rising=True)
+    return [ts, [_number(f"a {what} keyframe value", x, lo, hi) for x in v[1]]]
 
 
 def check(layer: Layer, what: str = "layer") -> Layer:

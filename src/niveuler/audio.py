@@ -17,7 +17,6 @@ need more memory than `MAX_BYTES` (decision D20): the year-end film once grew a 
 from __future__ import annotations
 
 import os
-import re
 from pathlib import Path
 
 import numpy as np
@@ -126,15 +125,8 @@ def loudness(x: np.ndarray, sr: int = SR) -> dict:
     out = _ff.run(["ffmpeg", "-nostats", "-hide_banner", "-f", "f32le", "-ar", str(sr), "-ch_layout", lay.name, "-i", "-",
                           "-af", "ebur128=peak=true", "-f", "null", "-"],
                          input=np.ascontiguousarray(x).tobytes(), capture_output=True)
-    log = out.stderr.decode(errors="replace")
-    summary = log[log.rfind("Summary:"):] if "Summary:" in log else ""
-
-    def grab(label):
-        m = re.search(rf"{label}:\s+{_NUM}", summary)
-        v = float(m.group(1)) if m else None
-        return None if v is None or v <= -70 else v
-
-    return {"integrated_lufs": grab("I"), "range_lu": grab("LRA"), "true_peak_db": grab("Peak")}
+    s = _ff.ebur128(out.stderr.decode(errors="replace"))
+    return {"integrated_lufs": s["I"], "range_lu": s["LRA"], "true_peak_db": s["Peak"]}
 
 
 def peak_db(x: np.ndarray) -> float:

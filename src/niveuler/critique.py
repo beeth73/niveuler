@@ -178,11 +178,8 @@ def _parse(log: str) -> dict:
     ends = [float(x) for x in re.findall(rf"freeze_end: {_NUM}", log)]
     freezes = list(zip(starts, ends + [None] * (len(starts) - len(ends))))
     cuts = sorted({round(float(t), 3) for t in re.findall(rf"\[Parsed_showinfo[^\]]*\].*?pts_time:{_NUM}", log)})
-    summary = log[log.rfind("Summary:"):] if "Summary:" in log else ""
-    def grab(label):
-        m = re.search(rf"{label}:\s+{_NUM}", summary)
-        return float(m.group(1)) if m else None
-    loud = {"integrated_lufs": grab("I"), "range_lu": grab("LRA"), "true_peak_db": grab("Peak")}
+    s = _ff.ebur128(log, silence_as_none=False)
+    loud = {"integrated_lufs": s["I"], "range_lu": s["LRA"], "true_peak_db": s["Peak"]}
     return {"blacks": blacks, "freezes": freezes, "cuts": cuts, "loudness": loud}
 
 

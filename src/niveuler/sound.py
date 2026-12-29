@@ -511,10 +511,15 @@ class Mix:
         if effects is not None:
             changes["effects"] = tuple(dsp.chain(effects))
         if automation is not None:
-            ts, dbs = automation
-            if len(ts) != len(dbs) or not len(ts) or any(b < a for a, b in zip(ts, ts[1:])):
+            from . import _keys
+            if not (isinstance(automation, (list, tuple)) and len(automation) == 2):
                 raise ValueError("automation is (times, gains in dB): the same number of each, times in order")
-            changes["automation"] = (tuple(float(v) for v in ts), tuple(float(v) for v in dbs))   # hashable
+            ts, dbs = automation
+            try:
+                ts = _keys.times("automation", list(ts), list(dbs), 1e6, max_keys=10000, noun="gains in dB")
+            except ValueError as e:
+                raise ValueError(f"automation is (times, gains in dB): the same number of each, times in order ({e})") from None
+            changes["automation"] = (tuple(ts), tuple(float(v) for v in dbs))   # hashable
         t = replace(t, **changes)                       # type: ignore[arg-type]
         self.tracks[name] = t
         return t
