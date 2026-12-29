@@ -25,11 +25,18 @@ Work towards 0.1.4; its scope is in docs/project/ROADMAP.md.
   timelines keep both. A how-to guide, "Change a cut".
 - `scripts/check.sh` runs what CI runs (lint, types, the suite with coverage, the strict docs build) before a
   push; `--fast` runs the quick tier.
+- The critic's dissolve finder reads its thresholds from `Rules`: `dissolve_min_s`, `dissolve_max_s`,
+  `dissolve_change`, `dissolve_hold` and `title_area`. They were fixed numbers set on one film (Moonlight), and are
+  now named, checked and changeable for films unlike it.
 
 ### Changed
 
 - `timeline.py` is split by job: loading, review, export and OTIO now live in their own modules. `Timeline`'s
   methods and their behaviour are unchanged.
+- One table, `_codec.py`, holds every sound codec niveuler writes (name, lossy or not, rates, widest layout,
+  the film containers that carry it), and both a film's sound and a sound file take their FFmpeg options from it.
+  Before, the options were written twice and could drift. The old names (`audio.LOSSY`, `OUT_FORMATS` and others)
+  are read from it.
 
 ## [0.1.3] *Moonlight* - 2026-12-29
 

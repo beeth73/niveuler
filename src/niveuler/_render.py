@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from . import _color, _ff, audio, grade, text
+from . import _codec, _color, _ff, audio, grade, text
 from .notes import of, without
 from .plan import Plan, Step
 from .theme import get
@@ -220,8 +220,7 @@ def mix(tl, path: Path, ceiling_db: float | None = None, codec: str | None = Non
             tl.notes.append(f"the room was left out: a {mix.layout.name} mix has no rear speakers to put it in")
     why = ""
     if ceiling_db is not None and ceiling_db < th.ceiling_db:   # the lossy margin, explained (newcomer test 13)
-        from .sound import CODEC_NAMES
-        name = CODEC_NAMES.get(codec or "", "AAC")
+        name = _codec.name(codec)
         why = f" ({th.ceiling_db:.0f} dB, less 1 dB because {name} can push peaks up that much)"
     done = mix.render(ceiling_db=ceiling_db, codec=codec, ceiling_why=why)
     tl.mixed = done                                   # kept for tl.stems_plan(): the parts of what was just heard
@@ -548,18 +547,14 @@ def _focus(s) -> tuple[float, float]:
 
 
 def aac_rate(layout: str | None = None) -> str:
-    """AAC bit rate for a layout (the theme's unless given): 320k for stereo (as before), about 96k for each further
-    channel."""
+    """AAC bit rate for a layout (the theme's unless given), from the codec table."""
     from . import layouts
-    n = layouts.get(layout or get().channels).n
-    return {1: "192k", 2: "320k", 4: "448k", 6: "512k", 8: "640k"}[n]
+    return _codec.rate("aac", layouts.get(layout or get().channels).n)
 
 
-# AC-3 and E-AC-3 rates (0.1.3): 640k is the most AC-3 allows and what Blu-ray and streaming use for 5.1.
-AC3_RATES = {"ac3": {1: "192k", 2: "256k", 4: "448k", 6: "640k"}, "eac3": {1: "128k", 2: "224k", 4: "384k", 6: "640k"}}
-CODEC_CONTAINERS = {"aac": (".mp4", ".m4v", ".mov", ".mkv"), "ac3": (".mp4", ".m4v", ".mov", ".mkv"),
-                    "eac3": (".mp4", ".m4v", ".mov", ".mkv"), "pcm": (".mov", ".mkv"),
-                    "opus": (".webm", ".mkv", ".mp4")}
+# Read from the one codec table (0.1.4).
+AC3_RATES = {c: _codec.SOUND[c].rates for c in ("ac3", "eac3")}
+CODEC_CONTAINERS = {c: k.films for c, k in _codec.SOUND.items() if k.films}
 
 
 def audio_codec(out: Path) -> str:
@@ -576,31 +571,9 @@ def audio_codec(out: Path) -> str:
 
 
 def audio_args(codec: str, layout: str) -> list[str]:
-    """FFmpeg's audio options for a codec and the layout delivered.
-
-    AC-3 and E-AC-3 carry metadata a decoder acts on, so niveuler sets it to match the mix: the dialogue level
-    (dialnorm) is the theme's loudness, rounded and held to AC-3's -31 to -1, so a TV plays it at the level it
-    was mixed for; and the downmix levels a decoder uses to make stereo of 5.1 are -3 dB for the centre and the
-    surrounds (0.707), the ITU fold-down niveuler itself uses, instead of the encoder's -4.5 and -6 dB."""
-    from . import layouts
-    n = layouts.get(layout).n
-    if codec == "pcm":
-        return ["-c:a", "pcm_s24le"]
-    if codec == "aac":
-        return ["-c:a", "aac", "-b:a", aac_rate(layout)]
-    if codec == "opus":
-        from .audio import OPUS_RATES
-        return ["-c:a", "libopus", "-b:a", OPUS_RATES[n], *(["-mapping_family", "1"] if n > 2 else []), "-ar", "48000"]
-    if n not in AC3_RATES[codec]:
-        raise ValueError(f"{codec} carries at most 5.1, not {layout}")
-    args = ["-c:a", codec, "-b:a", AC3_RATES[codec][n]]
-    loud = get().loudness
-    if loud is not None:
-        args += ["-dialnorm", str(int(min(-1, max(-31, round(loud)))))]
-    if n > 2:
-        args += ["-center_mixlev", "0.707", "-surround_mixlev", "0.707", "-dmix_mode", "2",
-                 "-loro_cmixlev", "0.707", "-loro_surmixlev", "0.707"]
-    return args
+    """FFmpeg's audio options for a film's sound: the codec table's (`_codec.sound_args`), with the theme's
+    loudness as AC-3's dialogue level."""
+    return _codec.sound_args(codec, layout, film=True, loudness=get().loudness)
 
 
 def _aac_true_peak(path: Path) -> float | None:
@@ -623,7 +596,7 @@ def _hold_aac_peaks(tl, part: Path, wav: Path, *, venc_copy: list[str], remix=No
     ceiling = get().ceiling_db
     lowered = 0.0
     acodec = acodec or ["-c:a", "aac", "-b:a", aac_rate()]
-    name = {"ac3": "AC-3", "eac3": "E-AC-3", "libopus": "Opus", "opus": "Opus"}.get(acodec[1], "AAC")   # 0.1.3
+    name = _codec.name(acodec[1])
     tp = _aac_true_peak(part)
     for _ in range(tries):
         if tp is None or tp <= ceiling:

@@ -27,7 +27,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import audio, cache
+from . import _codec, audio, cache
 from .catalog import sha256
 from .result import Result
 
@@ -403,8 +403,7 @@ def env(n: int, fade_in: int = 0, fade_out: int = 0) -> np.ndarray:
     return e[:, None]
 
 
-CODEC_NAMES = {"ac3": "AC-3", "eac3": "E-AC-3", "aac": "AAC", "pcm": "PCM", "mp3": "MP3", "opus": "Opus",
-               "alac": "Apple Lossless", "flac": "FLAC"}
+CODEC_NAMES = {c: k.name for c, k in _codec.SOUND.items()}   # from the one codec table (0.1.4)
 
 
 class Mix:

@@ -39,6 +39,21 @@ class Rules:
     lufs_tolerance: float = 1.0
     max_true_peak_db: float | None = None  # None: the theme's ceiling (-1 dB unless changed)
     dissolves: bool = True         # find slow dissolves too, which the scene score misses between dark pictures (0.1.3)
+    # How slow dissolves are told apart (0.1.4: these were fixed numbers inside the finder). They were set on one
+    # film, Moonlight, so a film unlike it may need others; the theme-blind test set checks them on many.
+    dissolve_min_s: float = 0.5    # the shortest and longest dissolves looked for
+    dissolve_max_s: float = 3.0
+    dissolve_change: float = 0.2   # how different the pictures either side must be (contrast-scaled mean difference)
+    dissolve_hold: float = 0.3     # how still each side must hold, as a share of that change (movement is not a dissolve)
+    title_area: float = 0.3        # a change touching under this share of the frame is a title coming or going
+
+    def __post_init__(self):
+        if not 0.1 <= self.dissolve_min_s <= self.dissolve_max_s <= 30:
+            raise ValueError("dissolve_min_s and dissolve_max_s are seconds, from 0.1 to 30, the shorter first")
+        for k in ("dissolve_change", "dissolve_hold", "title_area"):
+            v = getattr(self, k)
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 < v < 10:
+                raise ValueError(f"{k} is a positive number, not {v!r}")
 
 
 
@@ -144,7 +159,7 @@ def _parse(log: str) -> dict:
     return {"blacks": blacks, "freezes": freezes, "cuts": cuts, "loudness": loud}
 
 
-def _gradual(path: str, cuts: list[float], fps: float = 8.0) -> list[float]:
+def _gradual(path: str, cuts: list[float], rules: Rules | None = None, fps: float = 8.0) -> list[float]:
     """The middles of slow dissolves (0.1.3). FFmpeg's scene score compares neighbouring frames, and a dissolve
     changes each frame a little, so between dark pictures it finds no cut (T14 counted 7 of 12 shots). Here the
     film is read small and grey at 8 frames a second, each frame scaled to its own contrast so a dark picture
@@ -152,8 +167,9 @@ def _gradual(path: str, cuts: list[float], fps: float = 8.0) -> list[float]:
     each hold still while the two differ a lot. Movement inside a shot does not hold still, so it is not taken
     for a dissolve; a slow push-in on a still changes too little to count. A title coming or going, or a fade up
     from black, leaves the same picture on both sides, changed in one place or in brightness, so neither is counted
-    (see `same`)."""
+    (see `same`). The thresholds are the Rules' dissolve_* and title_area."""
     import numpy as np
+    rules = rules or Rules()
     w, h = 64, 36
     r = _ff.run(["ffmpeg", "-v", "error", "-nostdin", "-i", path, "-map", "0:v:0", "-vf",
                  f"fps={fps},scale={w}:{h}:flags=area,format=gray", "-f", "rawvideo", "-"], capture_output=True)
@@ -175,7 +191,7 @@ def _gradual(path: str, cuts: list[float], fps: float = 8.0) -> list[float]:
         picture's own contrast (Moonlight's titles 3% to 23%, its 1.6 s dissolves 74% to 96%). A fade leaves one side
         the other scaled: brighter or darker by over 10%, and within 20% of it once scaled."""
         thr = max(2.5, 0.25 * min(float(sd[a]), float(sd[b])))
-        if float((np.abs(raw[a] - raw[b]) > thr).mean()) < 0.3:
+        if float((np.abs(raw[a] - raw[b]) > thr).mean()) < rules.title_area:
             return True
         k = float(raw[a] @ raw[b]) / max(float(raw[b] @ raw[b]), 1e-9)
         rest = float(np.linalg.norm(raw[a] - k * raw[b])) / max(float(np.linalg.norm(raw[a])), 1e-9)
@@ -185,16 +201,18 @@ def _gradual(path: str, cuts: list[float], fps: float = 8.0) -> list[float]:
     # title in it is neither a pure fade nor a pure title, so nothing before its end is taken for a dissolve
     bright = raw.mean(1)
     opened = next((i for i in range(n) if bright[i] > 3.0 and bright[i] >= 0.9 * float(np.max(bright[i:i + int(2 * fps)]))), 0)
-    for half in (2, 4, 6, 8, 10, 12):                     # dissolves of about 0.5 to 3 s
+    lo = max(1, round(rules.dissolve_min_s * fps / 2))
+    hi = max(lo, round(rules.dissolve_max_s * fps / 2))
+    for half in range(lo, hi + 1, 2):                     # a dissolve of 2 * half frames; 0.5 to 3 s by default
         for t in range(max(2 * half, opened + 2 * half), n - 2 * half):
             if flat[[t - 2 * half, t - half, t + half, t + 2 * half]].any():
                 continue
             d = diff(t - half, t + half)
-            if d < 0.2:
+            if d < rules.dissolve_change:
                 continue
             if same(t - half, t + half):
                 continue        # the same picture before and after: a title coming or going, or a fade from black
-            if max(diff(t - 2 * half, t - half), diff(t + half, t + 2 * half)) > 0.3 * d:
+            if max(diff(t - 2 * half, t - half), diff(t + half, t + 2 * half)) > rules.dissolve_hold * d:
                 continue
             if any(diff(t - half, t + half) < diff(t + k - half, t + k + half) for k in (-1, 1)
                    if half <= t + k < n - half):
@@ -236,7 +254,7 @@ def review(path: str | os.PathLike, rules: Rules = Rules()) -> Review:
         if 0.05 < t < (dur or float("inf")) - END and all(abs(t - c) > 0.1 for c in cuts):
             cuts.append(round(t, 3))
     if rules.dissolves and not sound_only:
-        cuts += [t for t in _gradual(path, cuts) if 0.3 < t < (dur or float("inf")) - 0.3]
+        cuts += [t for t in _gradual(path, cuts, rules) if 0.3 < t < (dur or float("inf")) - 0.3]
     p["cuts"] = sorted(cuts)
     rows = []
 

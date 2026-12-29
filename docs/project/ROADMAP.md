@@ -234,13 +234,14 @@ The deeper fixes the 0.1.3 code review left (listed under "Engineering left by t
 
 - [ ] `Timeline.load` goes through the builders; every path an agent gives is checked in one pass, one exception
 - [x] A plan carries the theme it was made under
-- [ ] One codec table for films and sound files alike
+- [x] One codec table for films and sound files alike (`_codec.py`; picture codecs keep theirs in `effects`)
 - [x] `timeline.py` split by job: loading in `_load.py`, review in `_review.py`, export in `_export.py`, OTIO in
       `_otio.py`, the edit verbs in `_edit.py`; `Timeline` keeps every method as a thin, documented door
 - [x] `scripts/check.sh` runs what CI runs before every push (`--fast` for the quick tier)
 - [ ] A fast tier in CI, so a red CI is never missed again
 - [x] Notes as data (a kind and its words), not strings matched by wording
-- [ ] The critic's dissolve thresholds in `Rules`, or the critic told where the cut's own dissolves are
+- [x] The critic's dissolve thresholds in `Rules`
+- [ ] The critic told where the cut's own dissolves are, so it need not guess them
 - [ ] Fewer decodes in `review`, one probe per source, a peak correction that re-limits, the small shared helpers
 
 ### Must: layers

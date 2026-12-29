@@ -22,7 +22,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import _ff, layouts
+from . import _codec, _ff, layouts
 from .plan import Plan, Step
 
 SR = 48000
@@ -146,11 +146,11 @@ def peak_db(x: np.ndarray) -> float:
 
 
 # Sound files niveuler writes (0.1.3): the suffix picks the format; .m4a is AAC unless codec="alac".
-OUT_FORMATS = {".wav": "WAV", ".flac": "FLAC", ".aif": "AIFF", ".aiff": "AIFF", ".m4a": "AAC in M4A",
-               ".aac": "AAC (ADTS)", ".mp3": "MP3", ".opus": "Opus", ".ac3": "AC-3", ".eac3": "E-AC-3"}
-LOSSY = {".m4a", ".aac", ".mp3", ".opus", ".ac3", ".eac3"}
-FORMAT_MAX = {".mp3": "stereo", ".ac3": "5.1", ".eac3": "5.1"}   # the widest layout each format carries
-OPUS_RATES = {1: "96k", 2: "160k", 4: "256k", 6: "384k", 8: "512k"}
+# All read from the one codec table (0.1.4).
+OUT_FORMATS = {s: label for s, (_, label) in _codec.FILES.items()}
+LOSSY = {s for s, (c, _) in _codec.FILES.items() if _codec.SOUND[c].lossy}
+FORMAT_MAX = {s: _codec.SOUND[c].widest for s, (c, _) in _codec.FILES.items() if _codec.SOUND[c].widest}
+OPUS_RATES = _codec.SOUND["opus"].rates
 
 
 def format_codec(path, codec: str | None = None) -> str:
@@ -163,31 +163,12 @@ def format_codec(path, codec: str | None = None) -> str:
             raise ValueError("codec= chooses between aac and alac (Apple Lossless) for a .m4a file; other formats "
                              "follow from the file's extension")
         return codec
-    return {".wav": "pcm", ".aif": "pcm", ".aiff": "pcm", ".flac": "flac", ".m4a": "aac", ".aac": "aac",
-            ".mp3": "mp3", ".opus": "opus", ".ac3": "ac3", ".eac3": "eac3"}[suffix]
+    return _codec.FILES[suffix][0]
 
 
 def _codec_args(suffix: str, codec: str, lay, bits: int) -> list[str]:
-    from ._render import aac_rate, audio_args
-    if codec in ("ac3", "eac3"):
-        return audio_args(codec, lay.name)
-    if codec == "flac":
-        if bits == 32:
-            raise ValueError("FLAC holds whole numbers only: write 16 or 24 bits, or a .wav for 32-bit float")
-        return ["-c:a", "flac", "-sample_fmt", "s16" if bits == 16 else "s32"] + \
-            (["-bits_per_raw_sample", "24"] if bits == 24 else [])
-    if codec == "alac":
-        if bits == 32:
-            raise ValueError("Apple Lossless holds whole numbers only: write 16 or 24 bits")
-        return ["-c:a", "alac", "-sample_fmt", "s16p" if bits == 16 else "s32p"]
-    if codec == "aac":
-        return ["-c:a", "aac", "-b:a", aac_rate(lay.name)]
-    if codec == "mp3":
-        return ["-c:a", "libmp3lame", "-b:a", "320k"]
-    if codec == "opus":       # 5.1 and 7.1 need Opus's surround channel mapping (family 1)
-        return ["-c:a", "libopus", "-b:a", OPUS_RATES[lay.n], *(["-mapping_family", "1"] if lay.n > 2 else [])]
-    big = suffix in (".aif", ".aiff")
-    return ["-c:a", {16: "pcm_s16", 24: "pcm_s24", 32: "pcm_f32"}[bits] + ("be" if big else "le")]
+    from .theme import get
+    return _codec.sound_args(codec, lay.name, bits=bits, suffix=suffix, loudness=get().loudness)
 
 
 def write_plan(x: np.ndarray, path, *, sr: int = SR, bits: int = 24, overwrite: bool = False,
