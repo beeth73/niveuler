@@ -19,5 +19,6 @@ sound-effects
 subtitles
 fonts
 resolve
+tala
 models
 ```

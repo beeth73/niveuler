@@ -17,6 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
+FORMAT = 1              # bump when what is heard changes, so cached lines are measured again
 GAP_S = 0.35            # breaths shorter than this stay inside the line
 MIN_LINE_S = 0.6        # anything shorter is an ornament or a stray note, not a line
 

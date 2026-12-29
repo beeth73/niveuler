@@ -63,3 +63,25 @@ def test_the_grid_keeps_only_points_a_voice_allows():
     got = _follow.follow(grid, [(1.2, 4.0), (5.1, 8.7)])
     assert got == [0.5, 1.0, 4.0, 4.5, 8.7, 9.0]                    # nothing inside a line; each landing added
     assert _follow.inside(2.0, [(1.2, 4.0)]) and not _follow.inside(4.0, [(1.2, 4.0)])
+
+
+@needs_ffmpeg
+def test_analyze_follows_the_voice_and_snap_never_cuts_a_line(tmp_path):
+    import niveuler as nl
+    from niveuler import sound
+    voice, drone, clicks = _parts()
+    p = _write(tmp_path, voice + clicks)
+    plain = sound.analyze(p)
+    m = sound.analyze(p, follow="voice")
+    assert len(m.lines) == len(TRUTH) and m.voice_confidence > 0.8 and "lines" in m.to_dict()
+    assert any(_follow.inside(b, m.lines) for b in plain.beats)               # the plain grid cuts into lines
+    assert not any(_follow.inside(b, m.lines) for b in m.beats + m.bars + m.phrases)
+    assert all(any(abs(b - e) < 1e-3 for b in m.bars) for _, e in m.lines)    # each landing offered
+    assert sound.analyze(p, follow="voice").lines == m.lines                  # cached
+    tl = nl.Timeline(size=(160, 90), fps=25)
+    for s in (2.6, 3.0, 2.5, 3.4):
+        tl.add(nl.example("photo"), seconds=s)
+    tl.song(p).snap("bar", follow="voice")
+    assert not any(_follow.inside(c, m.lines) for c in tl.cuts())
+    with pytest.raises(ValueError, match="voice"):
+        sound.analyze(p, follow="drums")

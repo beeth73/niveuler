@@ -40,7 +40,7 @@ PULSE_MIN = 0.2
 # The same test inside 8 s windows (median over the song) reads higher on everything, so it has its own bar.
 # Measured (D50): non-music windows up to 0.114 (dense random hits); drifting or swung music 0.34 and up.
 PULSE_MIN_LOCAL = 0.25
-FORMAT = 10  # 10: a changing tempo followed beat by beat (0.1.4). 9: harmony cuts look 0.6 s either side for the attack. 8: harmony changes as phrases when there is no beat (classical, ambient; 0.1.2). 7: pulse judged in windows, tempo changes kept. 6: no beats without a pulse. 5: curve has "busy" (onset density) for pacing. Bump whenever the analysis changes, so old cached maps are recomputed (D21)
+FORMAT = 11  # 11: beat refinement keeps time (its 22-sample blocks were read as whole ms, 0.2% early). 10: a changing tempo followed beat by beat (0.1.4). 9: harmony cuts look 0.6 s either side for the attack. 8: harmony changes as phrases when there is no beat (classical, ambient; 0.1.2). 7: pulse judged in windows, tempo changes kept. 6: no beats without a pulse. 5: curve has "busy" (onset density) for pacing. Bump whenever the analysis changes, so old cached maps are recomputed (D21)
 
 
 # ---------------------------------------------------------------- analysis
@@ -179,16 +179,17 @@ def _refine(y: np.ndarray, times: np.ndarray, reach: float = 0.05) -> np.ndarray
     e = np.convolve(e, np.ones(3) / 3, mode="same")
     d = np.diff(e, prepend=e[0])
     out = times.copy()
-    r = int(reach * 1000)
+    per_s = ASR / step                                          # blocks a second: 1002.3, not 1000 (0.1.4)
+    r = int(reach * per_s)
     typical = np.median(np.abs(d)) + 1e-9
     for k, t in enumerate(times):
-        c = int(t * 1000)
+        c = int(t * per_s)
         a, b = max(0, c - r), min(n, c + r + 1)
         if b - a < 3:
             continue
         j = a + int(np.argmax(d[a:b]))
         if d[j] > 8 * typical:  # a clear hit, not noise
-            out[k] = j / 1000.0
+            out[k] = j / per_s
     return out
 
 
@@ -242,6 +243,8 @@ class SongMap(Result):
         self.curve = curve  # DataFrame: t_s, db (RMS in dB), busy (onset density), every 0.5 s
         self.cached = cached
         self.tempi = [list(x) for x in tempi]   # [time s, BPM] in 8 s windows with a clear pulse
+        self.lines: list | None = None          # sung lines (start, end), with follow="voice" (0.1.4)
+        self.voice_confidence: float | None = None
 
     @property
     def tempo_range(self) -> tuple[float, float] | None:
@@ -269,7 +272,9 @@ class SongMap(Result):
     def _fields(self) -> dict:
         return {"path": self.path, "file_id": self.file_id, "duration_s": self.duration_s, "bpm": self.bpm,
                 "beats": self.beats, "bars": self.bars, "phrases": self.phrases, "drops": self.drops,
-                "curve": self.curve, "cached": self.cached, "tempi": self.tempi}
+                "curve": self.curve, "cached": self.cached, "tempi": self.tempi,
+                **({"lines": [list(s) for s in self.lines], "voice_confidence": self.voice_confidence}
+                   if self.lines is not None else {})}
 
     def __str__(self) -> str:
         def at(ts):
@@ -318,8 +323,48 @@ def _harmony_changes(S: np.ndarray, oe: np.ndarray, block_s: float = 0.5, min_ga
     return sorted(set(out))
 
 
-def analyze(path, *, bpm_range: tuple[float, float] = (70, 180)) -> SongMap:
-    """Map a song for editing. Cached by the file's content, so the second call is instant."""
+def analyze(path, *, bpm_range: tuple[float, float] = (70, 180), system: str | None = None,
+            tala: str | None = None, follow: str | None = None) -> SongMap:
+    """Map a song for editing. Cached by the file's content, so the second call is instant.
+
+    `system="hindustani"` (or a `tala=` such as "teentaal") also reads the cycle (0.1.4): the map gains `cycles`,
+    one row per avartan with sam, khali, matras, laya and confidence, plus tihais and held notes (nyas). It is
+    cached apart, so a map asked for without them is the same as before. See niveuler._tala for what it hears.
+
+    `follow="voice"` (0.1.4) makes the map follow a singer: `m.lines` holds each sung line or taan as (start, end),
+    `m.voice_confidence` how sure that is, and beats, bars and phrases lose every point inside a line while bars
+    and phrases gain each line's landing, so whatever snaps to them never cuts a line, only lands with it. See
+    niveuler._follow for what it hears."""
+    if follow not in (None, "voice"):
+        raise ValueError(f"follow is \"voice\" or None, not {follow!r}")
+    m = _analyze(path, bpm_range=bpm_range)
+    if system is not None or tala is not None:
+        from . import _tala
+        m = _tala.attach(m, system=system, tala=tala)
+    if follow == "voice":
+        m = _follow_voice(m)
+    return m
+
+
+def _follow_voice(m: SongMap) -> SongMap:
+    """The map with its grids cleared inside sung lines and the landings added; the lines are cached by content."""
+    from . import _follow, config
+    key = cache.root() / "songs" / f"{m.file_id[:32]}-voice-{_follow.FORMAT}.json"
+    if key.exists():
+        d = json.loads(key.read_text(encoding="utf-8"))
+        spans, conf = [tuple(s) for s in d["lines"]], d["confidence"]
+    else:
+        spans, conf = _follow.lines(m.path)
+        key.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text_atomic(key, json.dumps({"lines": [list(s) for s in spans], "confidence": conf}))
+    m.beats = [b for b in m.beats if not _follow.inside(b, spans)]
+    m.bars = _follow.follow(m.bars, spans) if m.bars else []
+    m.phrases = _follow.follow(m.phrases, spans)
+    m.lines, m.voice_confidence = list(spans), conf
+    return m
+
+
+def _analyze(path, *, bpm_range: tuple[float, float] = (70, 180)) -> SongMap:
     src = Path(path).expanduser().resolve()
     fid = sha256(src)
     cdir = cache.root() / "songs"

@@ -105,6 +105,10 @@ Work towards 0.1.4; its scope is in docs/project/ROADMAP.md.
   layers and volume automation, title positions drawn once and remembered for the critic, binaural sound with one
   forward FFT per block for both ears (about twice as fast), and stems scaled only when read or written. The
   `repeats` frames that smart fit could share are left for 0.1.5: they are measured at different times.
+- A tempo map that follows the voice: `analyze(song, follow="voice")` finds each sung line or taan (pitched sound
+  in the voice's band standing above its own slow floor, joined across breaths) and clears beats, bars and phrases
+  inside them, adding each line's landing; `tl.snap("bar", follow="voice")` then never cuts a line. Found within
+  0.2 s on synthetic singing over tabla strokes and over a drone (less sure there, and it says so).
 - CI has a fast tier: lint, types and the tests not marked slow on one runner; the full matrix waits for it, so a
   red run shows within minutes.
 - `scripts/check.sh` runs what CI runs (lint, types, the suite with coverage, the strict docs build) before a
@@ -133,6 +137,19 @@ Work towards 0.1.4; its scope is in docs/project/ROADMAP.md.
   how many shots came from the cache; `nl.set_theme(shot_cache=False)` turns it off and `NIVEULER_SHOT_CACHE_GB`
   (8 by default) limits it. On a 16 GB laptop a 30-shot 720p cut made 3 to 3.5 s of pieces uncached, none when
   rendered again and 1.2 to 1.6 s with one shot replaced; the final encode and check are not cached.
+- Cycles, not only beats: `nl.sound.analyze(path, system="hindustani")` (or `tala="teentaal"`) gives the song map a
+  `cycles` table with one row per avartan: sam, khali, end, matras, laya (and vilambit, madhya or drut) and a
+  confidence. It knows teentaal, jhaptaal, rupak and ektaal and reads them from the theka's bass pattern and the
+  accent on sam. It follows a laya that speeds up. Below 0.8 it names no tala and asks instead ("16 matras at 0.62:
+  teentaal?"), as a `"tala.ask"` note. A given tala that the music contradicts is questioned too. Asking for nothing
+  leaves the song map and its cache as they were. A how-to guide, "Cutting to Hindustani music".
+- `tl.snap("sam")`, `snap("khali")`, `snap("tihai")` and `snap("nyas")`. Alaap and other music with no pulse cut on
+  held notes, preferring those after a resolution, and never at even intervals. While the tala is unsure, the cuts
+  stay where they are and the question is noted.
+- Tihais are found: a phrase played three times whose third ending lands on sam. The third landing is the strongest
+  cut, and `snap("sam")` prefers it within an avartan. A title or dissolve across a tihai gets a
+  `"tala.tihai_crossed"` note. A dissolve picked by `dissolve(on=...)` is left hard there, unless it is asked for
+  by number.
 
 ### Changed
 
@@ -232,6 +249,9 @@ and recipes; your own fonts and Google Fonts; any size and any common format, wi
 - The README's first cut is made for YouTube with its title kept on the first shot, so its review has nothing to look at.
 
 ### Fixed
+- Beat times kept their clock: the refinement read its 22-sample blocks as whole milliseconds, so beats ran
+  0.2% early (about 0.4 s by three minutes, where it could then miss or snap to the wrong hit). Now within 2 ms
+  over three minutes of clicks. The song cache format is 11.
 - **Security review of 0.1.3** (QA 4.10, D80): `to_otio` no longer writes its grade over a `.cube` that is not
   niveuler's own; LUT paths are escaped for FFmpeg, so a folder named "O'Brien" renders; the terminal clip and the
   surround check stream FFmpeg under the same time limit as every other call; terminal clips are bounded;

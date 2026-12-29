@@ -271,14 +271,14 @@ The deeper fixes the 0.1.3 code review left (listed under "Engineering left by t
 ### Must: time that follows the music and the performer
 
 - [x] A changing tempo followed (from Later): beats per section, laya that speeds up, rubato
-- [ ] A tempo map that follows the voice (`analyze(..., follow="voice")`), so a cut never lands inside a taan or a
+- [x] A tempo map that follows the voice (`analyze(..., follow="voice")`), so a cut never lands inside a taan or a
       sung line, only on its landing
-- [ ] Cycles, not only beats: `analyze(..., system="hindustani")` gives one row per avartan with sam, khali, matra
+- [x] Cycles, not only beats: `analyze(..., system="hindustani")` gives one row per avartan with sam, khali, matra
       count and laya, with its confidence; below a threshold it asks ("16 matras at 0.92: teentaal?"), and it never
       names a raga or tala it is unsure of; `snap="sam"`, `snap="khali"`
-- [ ] Alaap and other music with no pulse cut on held notes after a resolution (`snap="nyas"`), never at even
+- [x] Alaap and other music with no pulse cut on held notes after a resolution (`snap="nyas"`), never at even
       intervals because no beat was found
-- [ ] Tihais found, and the third landing treated as the strongest cut; no title or dissolve across one unless asked
+- [x] Tihais found, and the third landing treated as the strongest cut; no title or dissolve across one unless asked
 - [x] Endings: `tl.end(on="cadence")` on a resolving chord, or on the sam and the return to the tonic, with the tail
       over black
 

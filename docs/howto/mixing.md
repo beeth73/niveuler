@@ -135,7 +135,7 @@ left is what was really removed or reshaped. `nl.dsp.removed(audio, effects)` do
 
 ## End where the music resolves
 
-```python
+```{code-block} python
 tl.song("piano.wav").end(on="cadence")     # cut to black on the strongest cadence near the end
 tl.end(tail=4)                             # four seconds of black while the music rings on
 ```
