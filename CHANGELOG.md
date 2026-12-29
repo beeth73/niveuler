@@ -48,7 +48,7 @@ Work towards 0.1.4; its scope is in docs/project/ROADMAP.md.
 - Any number of sound tracks: `tl.track("ambience", gain_db=-8, pan="rear", bus="effects")` adds a track or sets
   one (volume, mute, solo, pan, bus, effects), and `tl.sound(..., track=...)` places a sound on it. `volume` and
   `effects` take any track. A built-in `audience` track holds applause and a hall's sound (the sangeet natak
-  review).
+  persona review).
 - `scripts/check.sh` runs what CI runs (lint, types, the suite with coverage, the strict docs build) before a
   push; `--fast` runs the quick tier.
 - The critic's dissolve finder reads its thresholds from `Rules`: `dissolve_min_s`, `dissolve_max_s`,

@@ -171,9 +171,11 @@ Its name and demo notebook are still to be chosen, and the theme is kept from th
 is tuned to flatter one demo; once it is known, the notebook may lead only to fixes logged as found by it. As with
 0.1.3, one release with no versions in between, and nothing released without the maintainer's go.
 
-The plan was read before building by an outside engineering reviewer, a creative, and six craft traditions (anime
-and manga, European auteur cinema, NYFA and Los Angeles, Broadway, Marathi cinema, Marathi sangeet natak). What each
-asked for is in [CRAFT_REVIEWS](CRAFT_REVIEWS.md). The maintainer chose to take all of it into 0.1.4. It is the
+The plan was read before building by AI personas: an outside engineering reviewer, a creative, and six voices for
+craft traditions (anime and manga, European auteur cinema, NYFA and Los Angeles, Broadway, Marathi cinema, Marathi
+sangeet natak). They are fictional, written for inspiration; none is a real person or speaks for a real
+organisation, and no organisation named took part or endorses niveuler. What each asked for is in
+[CRAFT_REVIEWS](CRAFT_REVIEWS.md). The maintainer chose to take all of it into 0.1.4. It is the
 largest release so far, so the tiers matter: a slip drops "could" items, never quality, and nothing ships half done.
 
 ### How 0.1.4 is judged
