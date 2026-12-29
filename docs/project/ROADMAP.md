@@ -165,6 +165,51 @@ A 60-second explainer cut with niveuler, and every gap it shows fixed in the lib
 - [x] `nl.help(open=True)`: the guide shipped inside the package, one offline HTML file with inline CSS and JS,
       every feature with what it does, an example and its options, generated from the code (text help is done)
 
+## 0.1.4 (planned, scope agreed 2026-12-29): one large release
+
+Its name and demo notebook are still to be chosen (see "Release names" below). As with 0.1.3, one release with no
+versions in between, and nothing released without the maintainer's go.
+
+### Foundations
+
+The deeper fixes the 0.1.3 code review left (listed under "Engineering left by the 0.1.3 code review" below), first,
+because the rest builds on them. Nothing a user sees changes:
+
+- [ ] `Timeline.load` goes through the builders (`sound`, `narrate`, `grade`); every path an agent gives is checked
+      in one pass, with one exception type
+- [ ] A plan carries the theme it was made under, so a plan applied later renders as planned, and `export` needs
+      no wrapper
+- [ ] One codec table for films and sound files alike
+- [ ] Notes as data (a kind and its words), not strings matched by wording
+- [ ] The critic's dissolve thresholds in `Rules`, or the critic told where the cut's own dissolves are
+- [ ] Fewer decodes in `review`, one probe per source, a peak correction that re-limits instead of remixing, and
+      the small shared helpers
+
+### Compute, step 1
+
+Step 1 of "After 0.1.3: compute, then VFX" below:
+
+- [ ] `niveuler doctor` reports Apple Silicon (Metal/MLX), NVIDIA (CUDA), AMD or Intel GPUs, the CPU cores and the
+      memory
+- [ ] Drafts encode on the hardware (VideoToolbox, NVENC); final masters keep the software encoder unless chosen
+- [ ] Plans state the time and memory a job will take before it runs, and job sizes follow the memory there is
+
+### Every example runs for a newcomer
+
+Found by the 0.1.3 newcomer run (QA 4.8):
+
+- [ ] An example clip with speech, so `nl.subtitle` can be seen working
+- [ ] An example graded pair and a short finished film, so the README's `drift` and `review` lines run as written
+- [ ] A missing input file is a clear `FileNotFoundError`, not FFmpeg's bare message
+- [ ] The "Sound for every room" example says how to deliver at the cinema theme's 24 fps
+
+### Name and notebook
+
+- [ ] 0.1.4's name, chosen by the maintainer, and a demo notebook on its theme; Moonlight rebuilt with 0.1.4
+
+Not in 0.1.4: models on MLX and CUDA (compute step 2), masks and tracking, CGI through Blender, and text to speech
+(`niveuler[voice]`, specified under Later; it can be moved in if wanted).
+
 ## Later
 
 - [ ] Follow a changing tempo: beats per section, not one tempo per song (D50 notes the change; it does not yet follow it)
