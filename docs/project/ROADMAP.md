@@ -222,6 +222,23 @@ Part of VFX step 3 ("masks") moves into 0.1.4; following an object, stabilisatio
       subject, a double exposure inside a silhouette, a selective grade
 - [ ] Masks are cached and recorded in the manifest (model, version, settings), so a rebuild gives the same film
 
+### Blender in the film (asked for 2026-12-29)
+
+niveuler already renders effects in Blender (`nl.light`, the effects layer: light added with a screen blend); 0.1.4
+uses it to build scenes. Blender stays optional: without it these plans say so before anything runs. Renders use
+Eevee, one at a time, with the heat watched; results are cached and recorded in the manifest (Blender version,
+scene recipe), so a rebuild gives the same film.
+
+- [ ] Photos with depth (2.5D): a depth map for a still, a gently displaced surface, and a slow camera move, so a
+      flat photo or painting gains depth as the camera drifts; the move is kept small enough that nothing tears.
+      The depth model is an optional download with the person's go, and only one that may be used commercially
+      (to check when building: Depth Anything V2 Small is Apache-2.0, its larger sizes are not)
+- [ ] A gallery walk: photos hung as framed objects on gallery walls, lit by spotlights, and a camera walking
+      past them, made from a folder or a list of shots (`tl.gallery(...)`); real light and shadow, no zooms
+- [ ] 3D titles: extruded words lit with the scene, placed in it; behind the subject when a foreground mask is
+      given; the title rules (safe area, legibility, scripts and fonts) apply as to flat titles
+- [ ] The 0.1.4 demo notebook uses Blender, which Moonlight did not
+
 ### Compute, step 1
 
 Step 1 of "After 0.1.3: compute, then VFX" below:
@@ -248,7 +265,7 @@ Order of work: foundations first (layers and masks build on one codec table, the
 layers, then masks, compute step 1 alongside.
 
 Not in 0.1.4: models on MLX and CUDA beyond the subject masks (compute step 2), following objects, stabilisation,
-reframing, CGI through Blender, and text to speech (`niveuler[voice]`, specified under Later; it can be moved in).
+reframing, Blender scenes beyond depth, the gallery and 3D titles, and text to speech (`niveuler[voice]`, specified under Later; it can be moved in).
 
 ## Later
 
