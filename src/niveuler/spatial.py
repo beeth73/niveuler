@@ -259,11 +259,9 @@ def binaural(x, layout=None, *, sr: int = audio.SR, radius: float = HEAD_RADIUS,
                             f"stereo unless asked" if x.shape[1] == 2 and lay.n > 2 else ""))
     if lay.name == "mono":
         x, lay = layouts.convert(x, "stereo", "mono"), layouts.get("stereo")
-    out = np.zeros((len(x), 2), np.float32)
     keep = [k for k, a in enumerate(lay.angles) if a is not None]
-    for ear in (0, 1):
-        ir = np.stack([head_response(float(lay.angles[k] or 0.0), sr, radius=radius)[:, ear] for k in keep], 1)
-        out[:, ear] = dsp._convolve(x[:, keep], ir).sum(1)
+    irs = np.stack([head_response(float(lay.angles[k] or 0.0), sr, radius=radius) for k in keep], 1)   # (m, ch, 2)
+    out = dsp._convolve_sum(x[:, keep], irs)
     return (out * np.float32(np.sqrt(0.5) * _front_gain(sr, radius))).astype(np.float32)
 
 
@@ -283,13 +281,11 @@ def _measured(x, layout, h: HRIRs, sr: int) -> np.ndarray:
         x, lay = layouts.convert(x, "stereo", "mono"), layouts.get("stereo")
     keep = [k for k, a in enumerate(lay.angles) if a is not None]
     n = max(len(h.nearest(float(lay.angles[k] or 0.0))) for k in keep)
-    out = np.zeros((len(x), 2), np.float32)
-    for ear in (0, 1):
-        ir = np.zeros((n, len(keep)), np.float32)
-        for j, k in enumerate(keep):
-            r = h.nearest(float(lay.angles[k] or 0.0))
-            ir[: len(r), j] = r[:, ear]
-        out[:, ear] = dsp._convolve(x[:, keep], ir).sum(1)
+    irs = np.zeros((n, len(keep), 2), np.float32)
+    for j, k in enumerate(keep):
+        r = h.nearest(float(lay.angles[k] or 0.0))
+        irs[: len(r), j] = r[:, :2]
+    out = dsp._convolve_sum(x[:, keep], irs)
     front = h.nearest(0.0)
     f = np.fft.rfftfreq(len(front), 1 / sr)
     band = (f >= 20) & (f <= min(20000.0, sr / 2))

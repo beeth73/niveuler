@@ -234,6 +234,22 @@ def _convolve(x: np.ndarray, ir: np.ndarray) -> np.ndarray:
     return out[:n]
 
 
+def _convolve_sum(x: np.ndarray, irs: np.ndarray) -> np.ndarray:
+    """out[:, e] = sum over channels c of x[:, c] convolved with irs[:, c, e], cut to the length of `x` (0.1.4).
+    Each block of `x` is transformed once for every output (binaural: once for both ears, not once per ear)."""
+    n, m = len(x), len(irs)
+    size = 1 << int(np.ceil(np.log2(max((1 << 16) + m - 1, 4 * m))))
+    block = size - m + 1
+    out = np.zeros((n + m - 1, irs.shape[2]), np.float32)
+    H = np.fft.rfft(irs, size, axis=0)                          # (bins, channels, outputs)
+    for i in range(0, n, block):
+        seg = x[i:i + block]
+        X = np.fft.rfft(seg, size, axis=0)                     # one forward transform per block
+        y = np.fft.irfft(np.einsum("fc,fce->fe", X, H), size, axis=0)[: len(seg) + m - 1]
+        out[i:i + len(y)] += y.astype(np.float32)
+    return out[:n]
+
+
 def _reverb(x: np.ndarray, r: dict, sr: int, lay: layouts.Layout) -> np.ndarray:
     lfe = lay.index("LFE")
     feed = x

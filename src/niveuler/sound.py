@@ -788,9 +788,10 @@ class Mix:
             notes.append(Note(f"{got:.1f} LUFS, {goal - got:.1f} dB below the target of {goal:.0f} LUFS: "
                               f"the peaks allow no more (QA 3.1 expects within 1 dB, or this note)", "mix.quiet",
                               lufs=round(got, 2), target=goal))
-        k = np.float32(10 ** (gain / 20))
-        stems = {b: st * k for b, st in stems.items()}  # at the mix's gain; the limiter acts on the sum alone
-        return MixResult(x, self.sr, L, gain, notes, pd.DataFrame(self.events), layout=out.name, stems=stems)
+        # the stems keep the mix's gain but are scaled only when read or written (0.1.4): no second copy of every
+        # stem is held; the limiter acts on the sum alone
+        return MixResult(x, self.sr, L, gain, notes, pd.DataFrame(self.events), layout=out.name, stems=stems,
+                         stem_gain_db=gain)
 
 
 def _max_filter(r: np.ndarray, width: int) -> np.ndarray:
@@ -875,10 +876,17 @@ class MixResult(Result):
     kind = "mix"
 
     def __init__(self, audio_: np.ndarray, sr: int, loudness: dict, gain_db: float, notes: list[str],
-                 events: pd.DataFrame, layout: str = "stereo", stems: dict[str, np.ndarray] | None = None):
+                 events: pd.DataFrame, layout: str = "stereo", stems: dict[str, np.ndarray] | None = None,
+                 stem_gain_db: float = 0.0):
         self.audio, self.sr, self.loudness, self.gain_db, self.notes, self.events = audio_, sr, loudness, gain_db, notes, events
         self.layout = layout
-        self.stems = stems or {}
+        self._stems, self._stem_k = stems or {}, np.float32(10 ** (stem_gain_db / 20))
+
+    @property
+    def stems(self) -> dict[str, np.ndarray]:
+        """Each bus as the mix heard it, at the mix's loudness gain (scaled on reading: only the unscaled stems are
+        kept)."""
+        return {b: st * self._stem_k for b, st in self._stems.items()} if self._stem_k != 1 else dict(self._stems)
 
     def write_plan(self, path, *, bits: int = 24, overwrite: bool = False, codec: str | None = None):
         """A plan to write the mix in its layout, the format chosen by the name (audio.write_plan): .wav, .aif,
@@ -909,11 +917,11 @@ class MixResult(Result):
         from pathlib import Path
 
         from .plan import Plan
-        if not self.stems:
+        if not self._stems:
             raise ValueError("this mix has no stems: place clips on tracks first")
         folder = Path(folder).expanduser()
-        plans = [audio.write_plan(st, folder / f"{_safe(b)}{suffix}", sr=self.sr, bits=bits, overwrite=overwrite)
-                 for b, st in self.stems.items()]
+        plans = [audio.write_plan(st * self._stem_k, folder / f"{_safe(b)}{suffix}", sr=self.sr, bits=bits,
+                                  overwrite=overwrite) for b, st in self._stems.items()]
         return Plan(f"write {len(plans)} stems", overwrite=overwrite, steps=[s for p in plans for s in p.steps])
 
     def _fields(self) -> dict:
