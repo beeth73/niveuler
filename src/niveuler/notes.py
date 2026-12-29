@@ -169,6 +169,8 @@ RULES: dict[str, tuple[int, str]] = {
     "layer.soft": (2, "picture craft: never show more than the source holds"),
     "layer.safe": (2, "broadcast practice: EBU R95 action-safe area"),
     "layer.late": (1, "plain sense: work that is never seen is lost"),
+    "end.cadence": (3, "music editing and classical form: a film ends where its music resolves"),
+    "end.none": (2, "music editing and classical form: a film ends where its music resolves"),
     "song.entry": (3, "music editing: a song comes in on the music's own change"),
     "edit.unsnapped": (2, "music editing: a cut on the beat stays on the beat or says so"),
     "edit.koma_rounded": (2, "animation timesheets (the anime and manga persona review)"),

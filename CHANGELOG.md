@@ -93,6 +93,10 @@ Work towards 0.1.4; its scope is in docs/project/ROADMAP.md.
   the spans where more than half of it went, written with `.plan("removed.wav")` as 32-bit float. Tested on a
   drone, harmonium, breaths, consonants and applause: the noise gate leaves held music alone, while "voice
   clarity" reshapes a drone all through, and now says so.
+- Endings: `tl.end(on="cadence")` cuts to black on the song's strongest cadence near the end (the harmony
+  arriving home, best from the dominant; over a drone, the return to the tonic; the key from Krumhansl-Kessler
+  profiles), moving the last shot by at most `reach` seconds, and lets the music ring on over `tail` seconds of
+  black. A disclosure card stays last; the ending is saved; a note gives the key and the cadence's strength.
 - CI has a fast tier: lint, types and the tests not marked slow on one runner; the full matrix waits for it, so a
   red run shows within minutes.
 - `scripts/check.sh` runs what CI runs (lint, types, the suite with coverage, the strict docs build) before a

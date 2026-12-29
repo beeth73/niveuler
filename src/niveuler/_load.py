@@ -131,6 +131,12 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
             raise ValueError("disclosure is {\"lines\", \"extra\", \"seconds\"} as tl.disclose() wrote it")
         tl.disclosure = {"lines": list(dis["lines"]), "extra": list(dis["extra"]),
                          "seconds": _num("disclosure seconds", dis["seconds"], 1.0, 30.0)}
+    end = d.get("ending")
+    if end is not None:
+        if not isinstance(end, dict) or set(end) != {"on", "at", "tail", "score"} or end["on"] not in ("cadence", "tonic"):
+            raise ValueError("ending is {\"on\", \"at\", \"tail\", \"score\"} as tl.end() wrote it")
+        tl.ending = {"on": end["on"], "at": _num("ending at", end["at"], 0.0, 1e6),
+                     "tail": _num("ending tail", end["tail"], 0.0, 30.0), "score": _num("ending score", end["score"], -10, 10)}
     acc = d.get("accepted", [])
     if not isinstance(acc, list) or len(acc) > 500:
         raise ValueError("accepted must be a list of at most 500")

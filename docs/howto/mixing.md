@@ -132,3 +132,14 @@ r.plan("removed.wav").apply()              # listen: this is everything the effe
 
 Overall level changes (a compressor's make-up gain) are taken out first and reported on their own, so what is
 left is what was really removed or reshaped. `nl.dsp.removed(audio, effects)` does the same for any audio.
+
+## End where the music resolves
+
+```python
+tl.song("piano.wav").end(on="cadence")     # cut to black on the strongest cadence near the end
+tl.end(tail=4)                             # four seconds of black while the music rings on
+```
+
+The last shot moves by at most `reach` seconds (4 by default) to land on the cadence: the harmony arriving home,
+best from the dominant. Over a drone, the same test finds the return to the tonic. It hears pitch classes only, so
+a deceptive cadence that lands on similar notes can fool it; the note says how strong the cadence it chose was.

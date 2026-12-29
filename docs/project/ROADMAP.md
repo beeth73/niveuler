@@ -275,7 +275,7 @@ The deeper fixes the 0.1.3 code review left (listed under "Engineering left by t
 - [ ] Alaap and other music with no pulse cut on held notes after a resolution (`snap="nyas"`), never at even
       intervals because no beat was found
 - [ ] Tihais found, and the third landing treated as the strongest cut; no title or dissolve across one unless asked
-- [ ] Endings: `tl.end(on="cadence")` on a resolving chord, or on the sam and the return to the tonic, with the tail
+- [x] Endings: `tl.end(on="cadence")` on a resolving chord, or on the sam and the return to the tonic, with the tail
       over black
 
 ### Should: the craft of a cut

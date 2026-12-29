@@ -325,6 +325,7 @@ class Timeline(Result):
         self.songs: list[Song] = []             # further songs after the main one, in order of `at` (0.1.4)
         self.layers: list = []                  # picture layers over the cut, bottom first (0.1.4)
         self.disclosure: dict | None = None     # what tl.disclose() put on the end card: lines, extra, seconds (0.1.4)
+        self.ending: dict | None = None         # what tl.end() chose: on, at, tail, score (0.1.4)
 
     # ------------------------------------------------------------ building
 
@@ -724,6 +725,65 @@ class Timeline(Result):
             return None
         return max(0.0, left), (f"the song ends {left:.1f} s into the {self.duration:.1f} s cut (it starts at "
                                 f"{self.music.start:g} s of {song_len:.1f} s); start it earlier or shorten the cut")
+
+    def end(self, on: str = "cadence", *, tail: float = 3.0, reach: float = 4.0) -> Timeline:
+        """End the film where the music resolves (0.1.4): the picture cuts to black on the song's strongest
+        cadence near the cut's end (the harmony arriving home, best from the dominant; over a drone, the return to
+        the tonic), and the music rings on over `tail` seconds of black, fading as it goes. The last shot moves by
+        at most `reach` seconds either way, never shorter than theme.shortest_shot nor past its clip; a disclosure
+        card stays last. Calling it again replaces the ending. A note says where it ended, from which point, and
+        how strong the cadence was; with none near, nothing moves and a note says so.
+
+            >>> tl.song("piano.wav").end(on="cadence")"""
+        from . import _cadence, cache, sound
+        if on not in ("cadence", "tonic"):
+            raise ValueError(f"on is cadence or tonic, not {on!r}")
+        tail = _num("tail", tail, 0.0, 30.0)
+        reach = _num("reach", reach, 0.5, 30.0)
+        if self.music is None:
+            raise ValueError("end(on=...) needs a song: call song() first")
+        card = self.shots.pop() if self.shots and self.shots[-1].id == "disclosure" else None
+        if self.ending is not None and self.shots and self.shots[-1].id == "ending":
+            self.shots.pop()                                    # the black tail is replaced, never stacked
+        self.ending = None
+        try:
+            if not self.shots:
+                raise ValueError("end(on=...) needs shots to end")
+            last = self.shots[-1]
+            t0 = self.duration - last.seconds
+            song = max([self.music, *[s for s in self.songs if s.at < self.duration]], key=lambda s: s.at)
+            offset = song.start - song.at if song is not self.music else self.music.start
+            m = sound.analyze(song.source)
+            points = sorted(set(m.phrases) | set(m.bars))
+            lo = max(t0 + get().shortest_shot, self.duration - reach)
+            hi = min(t0 + last.seconds + self._room(last), self.duration + reach)
+            near = [p - offset for p in points if lo <= p - offset <= hi]
+            scored = _cadence.cadences(song.source, [p + offset for p in near]) if near else []
+            if not scored:
+                self._note(notes_mod.Note(f"no cadence within {reach:g} s of the end ({self.duration:.2f} s): the "
+                                          f"ending is left where it was", "end.none"))
+                return self
+            at_song, score = scored[0]
+            at = round(at_song - offset, 3)
+            asked = self.duration
+            last.seconds = round(at - t0, 6)
+            if tail > 0:
+                png = cache.root() / "cards" / f"black-{self.size[0]}x{self.size[1]}.png"
+                if not png.is_file():
+                    from PIL import Image
+                    png.parent.mkdir(parents=True, exist_ok=True)
+                    Image.new("RGB", self.size, (0, 0, 0)).save(png)
+                self.shots.append(Shot(str(png), 0.0, tail, still=True, sound=False, id="ending"))
+            self.ending = {"on": on, "at": at, "tail": tail, "score": score}
+            sure = "a clear" if score >= 1.0 else "a weak" if score < 0.6 else "a"
+            self._note(notes_mod.Note(f"the film ends on {sure} cadence at {at:.2f} s (was {asked:.2f} s; "
+                                      f"{_cadence.tonic_name(song.source)}, score {score:.2f}), then {tail:g} s of "
+                                      f"black while the music rings on", "end.cadence", at=at, was=asked,
+                                      score=score, tail=tail))
+            return self
+        finally:
+            if card is not None:
+                self.shots.append(card)
 
     # ------------------------------------------------------------ editing (0.1.4; see _edit)
 
@@ -1256,6 +1316,7 @@ class Timeline(Result):
                 **({"songs": [asdict(s) for s in self.songs]} if self.songs else {}),
                 **({"layers": [asdict(x) for x in self.layers]} if self.layers else {}),
                 **({"disclosure": dict(self.disclosure)} if self.disclosure else {}),
+                **({"ending": dict(self.ending)} if self.ending else {}),
                 "dissolves": {str(k): v for k, v in sorted(self.dissolves.items())},
                 "sound_effects": {k: list(v) for k, v in self.sound_effects.items()},
                 "sounds": [asdict(c) for c in self.cues],
