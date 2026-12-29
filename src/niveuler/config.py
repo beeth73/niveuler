@@ -55,11 +55,12 @@ def load_entries(path: Path, cls, what: str) -> dict:
 
 def write_text_atomic(path: Path, text: str) -> None:
     """Write a file in one step: a uniquely named temporary file beside it, then a rename, so readers never see
-    half a file and two writers never share a temporary name (review finding 16)."""
+    half a file and two writers never share a temporary name (review finding 16). The text is written as given:
+    Windows' text mode made the EDL's CR LF into CR CR LF (CI on Windows, 0.1.4)."""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = new_temp(path.parent, f".{path.name}.", ".part")
     try:
-        with open(tmp, "w", encoding="utf-8") as f:
+        with open(tmp, "w", encoding="utf-8", newline="") as f:
             f.write(text)
         os.replace(tmp, path)
     except BaseException:
