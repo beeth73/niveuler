@@ -127,6 +127,13 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
     if not isinstance(dis, dict):
         raise ValueError("dissolves must be an object")
     tl.dissolves = {int(k): _num(f"dissolve {k}", v, 0.0, 10.0, lo_open=True) for k, v in dis.items()}
+    trk = d.get("tracks", {})
+    if not isinstance(trk, dict) or len(trk) > 64 or not all(isinstance(v, dict) for v in trk.values()):
+        raise ValueError("tracks must be an object of track names to their settings")
+    for name, s in trk.items():
+        if set(s) - {"gain_db", "mute", "solo", "pan", "bus"}:
+            raise ValueError(f"track {name!r} has unknown setting(s) {sorted(set(s) - {'gain_db', 'mute', 'solo', 'pan', 'bus'})}")
+        tl.track(name, **s)
     fx = d.get("sound_effects", {})
     if not isinstance(fx, dict) or not all(isinstance(v, list) for v in fx.values()):
         raise ValueError("sound_effects must be an object of track names to lists of setting names")
@@ -158,6 +165,7 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
         raise ValueError(f"sounds must be a list of at most {MAX_SHOTS}")
     for i, raw in enumerate(cues, 1):
         c = check_cue(fields(Cue, raw, "sound"), f"sound {i}")
+        tl._sound_track(c.track)
         tl.cues.append(c)
     voices = d.get("narration", [])
     if not isinstance(voices, list) or len(voices) > 100:

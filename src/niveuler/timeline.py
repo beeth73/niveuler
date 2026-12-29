@@ -105,6 +105,7 @@ class Cue:
     seconds: float | None = None                # at most this long after the hit, faded out
     licence: str | None = None
     credit: str | None = None                   # how the credits name it (a made sound's model and prompt)
+    track: str = "effects"                      # the sound track it plays on (0.1.4: any track the cut has)
 
 
 @dataclass
@@ -242,7 +243,21 @@ def check_cue(c, what: str = "sound"):
         v = getattr(c, k)
         if v is not None and (not isinstance(v, str) or len(v) > 500):
             raise ValueError(f"{what}: {k} must be text of at most 500 characters")
+    c.track = track_name(c.track)
     return c
+
+
+TRACK_NAME = re.compile(r"[a-z][a-z0-9 _-]{0,31}")
+MAX_TRACKS = 32
+
+
+def track_name(name) -> str:
+    """A sound track's name, checked: lower-case letters first, then letters, digits, spaces, _ or -, at most 32
+    characters. "room" is the surround reverb's own stem, so no track takes it."""
+    if not isinstance(name, str) or not TRACK_NAME.fullmatch(name) or name == "room":
+        raise ValueError(f"a track name is 1 to 32 lower-case letters, digits, spaces, _ or -, starting with a "
+                         f"letter (not \"room\"), not {name!r}")
+    return name
 
 
 def check_voice(v, what: str = "narration"):
@@ -294,6 +309,7 @@ class Timeline(Result):
         self.edits: list = []                   # what each edit verb did, as notes, oldest first (0.1.4)
         self.lineage: dict | None = None        # the version this is, and the one it came from (0.1.4)
         self.conform: str | None = None         # "resample": clips at other frame rates are wanted so (0.1.4)
+        self.tracks: dict[str, dict] = {}       # sound tracks the cut adds or sets: gain_db, mute, solo, pan, bus (0.1.4)
 
     # ------------------------------------------------------------ building
 
@@ -803,7 +819,45 @@ class Timeline(Result):
         bars = self.bars if self.bars is not None else get().letterbox
         return (None if g is None or g.is_identity else g), (None if bars == "none" else bars)
 
-    SOUND_TRACKS = ("music", "dialogue", "clips", "effects")
+    SOUND_TRACKS = ("music", "dialogue", "clips", "effects", "audience")   # audience: applause, a hall (0.1.4)
+
+    def _sound_track(self, track: str) -> str:
+        if track in self.SOUND_TRACKS or track in self.tracks:
+            return track
+        raise ValueError(f"no sound track called {track!r}; this cut's tracks are "
+                         f"{', '.join([*self.SOUND_TRACKS, *self.tracks])} (tl.track(name) adds one)")
+
+    def track(self, name: str, *, gain_db: float | None = None, mute: bool | None = None, solo: bool | None = None,
+              pan=None, bus: str | None = None, effects=None) -> Timeline:
+        """Add a sound track to the cut, or set one (0.1.4): any number, each with its volume in dB, mute, solo (when
+        any track is soloed only soloed tracks play), `pan` (where in the room its sounds sit when they have no place
+        of their own: an angle or a name such as "rear left"), the `bus` (stem) it feeds, and `effects` (setting
+        names, as `tl.effects`). The cut's own tracks (music, dialogue, clips, effects, audience) take the same
+        settings. Unset arguments keep what the track had.
+
+            >>> tl.track("ambience", gain_db=-8, pan="rear", bus="effects")
+            >>> tl.sound("crickets.wav", 0.0, align="start", track="ambience")
+            >>> tl.track("music", solo=True)                 # listen to the song alone"""
+        name = track_name(name)
+        if name not in self.tracks and name not in self.SOUND_TRACKS and len(self.tracks) >= MAX_TRACKS:
+            raise ValueError(f"a cut has at most {MAX_TRACKS} tracks of its own")
+        t = dict(self.tracks.get(name, {}))
+        if gain_db is not None:
+            t["gain_db"] = _num("track gain_db", gain_db, -60.0, 24.0)
+        for k, v in (("mute", mute), ("solo", solo)):
+            if v is not None:
+                if not isinstance(v, bool):
+                    raise ValueError(f"{k} is true or false, not {v!r}")
+                t[k] = v
+        if pan is not None:
+            _check_pan(pan)
+            t["pan"] = _pan_value(pan)
+        if bus is not None:
+            t["bus"] = track_name(bus)
+        self.tracks[name] = t
+        if effects is not None:
+            self.effects(name, *([effects] if isinstance(effects, str) else effects))
+        return self
 
     def volume(self, track: str, times=(), gains_db=()) -> Timeline:
         """Volume automation on one of the cut's sound tracks ("music", "dialogue", "clips" or "effects"): gains in
@@ -811,8 +865,7 @@ class Timeline(Result):
         song under a moment that should be heard, as a mixer rides a fader. No times clears it.
 
             >>> tl.volume("music", [8.2, 8.5, 10.3, 10.8], [0, -8, -8, 0])     # the song steps back for 2 s"""
-        if track not in self.SOUND_TRACKS:
-            raise ValueError(f"no sound track called {track!r}; a cut's tracks are {', '.join(self.SOUND_TRACKS)}")
+        self._sound_track(track)
         ts, gs = list(times), list(gains_db)
         if not ts and not gs:
             self.levels.pop(track, None)
@@ -830,7 +883,7 @@ class Timeline(Result):
         return self
 
     def sound(self, source, at: float, *, gain_db: float = -6.0, pan=None, align: str = "attack",
-              seconds: float | None = None, licence: str | None = None, pack=None) -> Timeline:
+              seconds: float | None = None, licence: str | None = None, pack=None, track: str = "effects") -> Timeline:
         """A sound effect on the cut, placed so its hit lands `at` seconds into the film, on the "effects" track
         (0.1.3). `source` is a sound file, a row of a sound pack (with `pack=` the nl.sfx.register library it came
         from, whose licence it carries), or a sound made by nl.sfx.generate or foley.
@@ -841,6 +894,7 @@ class Timeline(Result):
           ([times], [angles]) for a sound that moves, times from the file's start; None keeps the file's channels.
         - `seconds`: keep at most this long after the hit (a long ambience), faded out.
         - `licence`: the sound's licence for the credits (a made sound or a pack row brings its own).
+        - `track`: the sound track it plays on: "effects" unless told, "audience", or one added with tl.track.
 
         >>> tl.sound("knock.wav", 4.0, pan="rear left").sound(whoosh, 9.5, align="peak", pan=([0, 2], [-90, 90]))
         >>> tl.effects("effects", "hall")                              # the effects in a hall
@@ -870,8 +924,9 @@ class Timeline(Result):
             credit = credit[:497] + "..."             # a long prompt still saves and loads (load allows 500)
         if licence is not None and (not isinstance(licence, str) or len(licence) > 500):
             raise ValueError("licence must be text of at most 500 characters")
+        self._sound_track(track)
         self.cues.append(check_cue(Cue(str(path.resolve()), at, gain_db, pan, align, round(offset, 4), seconds,
-                                       licence, credit)))
+                                       licence, credit, track)))
         return self
 
     def effects(self, track: str, *settings: str) -> Timeline:
@@ -880,8 +935,7 @@ class Timeline(Result):
         Names are `nl.dsp.SETTINGS` and `nl.dsp.ROOMS`; no names clears the track. A timeline holds names only, never
         raw FFmpeg filters, so a timeline file from someone else cannot run a filter of its choosing (D66)."""
         from . import dsp
-        if track not in self.SOUND_TRACKS:
-            raise ValueError(f"no sound track called {track!r}; a cut's tracks are {', '.join(self.SOUND_TRACKS)}")
+        self._sound_track(track)
         names = []
         for n in settings:
             if not isinstance(n, str):
@@ -920,6 +974,7 @@ class Timeline(Result):
                 "edits": [notes_mod.save(n) for n in self.edits],
                 **({"lineage": dict(self.lineage)} if self.lineage else {}),
                 **({"conform": self.conform} if self.conform else {}),
+                **({"tracks": {k: dict(v) for k, v in self.tracks.items()}} if self.tracks else {}),
                 "dissolves": {str(k): v for k, v in sorted(self.dissolves.items())},
                 "sound_effects": {k: list(v) for k, v in self.sound_effects.items()},
                 "sounds": [asdict(c) for c in self.cues],

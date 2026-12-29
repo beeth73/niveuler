@@ -201,7 +201,8 @@ def build_bus(tl):
         mix.place(x, 0.0, gain_db=tl.music.gain_db, fade_out=min(th.song_fade, tl.duration / 4), curve=curve,
                   label=Path(tl.music.source).name, track="music")
     for c in tl.cues:                                        # sound effects on the cut (0.1.3)
-        pan = c.pan if c.pan is None or isinstance(c.pan, (int, float, str)) else (c.pan[0], c.pan[1])
+        pan = c.pan if c.pan is not None else tl.tracks.get(c.track, {}).get("pan")   # the track's place (0.1.4)
+        pan = pan if pan is None or isinstance(pan, (int, float, str)) else (pan[0], pan[1])
         from ._probe import av_fields
         own = av_fields(Path(c.source)).get("channels") or 2
         x = audio.read(c.source, sr=mix.sr, dur=None if c.seconds is None else c.offset + c.seconds,
@@ -213,7 +214,7 @@ def build_bus(tl):
                             f"end of the cut and is cut off; move it earlier, shorten it (seconds=) or lengthen the cut")
         try:
             mix.place(x, c.at - c.offset, gain_db=c.gain_db, fade_out=0.05, label=Path(c.source).stem,
-                      source=c.credit or c.source, licence=c.licence, track="effects", pan=pan)
+                      source=c.credit or c.source, licence=c.licence, track=c.track, pan=pan)
         except ValueError:
             tl.notes.append(f"the sound {Path(c.source).name} at {c.at:.2f} s falls outside the cut; left out")
     fx = {k: list(v) for k, v in (("dialogue", get().dialogue_effects), ("music", get().music_effects)) if v}
@@ -224,6 +225,8 @@ def build_bus(tl):
     for track, (ts, gs) in tl.levels.items():                # volume automation on the cut's tracks (0.1.3)
         if track in mix.tracks:
             mix.track(track, automation=(ts, gs))
+    for track, s in tl.tracks.items():                       # each track's volume, mute, solo and bus (0.1.4)
+        mix.track(track, gain_db=s.get("gain_db"), mute=s.get("mute"), solo=s.get("solo"), bus=s.get("bus"))
     if tl.ambience:                                          # a room in the rear speakers (0.1.3)
         a = tl.ambience
         if not mix.room(a["level_db"], room=a["room"], tracks=a["tracks"]):

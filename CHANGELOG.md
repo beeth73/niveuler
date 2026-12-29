@@ -45,6 +45,10 @@ Work towards 0.1.4; its scope is in docs/project/ROADMAP.md.
 - CMX3600 EDL export: `tl.to_edl(path)` writes each shot as an event with its reel and its source timecode, the
   programme from 01:00:00:00, dissolves as CMX dissolves and the song as an audio event. What an EDL cannot hold is
   named in a note.
+- Any number of sound tracks: `tl.track("ambience", gain_db=-8, pan="rear", bus="effects")` adds a track or sets
+  one (volume, mute, solo, pan, bus, effects), and `tl.sound(..., track=...)` places a sound on it. `volume` and
+  `effects` take any track. A built-in `audience` track holds applause and a hall's sound (the sangeet natak
+  review).
 - `scripts/check.sh` runs what CI runs (lint, types, the suite with coverage, the strict docs build) before a
   push; `--fast` runs the quick tier.
 - The critic's dissolve finder reads its thresholds from `Rules`: `dissolve_min_s`, `dissolve_max_s`,
