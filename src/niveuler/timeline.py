@@ -1390,22 +1390,28 @@ class Timeline(Result):
             out.append(Title(t.words, t.at, secs, t.options, t.shot, t.within))
         return out, notes
 
-    def to_edl(self, path, *, name: str = "niveuler cut", overwrite: bool = False) -> Path:
+    def to_edl(self, path, *, name: str = "niveuler cut", overwrite: bool = False, handles: int = 0) -> Path:
         """Write the cut as a CMX3600 edit decision list (.edl), the plain text every editing system and online
         suite reads (0.1.4). Each shot is an event with its reel and its source in and out in the clip's own
         timecode; the programme starts at 01:00:00:00; dissolves are CMX dissolves and the song an audio event.
-        Same rules as save(). What an EDL cannot hold (titles, sound effects, narration) is named in a note.
+        The shots' own sound is on A2, split from the picture where the cut has J and L cuts; titles, sound effects
+        and narration are locators at their times. Same rules as save(). What an EDL cannot hold is named in a note.
+        `handles` (frames) widens each shot's source in and out as far as its clip allows, record times unchanged:
+        a list for pulling media, not for conforming (see _edl).
 
-            >>> tl.to_edl("cut.edl")"""
+            >>> tl.to_edl("cut.edl")
+            >>> tl.to_edl("pull.edl", handles=12)          # 12 frames either side, for consolidation"""
         from . import _edl
-        return _edl.write(self, path, name=name, overwrite=overwrite)
+        return _edl.write(self, path, name=name, overwrite=overwrite, handles=handles)
 
     @classmethod
     def from_otio(cls, path, *, size=None, fps: float | None = None, from_agent: bool = False) -> Timeline:
         """Read a cut from OpenTimelineIO (.otio), as DaVinci Resolve, Premiere and Avid write it, or niveuler's own
         `to_otio` (0.1.4). V1's clips become the shots, its dissolves the cut's dissolves, the first audio track's
-        one clip the song, and niveuler's own title tracks its titles. A cut that comes back unchanged loads whole
-        from the record niveuler wrote into it.
+        one clip the song, and niveuler's own title tracks its titles. A sound clip in sync with a shot is that
+        shot's own sound, and where it starts before or runs past the picture becomes a J or L cut. niveuler's own
+        markers bring their sound effects and narration back at the markers' times. A cut that comes back unchanged
+        loads whole from the record niveuler wrote into it.
 
         Whatever cannot be carried is said in a note, loudly, never dropped quietly: gaps (closed up), other
         transitions (made dissolves), clip effects and speed changes, markers, offline clips, other tracks.
@@ -1416,13 +1422,15 @@ class Timeline(Result):
         from . import _otio
         return _otio.read(cls, path, size=size, fps=fps, from_agent=from_agent)
 
-    def to_otio(self, path, *, name: str = "niveuler cut", overwrite: bool = False) -> Path:
+    def to_otio(self, path, *, name: str = "niveuler cut", overwrite: bool = False, handles: int = 0) -> Path:
         """Write the cut as an OpenTimelineIO file (.otio) for DaVinci Resolve and other editors (see _otio).
         Same rules as save(): never among originals; replaces an earlier .otio, other files only with overwrite.
-        OTIO carries no colour: a grade on the cut is written beside it as a .cube of the same name (load it on
-        the timeline's node in Resolve), and shots' own LUTs are listed in the notes."""
+        Shots, layers, titles, songs and the shots' own sound with their J and L cuts are carried; sound effects
+        and narration are timeline markers. OTIO carries no colour: a grade on the cut is written beside it as a
+        .cube of the same name (load it on the timeline's node in Resolve), and shots' own LUTs are listed in the
+        notes. `handles` (frames) goes into each clip's metadata, leaving the cut's timing alone (see _otio)."""
         from . import _otio
-        return _otio.to_otio(self, path, name=name, overwrite=overwrite)
+        return _otio.to_otio(self, path, name=name, overwrite=overwrite, handles=handles)
 
     def _mix(self, path: Path, ceiling_db: float | None = None, codec: str | None = None):
         from ._render import mix

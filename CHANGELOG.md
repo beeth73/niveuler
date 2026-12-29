@@ -86,6 +86,20 @@ Work towards 0.1.4; its scope is in docs/project/ROADMAP.md.
 - The critic's dissolve finder reads its thresholds from `Rules`: `dissolve_min_s`, `dissolve_max_s`,
   `dissolve_change`, `dissolve_hold` and `title_area`. They were fixed numbers set on one film (Moonlight), and are
   now named, checked and changeable for films unlike it.
+- J and L cuts in exports: `to_otio` puts the shots' own sound on audio tracks of its own, starting before or running
+  past each picture as the cut's `lead` and `tail` say (overlapping sounds on further tracks, as the render plays
+  them); `to_edl` writes it on A2 as split edits, cutting from one sound to the next where they would overlap, with
+  a note. `from_otio` reads a sound clip in sync with its shot as that shot's sound, so a picture trimmed apart from
+  its sound in Resolve comes back as a J or L cut.
+- Markers in exports: sound effects and narration are OTIO timeline markers at their times, and titles, sound
+  effects and narration are EDL locators (`* LOC:`). niveuler's own markers bring their sound back on reading; any
+  other marker is named in a note. A niveuler cut has no speed changes, so there is nothing to write as a time
+  warp or an M2 line.
+- Handles: `tl.to_edl(path, handles=12)` widens each shot's source in and out by up to 12 frames, as far as the clip
+  has them, record times unchanged, for pulling media; `tl.to_otio(path, handles=12)` writes them into each clip's
+  metadata, since widening an OTIO clip would move the cut. A note names the shots whose clips run out first.
+- Export notes are data: each part of a cut an OTIO or EDL file cannot hold is a note of kind `otio.left_out` or
+  `edl.left_out`, with `what` naming the part.
 
 ### Changed
 
