@@ -266,7 +266,7 @@ The deeper fixes the 0.1.3 code review left (listed under "Engineering left by t
 
 ### Must: time that follows the music and the performer
 
-- [ ] A changing tempo followed (from Later): beats per section, laya that speeds up, rubato
+- [x] A changing tempo followed (from Later): beats per section, laya that speeds up, rubato
 - [ ] A tempo map that follows the voice (`analyze(..., follow="voice")`), so a cut never lands inside a taan or a
       sung line, only on its landing
 - [ ] Cycles, not only beats: `analyze(..., system="hindustani")` gives one row per avartan with sam, khali, matra

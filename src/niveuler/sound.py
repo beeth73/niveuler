@@ -40,7 +40,7 @@ PULSE_MIN = 0.2
 # The same test inside 8 s windows (median over the song) reads higher on everything, so it has its own bar.
 # Measured (D50): non-music windows up to 0.114 (dense random hits); drifting or swung music 0.34 and up.
 PULSE_MIN_LOCAL = 0.25
-FORMAT = 9  # 9: harmony cuts look 0.6 s either side for the attack. 8: harmony changes as phrases when there is no beat (classical, ambient; 0.1.2). 7: pulse judged in windows, tempo changes kept. 6: no beats without a pulse. 5: curve has "busy" (onset density) for pacing. Bump whenever the analysis changes, so old cached maps are recomputed (D21)
+FORMAT = 10  # 10: a changing tempo followed beat by beat (0.1.4). 9: harmony cuts look 0.6 s either side for the attack. 8: harmony changes as phrases when there is no beat (classical, ambient; 0.1.2). 7: pulse judged in windows, tempo changes kept. 6: no beats without a pulse. 5: curve has "busy" (onset density) for pacing. Bump whenever the analysis changes, so old cached maps are recomputed (D21)
 
 
 # ---------------------------------------------------------------- analysis
@@ -125,14 +125,29 @@ def _windows(oe: np.ndarray, lo: float, hi: float, near: float, secs: float = 8.
     return out
 
 
-def _beats(oe: np.ndarray, period: float, tight: float = 100) -> np.ndarray:
-    """Ellis (2007) dynamic-programming beat tracker. Returns beat frames."""
+def _local_period(wins: list, n: int) -> np.ndarray | None:
+    """Each frame's beat period, from the windows' tempi (centre in s, bpm), held at the ends and interpolated
+    between; None when they agree within 6% (one tempo is then the better grid: windows jitter by a few per cent
+    on a steady song)."""
+    t = np.array([w[0] for w in wins]) * FPS
+    b = np.array([w[1] for w in wins])
+    if b.max() <= b.min() * 1.06:
+        return None
+    return 60 * FPS / np.interp(np.arange(n), t, b)
+
+
+def _beats(oe: np.ndarray, period, tight: float = 100) -> np.ndarray:
+    """Ellis (2007) dynamic-programming beat tracker. Returns beat frames. `period` is one beat period in frames,
+    or one for every frame (0.1.4): a tempo that changes by section or speeds up is followed beat by beat instead of
+    forced onto one grid."""
     n = len(oe)
-    if period <= 0 or n < 2 * period:
+    per = np.broadcast_to(np.asarray(period, np.float64), (n,)) if n else np.zeros(0)
+    if n == 0 or float(per.min()) <= 0 or n < 2 * float(per.mean()):
         return np.array([], int)
     score = oe.astype(np.float64).copy()
     back = np.full(n, -1)
     for i in range(n):
+        period = float(per[i])
         lo, hi = max(0, int(i - 2 * period)), int(i - period / 2)
         if hi <= lo:
             continue
@@ -141,7 +156,7 @@ def _beats(oe: np.ndarray, period: float, tight: float = 100) -> np.ndarray:
         j = int(np.argmax(score[prev] + pen))
         score[i] = oe[i] + score[prev[j]] + pen[j]
         back[i] = prev[j]
-    tail = int(2 * period)
+    tail = min(n, int(2 * float(per[-1])))
     i = int(np.argmax(score[-tail:])) + n - tail
     out = []
     while i >= 0:
@@ -271,7 +286,7 @@ class SongMap(Result):
         changes = ""
         if self.tempo_range:
             lo, hi = self.tempo_range
-            changes = f"\n  tempo changes between {lo:.0f} and {hi:.0f} BPM: beats follow {self.bpm:.0f}, so check cuts by eye"
+            changes = f"\n  tempo changes between {lo:.0f} and {hi:.0f} BPM: the beats follow it (0.1.4)"
         return (f"{Path(self.path).name}: {self.duration_s:.1f} s, {self.bpm:.1f} BPM, {len(self.beats)} beats, "
                 f"{len(self.bars)} bars{cached}{changes}\n"
                 f"  phrase changes: {at(self.phrases)}\n"
@@ -334,7 +349,11 @@ def analyze(path, *, bpm_range: tuple[float, float] = (70, 180)) -> SongMap:
         if not steady:                               # tempo wanders: track at the typical local one
             bpm = float(np.median([b for _, b, _ in strong]))
             period = 60 * FPS / bpm
-    bf = _beats(oe, period)
+    # a tempo that changes (by section, a laya speeding up) is followed: each frame's beat period from the windows
+    # around it, so the tracker bends with the music instead of holding the median (0.1.4)
+    local_period = _local_period(strong, len(oe)) if bpm > 0 and len(strong) >= 2 else None
+    bf = _beats(oe, local_period if local_period is not None else period,
+                tight=60 if local_period is not None else 100)
     beats: list = _refine(y, bf / FPS).round(3).tolist() if len(bf) else []
 
     bars: list = []

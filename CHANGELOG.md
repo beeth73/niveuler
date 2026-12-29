@@ -97,6 +97,10 @@ Work towards 0.1.4; its scope is in docs/project/ROADMAP.md.
   arriving home, best from the dominant; over a drone, the return to the tonic; the key from Krumhansl-Kessler
   profiles), moving the last shot by at most `reach` seconds, and lets the music ring on over `tail` seconds of
   black. A disclosure card stays last; the ending is saved; a note gives the key and the cadence's strength.
+- A changing tempo is followed: when the 8 s windows disagree by more than 6%, the beat tracker takes each
+  frame's own beat period from them, so sections at two tempi, a laya speeding up from 80 to 140 BPM and rubato of
+  plus or minus 12% all find every beat (synthetic clicks; before, 71% and 83%). A steady song is unchanged. The
+  song cache format is 10, so maps are measured again.
 - CI has a fast tier: lint, types and the tests not marked slow on one runner; the full matrix waits for it, so a
   red run shows within minutes.
 - `scripts/check.sh` runs what CI runs (lint, types, the suite with coverage, the strict docs build) before a
