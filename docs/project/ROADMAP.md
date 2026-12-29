@@ -426,7 +426,7 @@ The deeper fixes the 0.1.3 code review left (listed under "Engineering left by t
 
 ### Name and notebook
 
-- [ ] 0.1.4's name and a demo notebook on its theme; Moonlight rebuilt with 0.1.4
+- [x] 0.1.4's name and a demo notebook on its theme: *Indo-Gothic*, the Gothic Revival buildings of Bombay
 
 Not planned for 0.1.4: following objects, stabilisation, reframing, models on MLX and CUDA beyond masks and depth,
 and text to speech (`niveuler[voice]`, under Later).
