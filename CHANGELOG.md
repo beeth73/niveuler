@@ -37,6 +37,11 @@ Work towards 0.1.4; its scope is in docs/project/ROADMAP.md.
   drop-frame and not, 30, 48, 50, 59.94, 60), checked against the published drop-frame values. `nl.scan` reads each
   clip's `timecode`, `reel` and `camera`. `tl.add(clip, src_in=..., src_out=...)` places a clip by its own
   timecode. A clip at another frame rate is named in a note once, unless `tl.conform = "resample"`.
+- OpenTimelineIO import: `nl.Timeline.from_otio(path)` reads a cut from Resolve, Premiere, Avid or niveuler's own
+  export. V1's clips become shots, with its dissolves, the song and niveuler's title tracks. An unchanged round
+  trip loads whole from the record niveuler wrote into it. Gaps, other transitions, clip effects, markers, offline
+  clips and other tracks are each named in a note (`otio.*`). `from_agent=True` gates every path first; web URLs
+  are never fetched.
 - `scripts/check.sh` runs what CI runs (lint, types, the suite with coverage, the strict docs build) before a
   push; `--fast` runs the quick tier.
 - The critic's dissolve finder reads its thresholds from `Rules`: `dissolve_min_s`, `dissolve_max_s`,

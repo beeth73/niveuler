@@ -1062,6 +1062,22 @@ class Timeline(Result):
             out.append(Title(t.words, t.at, secs, t.options, t.shot, t.within))
         return out, notes
 
+    @classmethod
+    def from_otio(cls, path, *, size=None, fps: float | None = None, from_agent: bool = False) -> Timeline:
+        """Read a cut from OpenTimelineIO (.otio), as DaVinci Resolve, Premiere and Avid write it, or niveuler's own
+        `to_otio` (0.1.4). V1's clips become the shots, its dissolves the cut's dissolves, the first audio track's
+        one clip the song, and niveuler's own title tracks its titles. A cut that comes back unchanged loads whole
+        from the record niveuler wrote into it.
+
+        Whatever cannot be carried is said in a note, loudly, never dropped quietly: gaps (closed up), other
+        transitions (made dissolves), clip effects and speed changes, markers, offline clips, other tracks.
+        `from_agent=True` checks every path first, as `load` does. Files are read, never fetched from a URL.
+
+            >>> tl = nl.Timeline.from_otio("from-resolve.otio")
+            >>> print(tl.notes)                                   # what it could not carry"""
+        from . import _otio
+        return _otio.read(cls, path, size=size, fps=fps, from_agent=from_agent)
+
     def to_otio(self, path, *, name: str = "niveuler cut", overwrite: bool = False) -> Path:
         """Write the cut as an OpenTimelineIO file (.otio) for DaVinci Resolve and other editors (see _otio).
         Same rules as save(): never among originals; replaces an earlier .otio, other files only with overwrite.

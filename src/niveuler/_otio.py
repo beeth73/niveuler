@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 
 from . import text
+from .notes import Note
 
 
 def export(tl, path, *, name: str = "niveuler cut") -> Path:
@@ -115,3 +116,196 @@ def to_otio(tl, path, *, name: str = "niveuler cut", overwrite: bool = False) ->
     if tl.ambience:
         tl.notes.append("the room (tl.room) is not in the OTIO file; it is in the rendered cut's room stem")
     return out
+
+
+# ------------------------------------------------------------ reading (0.1.4)
+
+MAX_OTIO_BYTES = 50 * 1024 * 1024
+DISSOLVES = {"SMPTE_Dissolve", "dissolve", "Cross Dissolve", "cross dissolve"}
+
+
+def _seconds(rt) -> float | None:
+    if not isinstance(rt, dict):
+        return None
+    try:
+        rate, value = float(rt.get("rate") or 0), float(rt.get("value") or 0)
+    except (TypeError, ValueError):
+        return None
+    return value / rate if rate > 0 else None
+
+
+def _range(item) -> tuple[float, float] | None:
+    r = item.get("source_range")
+    if not isinstance(r, dict):
+        return None
+    a, d = _seconds(r.get("start_time")), _seconds(r.get("duration"))
+    return None if a is None or d is None else (a, d)
+
+
+def _rate_of(items) -> float | None:
+    for it in items:
+        r = it.get("source_range") if isinstance(it, dict) else None
+        if isinstance(r, dict) and isinstance(r.get("duration"), dict):
+            try:
+                rate = float(r["duration"].get("rate") or 0)
+            except (TypeError, ValueError):
+                continue
+            if rate > 0:
+                return rate
+    return None
+
+
+def _url(item) -> str | None:
+    """The file a clip plays: its active media reference, or the older single `media_reference`."""
+    from urllib.parse import unquote, urlparse
+    refs = item.get("media_references")
+    ref = refs.get(item.get("active_media_reference_key") or "DEFAULT_MEDIA") if isinstance(refs, dict) else None
+    if not isinstance(ref, dict):
+        ref = item.get("media_reference")
+    if not isinstance(ref, dict) or not str(ref.get("OTIO_SCHEMA", "")).startswith("ExternalReference"):
+        return None
+    url = ref.get("target_url")
+    if not isinstance(url, str) or not url:
+        return None
+    u = urlparse(url)
+    if u.scheme in ("", "file"):
+        return unquote(u.path if u.scheme else url)
+    return None                                   # http and others: never fetched
+
+
+def read(cls, path, *, size=None, fps=None, from_agent: bool = False):
+    """A Timeline from an OpenTimelineIO file (Resolve, Premiere, Avid, or niveuler's own export)."""
+    p = Path(path).expanduser()
+    if p.stat().st_size > MAX_OTIO_BYTES:
+        raise ValueError(f"{p.name} is over {MAX_OTIO_BYTES // 2**20} MB; that is not a timeline niveuler reads")
+    doc = json.loads(p.read_text(encoding="utf-8"))
+    if not isinstance(doc, dict) or not str(doc.get("OTIO_SCHEMA", "")).startswith("Timeline."):
+        raise ValueError(f"{p.name} is not an OpenTimelineIO timeline")
+    stack: dict = doc["tracks"] if isinstance(doc.get("tracks"), dict) else {}
+    tracks = [t for t in stack.get("children", []) if isinstance(t, dict)
+              and str(t.get("OTIO_SCHEMA", "")).startswith("Track.")]
+    video = [t for t in tracks if t.get("kind") == "Video"]
+    sound = [t for t in tracks if t.get("kind") == "Audio"]
+    if not video:
+        raise ValueError(f"{p.name} has no video track")
+    v1 = [it for it in video[0].get("children", []) if isinstance(it, dict)]
+    if len(v1) > 4 * 2000:
+        raise ValueError(f"{p.name} has more items than a cut holds")
+    clips = [(it, _url(it), _range(it)) for it in v1 if str(it.get("OTIO_SCHEMA", "")).startswith("Clip.")]
+    if from_agent:                                # every path first, before any file is opened
+        from . import config
+        others = [_url(it) for t in video[1:] + sound for it in t.get("children", []) if isinstance(it, dict)]
+        config.agent_gate([(f"clip {i}", u) for i, (_, u, _) in enumerate(clips, 1) if u] +
+                          [("a clip on another track", u) for u in others if u])
+    rate = fps or _rate_of(v1) or None
+    own = doc.get("metadata", {}).get("niveuler") if isinstance(doc.get("metadata"), dict) else None
+    if isinstance(own, dict) and _unchanged(own, clips):
+        tl = cls.load(own, from_agent=from_agent)
+        tl._note(Note(f"{p.name} came back unchanged, so niveuler's own record of the cut was loaded whole "
+                      "(titles, grade, sound and all)", "otio.unchanged"))
+        return tl
+    tl = cls(size=size, fps=rate)
+    said: dict[str, list[str]] = {}
+
+    def say(kind, words):
+        said.setdefault(kind, []).append(words)
+
+    t = 0.0
+    for it in v1:
+        schema = str(it.get("OTIO_SCHEMA", ""))
+        rng = _range(it)
+        if schema.startswith("Gap."):
+            if rng and rng[1] > 0:
+                say("gap", f"{rng[1]:.2f} s at {t:.2f} s")
+            continue
+        if schema.startswith("Transition."):
+            secs = (_seconds(it.get("in_offset")) or 0.0) + (_seconds(it.get("out_offset")) or 0.0)
+            kind = str(it.get("transition_type") or "")
+            if tl.shots and secs > 0:
+                tl.dissolves[len(tl.shots)] = round(min(secs, 10.0), 3)
+                if kind not in DISSOLVES:
+                    say("transition", f"a {kind or 'custom'} transition at {t:.2f} s became a dissolve")
+            continue
+        if not schema.startswith("Clip."):
+            say("other", f"a {schema.split('.')[0] or 'nameless'} item at {t:.2f} s")
+            continue
+        name = str(it.get("name") or "")
+        url = _url(it)
+        if url is None or rng is None:
+            say("offline", f"\"{name[:40]}\" at {t:.2f} s (no file niveuler can read)")
+            continue
+        for e in it.get("effects") or []:
+            if isinstance(e, dict):
+                say("effect", f"{str(e.get('OTIO_SCHEMA', 'effect')).split('.')[0]} on \"{name[:40]}\"")
+        if it.get("markers"):
+            say("marker", f"{len(it['markers'])} on \"{name[:40]}\"")
+        start, secs = rng
+        try:
+            tl.add(url, start=start, seconds=secs)
+        except (OSError, ValueError) as e:
+            say("offline", f"\"{name[:40]}\" at {t:.2f} s ({e})")
+            continue
+        got = tl.shots[-1].seconds
+        if got < secs - 0.02:
+            say("short", f"\"{name[:40]}\" has {got:.2f} s of the {secs:.2f} s asked")
+        t += got
+    if not tl.shots:
+        raise ValueError(f"{p.name}: none of its clips could be read" +
+                         (f" ({'; '.join(said.get('offline', [])[:3])})" if said.get("offline") else ""))
+    for k, track in enumerate(video[1:], 2):
+        items = [it for it in track.get("children", []) if isinstance(it, dict)]
+        at = 0.0
+        titles = 0
+        for it in items:
+            rng = _range(it)
+            name = str(it.get("name") or "")
+            if rng and str(it.get("OTIO_SCHEMA", "")).startswith("Clip.") and name.startswith("title: "):
+                try:
+                    tl.title(name[7:], at=at, seconds=rng[1])
+                    titles += 1
+                except ValueError as e:
+                    say("title", f"\"{name[7:47]}\" ({e})")
+            at += rng[1] if rng else 0.0
+        if len(items) > titles:
+            say("track", f"V{k} ({len(items) - titles} item(s))")
+    for k, track in enumerate(sound):
+        items = [it for it in track.get("children", []) if isinstance(it, dict)]
+        clips_a = [it for it in items if str(it.get("OTIO_SCHEMA", "")).startswith("Clip.")]
+        if k == 0 and len(clips_a) == 1 and tl.music is None and str(items[0].get("OTIO_SCHEMA", "")).startswith("Clip."):
+            url, rng = _url(clips_a[0]), _range(clips_a[0])
+            if url and rng:
+                try:
+                    tl.song(url, start=rng[0])
+                    continue
+                except (OSError, ValueError) as e:
+                    say("offline", f"the song \"{str(clips_a[0].get('name'))[:40]}\" ({e})")
+                    continue
+        if items:
+            say("track", f"A{k + 1} ({len(clips_a)} sound clip(s))")
+    words = {"gap": "gaps closed up (a niveuler cut runs shot to shot, so what follows moved earlier)",
+             "transition": "transitions changed", "other": "items niveuler does not know, left out",
+             "offline": "clips left out", "effect": "clip effects not carried (speed, freeze, colour)",
+             "marker": "markers not carried", "short": "clips shorter than the edit asked",
+             "title": "titles left out", "track": "tracks not carried"}
+    for kind, what in said.items():
+        tl._note(Note(f"from {p.name}: {len(what)} {words[kind]}: {'; '.join(what[:5])}"
+                      f"{' and more' if len(what) > 5 else ''}", f"otio.{kind}", count=len(what)))
+    tl.edits.append(Note(f"read {p.name}: {len(tl.shots)} shots, {tl.duration:.2f} s", "edit.otio_import"))
+    return tl
+
+
+def _unchanged(own: dict, clips) -> bool:
+    """Whether V1's clips are still niveuler's own shots, in order, each within a frame."""
+    shots = own.get("shots")
+    fps = own.get("fps") or 25
+    if not isinstance(shots, list) or len(shots) != len(clips):
+        return False
+    for s, (_, url, rng) in zip(shots, clips):
+        if not isinstance(s, dict) or url is None or rng is None:
+            return False
+        if Path(url).name != Path(str(s.get("source", ""))).name:
+            return False
+        start = 0.0 if s.get("still") else float(s.get("start") or 0)
+        if abs(rng[1] - float(s.get("seconds") or 0)) > 1.5 / fps or abs(rng[0] - start) > 1.5 / fps:
+            return False
+    return True
