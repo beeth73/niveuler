@@ -168,47 +168,65 @@ A 60-second explainer cut with niveuler, and every gap it shows fixed in the lib
 ## 0.1.4 (planned, scope agreed 2026-12-29): one large release
 
 Its name and demo notebook are still to be chosen, and the theme is kept from the planning on purpose, so nothing
-is tuned to flatter one demo. Once it is known, the notebook may lead only to fixes logged as found by it. As with
+is tuned to flatter one demo; once it is known, the notebook may lead only to fixes logged as found by it. As with
 0.1.3, one release with no versions in between, and nothing released without the maintainer's go.
 
-The plan was revised after an outside review (2026-12-29) found the largest gap: a cut cannot be changed once made,
-and an agent can propose a cut but never revise one. Editing comes first now; layers, masks and Blender build on it.
+The plan was read before building by an outside engineering reviewer, a creative, and six craft traditions (anime
+and manga, European auteur cinema, NYFA and Los Angeles, Broadway, Marathi cinema, Marathi sangeet natak). What each
+asked for is in [CRAFT_REVIEWS](CRAFT_REVIEWS.md). The maintainer chose to take all of it into 0.1.4. It is the
+largest release so far, so the tiers matter: a slip drops "could" items, never quality, and nothing ships half done.
 
 ### How 0.1.4 is judged
 
 - [ ] A fixed test set that knows nothing about the theme: 40 to 60 public-domain or openly licensed clips, photos
       and sounds chosen for difficulty (backlit faces, hair against sky, crowds, animals, water, night, shaky
-      portrait phone video, text in frame, wind on a voice), with sources and licences recorded
+      portrait phone video, text in frame, wind on a voice), and from more than one tradition: a sung voice with
+      harmonium and tabla, an unaccompanied alaap, a live hall with applause, an archival transfer, Devanagari in
+      the frame, a stage performance, drawn animation; sources and licences recorded
 - [ ] Pass criteria for each feature written before it is built, measured on the whole set before and after
-- [ ] Reference frames for each visual feature at fixed times, compared by SSIM within a stated tolerance, so
-      "looks right" is never the test (QA's "visual regression tests" gap closes)
-- [ ] Reviewers who have not seen the theme check each feature on the test set before the notebook exists
-- [ ] Must, should and could: a slip drops "could" items, never quality
+- [ ] Reference frames for each visual feature at fixed times, compared by SSIM within a stated tolerance
+- [ ] Reviewers who have not seen the theme, from the craft traditions above, check each feature on the test set
+- [ ] Must, should and could
 
-### Must: trust (from a creative's review, 2026-12-29)
+### Must: trust
 
-What would make an editor stop trusting niveuler, turned into rules every feature keeps:
-
-- [ ] Nothing changes that was not asked for: no automatic grade, stabilisation, sky or depth move; every change
-      is in a plan, and the manifest marks edits that alter what was filmed
-- [ ] Frame-accurate: every time can be given and nudged in frames (`frames=`, `tl.nudge(cut, frames=-2)`), and a
-      cut lands on the frame asked for
-- [ ] The critic objects and never forbids: any note can be silenced with a reason (`tl.accept(note, "why")`),
-      which is kept in the timeline and the manifest
-- [ ] Notes ranked, the one that matters most first, short enough to read in thirty seconds
-- [ ] Recipes leave room: the same material never comes out the same just because the recipe is; defaults differ
-      from film to film where taste decides, and every choice can be overridden
+- [ ] Same inputs, same film: the same material and choices give the same film frame for frame, on any machine
+      within stated tolerances; variety comes only from a seed the person sees, printed in the notes and manifest
+- [ ] Nothing changes that was not asked for: no automatic grade, stabilisation, sky, depth move, trim of "dead air"
+      or time-stretch; every change is in a plan, and the manifest marks edits that alter what was filmed
+- [ ] What is not real is disclosed in the film: `tl.disclose()` adds an end card listing generated sound, altered
+      pictures and restoration, as well as the manifest
+- [ ] Frame-accurate: times given and nudged in frames, or in seconds+koma at a sheet's rate (`tl.nudge(cut,
+      frames=-2)`), stored as frames, never drifting a frame from float seconds
+- [ ] The critic objects and never forbids: any note silenced with a reason (`tl.accept(note, "why")`), kept in the
+      timeline and manifest; notes ranked, short, with measurable reasons ("camera motion is still 40% of its
+      peak", never "the feeling has not landed"), each naming the tradition its rule comes from
+- [ ] Cleanups show what they took away (a "removed" stem to listen to) and are tested on drones, harmonium,
+      breaths, consonants and applause
+- [ ] Dynamics kept: a quiet film or a live hall is not pushed to a platform loudness unless asked; the critic
+      notes what a loudness target would do to attacks and soft passages
 
 ### Must: editing
 
-- [ ] Edit verbs on a timeline: `remove`, `move`, `trim`, `split`, `replace`, `swap`, `insert`; each leaves a note,
-      and the cut stays valid (song timing, titles, cues and dissolves follow or are reported)
-- [ ] `tl.diff(other)`: what changed between two cuts, shot by shot, as a table and in words
-- [ ] An `edit_cut` agent tool: a saved timeline and a list of changes give a new timeline, the diff and a fresh
-      `review()`, so an agent can propose, critique and revise; and a tool that renders a draft into its output
-      folder through a plan, so an agent can look at what it made
-- [ ] A shot cache with fingerprints: measure a render first, then re-render only what changed (a changed shot in
-      seconds, not the whole film in minutes)
+- [ ] Edit verbs: `remove`, `move`, `trim`, `split`, `replace`, `swap`, `insert`; each leaves a note, and song timing,
+      titles, cues and dissolves follow or are reported
+- [ ] `tl.diff(other)` as a table and as notes an editor can paste into an email
+- [ ] Versions with lineage: `tl.save()` names versions (`trip_v013_2026-12-29`), records the parent, and gives the
+      change list between any two
+- [ ] An `edit_cut` agent tool (a saved timeline and changes give a new timeline, the diff and a fresh review) and a
+      tool that renders a draft through a plan, so an agent can propose, look, critique and revise
+- [ ] A shot cache with fingerprints, after measuring a render: a changed shot re-renders in seconds
+- [ ] Cut by transcript words: `tl.cut_words(transcript, keep=..., protect_pauses=True)`; breaths and pauses in the
+      word table; a removed pause over a threshold is named in a note
+- [ ] Timecode and frame rates: source timecode, reel and camera read by `nl.scan`; `src_in=`/`src_out=` in
+      timecode; 23.976, 24, 25, 29.97 drop-frame and 30 kept apart, refused when mixed without a stated conform
+
+### Must: round trips
+
+- [ ] OTIO import: a cut from Resolve, Premiere or Avid comes in as a timeline, and anything niveuler cannot carry
+      is a loud, blocking note, never dropped silently
+- [ ] Export carries everything it can (layers, J and L cuts, speed, markers), and refuses or warns for the rest
+- [ ] CMX3600 EDL with handles
 
 ### Must: foundations
 
@@ -223,110 +241,175 @@ The deeper fixes the 0.1.3 code review left (listed under "Engineering left by t
 
 ### Must: layers
 
-- [ ] Any number of named sound tracks (`tl.track("ambience", gain_db=..., pan=...)`), each with volume, pan,
-      effects, mute, solo and automation; `tl.sound(..., track=)`; stems, 5.1/7.1 and binaural follow them
-- [ ] More than one song, in sequence or overlapping, with a crossfade (the crossfade helper from Later)
-- [ ] Picture layers above the main row (`tl.layer(source, at=, seconds=)`), ordered, each with position, scale,
-      crop, rotation, opacity and keyframes: picture-in-picture, split screens, a logo, a photo over video
-- [ ] Blend modes normal, screen and multiply, in 16-bit colour, so blends neither band nor shift colour
-- [ ] The critic notes a layer outside the frame and a layer over a title or the safe area; OTIO export carries
-      layers as tracks
+- [ ] Any number of named sound tracks (`tl.track("ambience", ...)`), each with volume, pan, effects, mute, solo
+      and automation; an `audience` track kind that cleanup and ducking leave alone
+- [ ] More than one song, in sequence or overlapping, with a crossfade on a harmony change or a cycle's end
+- [ ] Picture layers (`tl.layer(...)`) with position, scale, crop, rotation, opacity and keyframes
+- [ ] Blend modes normal, screen, add, multiply, lighten, darken, overlay, soft light, difference, in 16-bit colour
+- [ ] The rule "effects only add light" becomes "nothing changes what was filmed without a manifest entry", so
+      passes that take light away (a vignette, a shadow level) are allowed and recorded
+- [ ] The critic notes a layer outside the frame, over a title or the safe area, and a blend that crushes or clips;
+      OTIO export carries layers as tracks
 
-### Should: speed, cleanup and motion
+### Must: time that follows the music and the performer
 
-- [ ] Speed: `tl.add(clip, speed=0.5)`, ramps by keyframe, `freeze=`, `reverse=`; sound kept in pitch or muted,
-      with a note
-- [ ] Sound cleanup with no model: denoise and wind settings in `nl.dsp` (FFmpeg's `afftdn`, and `arnndn` if its
-      model files' licences allow), and the critic notes hiss or rumble it hears
-- [ ] Cut by transcript words (from Later): `tl.cut_words(transcript, keep=...)`, built on the word table
-      `speech.transcribe` already gives, so an agent edits words, not times
-- [ ] Still motion: `pan`, `pull` (out) and a focus point from `nl.picture.focus`, beside `push` and `none`
+- [ ] A changing tempo followed (from Later): beats per section, laya that speeds up, rubato
+- [ ] A tempo map that follows the voice (`analyze(..., follow="voice")`), so a cut never lands inside a taan or a
+      sung line, only on its landing
+- [ ] Cycles, not only beats: `analyze(..., system="hindustani")` gives one row per avartan with sam, khali, matra
+      count and laya, with its confidence; below a threshold it asks ("16 matras at 0.92: teentaal?"), and it never
+      names a raga or tala it is unsure of; `snap="sam"`, `snap="khali"`
+- [ ] Alaap and other music with no pulse cut on held notes after a resolution (`snap="nyas"`), never at even
+      intervals because no beat was found
+- [ ] Tihais found, and the third landing treated as the strongest cut; no title or dissolve across one unless asked
+- [ ] Endings: `tl.end(on="cadence")` on a resolving chord, or on the sam and the return to the tonic, with the tail
+      over black
 
-### Should: the craft of a cut (from a creative's review, 2026-12-29)
+### Should: the craft of a cut
 
-Built on what niveuler already measures (beats, harmony changes, loudness, focus); no model needed:
+- [ ] Breath and duration: `tl.hold(shot, until="spent")` proposes a cut when movement, light and sound inside the
+      shot die down; `tl.breathe()`; `tl.rhythm()` draws shot lengths against the music's energy, per act; long
+      takes are never flagged as too long unless asked
+- [ ] Ma: a declared hold (`tl.hold(shot, koma=48)`) the critic recognises and leaves alone
+- [ ] Sound that leads: proposed J and L cuts, `tl.prelap()`; chosen silence as room tone; `tl.cut_sound(to=
+      "silence")`; silence a few frames before an impact; a note when music covers the whole film
+- [ ] Montage as collision: an "illustration" note when picture and music always agree, `snap="against"`, and
+      `tl.kuleshov(shot, neighbours=[...])`
+- [ ] Transitions proposed, never chosen: `transition="motivated"` gives a list with a reason for each cut, applied
+      only when accepted
+- [ ] Titles with restraint: on a held note, in the frame's empty part, off the film's peak
+- [ ] Cutting the music to the picture: drop a bar, extend a phrase, crossfaded on the harmony or the cycle
+- [ ] Named sound moves: a drop-out before the swell, a rising drone, all but one sound ducked
+- [ ] Speed (`speed=`, ramps, `freeze=`, `reverse=`), timed to the music, sound kept in pitch or muted, with a
+      note; never applied to a performance unasked
+- [ ] Sound cleanup with no model (denoise, wind), showing what it removed
+- [ ] A colour story: a strip of each shot's colour, `tl.grade(arc=[...])`, the shot that breaks the palette named
+- [ ] Match cuts: `lib.nl.rhymes(shot)`, shots that share a shape, a movement or a colour mass
+- [ ] Page turns: `tl.reveal(shot)` shortens the shots before a reveal and holds it
+- [ ] The intensity curve: a drawn line of the film's intensity that niveuler follows in shots, pace, silences,
+      music level and colour, saying where the footage cannot reach it
 
-- [ ] Breath: the critic notes a cut that leaves while the picture is still moving or the feeling has not landed
-      ("cut 6 leaves while the light is still moving; hold 1.2 s"); `tl.breathe(shot, after=)` and `tl.rhythm()`,
-      shot lengths drawn against the music's energy, to see where a film rushes and where it sags
-- [ ] Sound that leads: proposed J and L cuts ("the sea in shot 5 could come in 14 frames early"), `tl.prelap()`;
-      chosen silence as room tone, not digital black (`tl.silence(at=, seconds=)`), and the critic telling a
-      chosen silence from a dropout
-- [ ] Endings: `tl.end(on="cadence", hold_black=3)`: the last picture lands on the final resolving chord and the
-      reverb plays out over black; the critic notes a picture that ends before the music resolves
-- [ ] Motivated transitions: `transition="motivated"` picks each cut and says why (a dissolve where time passes, a
-      hard cut on a chord change, a cut on action where motion continues), any of them overridden
-- [ ] Titles with restraint: a title arrives on a held note, not on a cut, sits in the empty part of the frame
-      (the reverse of `picture.focus`) and leaves before the film's peak, which the critic notes if covered
+### Should: the performance
+
+- [ ] Cues anchored to a word, a breath, a downbeat or the sam (`tl.cue("title out", on=tl.word("forgive"),
+      frames=-3)`), which move when the edit moves them; `tl.cue_sheet()` prints the prompt book
+- [ ] Light as a state across shots, faded over a count (`tl.look_state("night", from_=cue, fade="8 count")`)
+- [ ] A pada inside spoken drama (`tl.pada()`): music between dialogue, treated as each
+- [ ] Renditions: once-more repeats the critic knows were wanted; the same piece from two nights aligned
+      (`nl.sound.align`) and woven line by line, the manifest saying which night each line came from
+- [ ] Acts, intervals, curtain calls and chapters; never a cut into a bow; applause never flagged as noise;
+      chapter markers in the delivered file; long nights rendered through the cache
+- [ ] Multicam: `nl.multicam([wide, mid, close], sync="audio")`, angles changing over one continuous sound that is
+      never edited; the accompanists never cropped out as background
+- [ ] Takes side by side by transcript (`nl.takes(folder, script=...)`) for a person to choose; no "best take" by
+      a score
+- [ ] Jugalbandi: `tl.answer(voice_shots, instrument_shots)` cuts to whoever is sounding
+- [ ] A performance-integrity report for each performer: lines cut inside, pauses shortened, takes joined mid-line
+- [ ] Self-tapes: `nl.selftape()` and checks (reader louder than the actor, room echo, eye-line, length)
+- [ ] Call the film like a show: every event a cue with a standby, and each review returned as a stage manager's
+      show report
+
+### Should: the pipeline
+
+- [ ] Selects and stringouts: ranges inside clips with ratings and tags (`lib.nl.select(...)`), `stringout(by=)`
+- [ ] Sync by waveform: `nl.sync(video_folder, audio_folder)`, with a report of what did not match
+- [ ] Turnovers: `tl.turnover("color", handles=12)` and for sound (WAVs with handles, a guide track, a change list);
+      stems with M&E (`mne=True`) and textless versions
+- [ ] Client notes: `tl.notes_import("client_v3.csv")`, each note open, addressed or declined with a reason
+- [ ] Delivery to a spec: `tl.deliver(spec=...)` with slate, bars and tone, black, textless, captions and a QC sheet
+- [ ] A music cue sheet (`tl.cue_sheet(kind="music")`)
+- [ ] Captions checked (reading rate, line length, minimum time, never across a cut), WebVTT and SCC
+- [ ] A/B openers (`tl.variants(open=[...])`) and a note on an empty first three seconds
+- [ ] `niveuler dailies ./day03 --to resolve`: synced clips, proxies, bins by scene and tag, transcripts and a selects
+      stringout ready in the morning, with a log of what failed
+
+### Should: the plan as a sheet, and the vow
+
+- [ ] The konte and timesheet as source of truth: `tl.konte()` prints each cut as a row (number, thumbnail, camera,
+      action, sound, seconds+koma); `nl.from_konte("konte.csv")` builds the film from a sheet a person or an agent
+      wrote; one changed cell re-renders one cut
+- [ ] The vow: `nl.vow("no generated sound", "no shot under 4 s", ...)` binds every builder, agent tool and recipe;
+      the critic polices it; the manifest certifies the film kept it or lists each break with its reason; vows
+      saved, named and shared
+
+### Should: words and scripts
+
+- [ ] Two-script subtitles (`langs=["mr","en"], stack=True`): Marathi above, English below, matched visual weight,
+      line breaks that never split a conjunct or strand a matra, Marathi names never romanised unasked
+- [ ] Mixed Marathi-English speech transcribed as spoken
+- [ ] Verses timed by tapping (`tl.verses("text.txt", sync="tap")`), broken by verse line, held until the singer
+      resolves, never over a face; sung text never presented from machine transcription as the text
+
+### Should: the archive
+
+- [ ] Restoration recorded as restoration: speed and tonic correction for transfers (`nl.archive.pitch`), gentle
+      denoise that keeps drones and organ; nothing invented (no colourising, no made-up frequencies) unasked and
+      undisclosed
+- [ ] Photographs: captions and dates off the image like a museum label, provenance fields (date, transfer,
+      holder), `order="year"` from captions when there is no EXIF, no glossy "cinematic" look on old prints
+- [ ] Consent: a consent column in the media table; the critic notes a face without consent in an export
 
 ### Should: foreground and background
 
-- [ ] Masks without a model: luma and colour keys (a green screen), shapes with soft edges, keyframed, a mask from
-      a still image
-- [ ] Subject masks from a model, run through ONNX Runtime with the best engine on each machine (its own CPU
-      engine everywhere, OpenVINO on Intel, Core ML on a Mac, CUDA on NVIDIA, MIGraphX on AMD GPUs), at low
-      resolution with edges refined at full size, threads per physical core, INT8 only where it passes the
-      test set. Automatic matting candidates: BiRefNet (MIT), MODNet (Apache-2.0); SAM 2.1 (Apache-2.0) when the
-      person points at the subject. Downloaded only with the person's go; each export's licence checked against
-      its source weights
-- [ ] A benchmark before choosing: three models on each engine, on the test set: edge quality, flicker between
-      frames, seconds per frame
-- [ ] Engines measured against each other: one mask fixture on CPU, Core ML and CUDA, with the per-pixel
-      difference held within a tolerance in the tests, as the compute rule asks
+- [ ] Masks without a model: luma and colour keys, shapes with soft edges, keyframed, a mask from a still
+- [ ] Subject masks from a model on ONNX Runtime with the best engine per machine (its own CPU engine, OpenVINO,
+      Core ML, CUDA, MIGraphX), low resolution with edges refined at full size, INT8 only where it passes the test
+      set; candidates BiRefNet (MIT), MODNet (Apache-2.0), SAM 2.1 (Apache-2.0) when the person points; downloaded
+      only with the person's go; each export's licence checked against its source weights
+- [ ] A benchmark first (three models, each engine, the test set: edges, flicker, seconds per frame), and engines
+      measured against each other within a tolerance
 - [ ] What masks are for: a title behind the subject, a background blurred, replaced or graded apart, a selective
-      grade
-- [ ] Masks cached and recorded in the manifest: model, version, engine, precision and the model's licence, which
-      also goes in the credits
+      grade, a double exposure inside a silhouette (`tl.double_exposure(a, b)`)
+- [ ] Masks cached and recorded in the manifest (model, version, engine, precision, licence; the licence also in
+      the credits); smart crop never cuts off hands or accompanists
 
-### Should: Blender
+### Should: pictures with depth and Blender
 
-- [ ] A shared scene base: `nl.scene(recipe)` returns a plan with the camera path, lights, objects, the Blender
-      version and a cache key; recorded in the manifest; Eevee, one render at a time, heat watched
-- [ ] The gallery walk on it (`tl.gallery(...)`): photos hung as framed objects under spotlights and a camera
-      walking past, from a folder or a list of shots
-- [ ] Blender tested: a minimum version pinned, the recipe JSON tested without Blender in CI, and a manual or
-      nightly job that renders the recipes
+- [ ] The multiplane (BOOK): foreground levels of a still cut with shape masks and slid faster than the
+      background (`tl.book(shot, levels=[...], speeds=[...])`): parallax with no model
+- [ ] Camera slides across a still in whole-pixel steps, on twos when asked, with named slow-in and slow-out
+      (`tl.slide(shot, path=[...], koma=72, on=2, tame=(12, 8))`), so brushwork never shimmers; `pan`, `pull` and a
+      focus point work the same way; artworks get no motion by default
+- [ ] Compositing passes: diffusion on highlights, a para gradient, a shadow level; flare only when tied to a light
+      in the picture and moving with the camera; never laid across a whole film by a recipe
+- [ ] A shared Blender scene base: `nl.scene(recipe)` returns a plan with camera, lights, objects, the Blender
+      version and a cache key; Eevee, one render at a time, heat watched; recipes tested without Blender in CI, a
+      minimum version pinned, and a manual or nightly job that renders them
+- [ ] 3D titles on the scene base, lit with the scene, behind the subject when masked
+- [ ] Photos with depth (2.5D) on the scene base, from a depth model (Depth Anything V2 Small, Apache-2.0, to
+      check), small moves that never tear
 - [ ] The 0.1.4 demo notebook uses Blender, which Moonlight did not
 
 ### Could
 
-- [ ] OTIO import (from Later), so a cut can go to Resolve and back; the base for "Bridges to other editors"
-- [ ] Compute step 1: `niveuler doctor` reports Apple Silicon, NVIDIA, AMD or Intel GPUs, cores and memory; drafts
-      encode on the hardware (VideoToolbox, NVENC); masters keep the software encoder
+- [ ] The gallery walk on the scene base, only where the pictures stay whole and unprojected (four of six craft
+      reviews found it turns pictures into props; the multiplane goes into the picture instead)
+- [ ] Compute step 1: `niveuler doctor` reports GPUs, cores and memory; drafts encode on the hardware; plans state
+      time and memory once profiling has real numbers
 
 ### Every example runs for a newcomer
 
-- [ ] An example clip with speech, so `nl.subtitle` can be seen working
-- [ ] An example graded pair and a short finished film, so the README's `drift` and `review` lines run as written
-- [ ] A missing input file is a clear `FileNotFoundError`, not FFmpeg's bare message
+- [ ] Example clips with speech and with Hindustani music, a graded pair and a short finished film, so every
+      README and tutorial line runs as written
+- [ ] A missing input file is a clear `FileNotFoundError`
 - [ ] The "Sound for every room" example says how to deliver at the cinema theme's 24 fps
-- [ ] `niveuler doctor` says, feature by feature, which 0.1.4 features this machine can run and what is missing
-- [ ] The documentation site published (GitHub Pages) before 0.1.4 adds more, so the README can get shorter
+- [ ] `niveuler doctor` says, feature by feature, which features this machine can run and what is missing
+- [ ] The documentation site published (GitHub Pages), so the README can get shorter
 
 ### Open to others
 
-- [ ] Good-first issues opened for layers, blend modes and Blender recipes, so contributors can join
+- [ ] Good-first issues for layers, blend modes, Blender recipes and test-set clips
 
 ### Name and notebook
 
 - [ ] 0.1.4's name and a demo notebook on its theme; Moonlight rebuilt with 0.1.4
 
-### Moved to 0.1.5 by the reviews
-
-From the creative's review: a colour story across the film (`tl.grade(arc=[...])`, the critic naming the shot that
-breaks the palette), match cuts (`lib.nl.rhymes(shot)`), named sound moves (a drop-out before the swell, a
-rising drone) and speed timed to the music; and its dream, drawing the film's intensity as a curve that
-niveuler follows, saying where the footage cannot reach it (the headline idea for 0.1.5). Photos with depth
-(2.5D: a model, masks and Blender at once, the riskiest mix), 3D titles (on the scene base),
-double exposure (needs masks and blends both working), the overlay, soft light, difference, lighten and darken
-blends, the critic's crush and clip check for layers, and plans that state time and memory (once profiling has
-real numbers). Not planned before 0.1.5 either: models on MLX and CUDA beyond masks, following objects,
-stabilisation, reframing, and text to speech (`niveuler[voice]`, under Later).
+Not planned for 0.1.4: following objects, stabilisation, reframing, models on MLX and CUDA beyond masks and depth,
+and text to speech (`niveuler[voice]`, under Later).
 
 ## Later
 
-- [ ] Follow a changing tempo: beats per section, not one tempo per song (D50 notes the change; it does not yet follow it)
-- [ ] FCPXML export (OTIO import moved to 0.1.4)
+- [ ] FCPXML export (OTIO import is in 0.1.4)
 - [ ] Resolve adapter: conform, render and read back through Resolve's scripting (today it is only detected)
 - [ ] Source plugins, off by default: yt-dlp and others into `incoming/` only, with source and licence recorded (today yt-dlp is only detected)
 - [ ] Dates from file names, for screenshots and chat images
