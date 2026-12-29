@@ -99,3 +99,30 @@ def test_mixed_rates_are_said_once_unless_wanted(tmp_path, needs_x264):
     quiet.conform = "resample"
     assert not of(quiet.add(a).notes, "rate.mixed")
     assert nl.Timeline.load(quiet.to_dict()).conform == "resample"
+
+
+def test_a_cut_is_written_as_a_cmx3600_edl(tmp_path, needs_x264):
+    import niveuler as nl
+    (tmp_path / "src").mkdir()
+    clip = _clip(tmp_path / "src" / "a.mov", 25, "10:00:00:00", "A003-x")
+    photo = nl.example("photo")
+    tl = nl.Timeline(size=(320, 180), fps=25)
+    tl.add(photo, seconds=2).add(clip, src_in="10:00:01:00", src_out="10:00:03:00")
+    tl.dissolve([1], seconds=0.48)
+    tl.song(nl.example("song"))
+    tl.title("Hi", shot=1)
+    path = tl.to_edl(tmp_path / "cut.edl")
+    text = path.read_bytes().decode()
+    assert "\r\n" in text
+    rows = [ln.split() for ln in text.splitlines() if ln[:3].isdigit()]
+    assert text.startswith("TITLE: niveuler cut\r\nFCM: NON-DROP FRAME")
+    assert rows[0][1:4] == ["AX", "V", "C"] and rows[0][4:] == ["00:00:00:00", "00:00:02:00", "01:00:00:00",
+                                                                  "01:00:02:00"]
+    assert rows[1][2:4] == ["V", "C"] and rows[1][4] == rows[1][5] == "00:00:02:00"      # the outgoing, held
+    assert rows[2][1:5] == ["A003X", "V", "D", "012"]                                     # 0.48 s = 12 frames
+    assert rows[2][5:] == ["10:00:01:00", "10:00:03:00", "01:00:02:00", "01:00:04:00"]
+    assert rows[3][2] == "A" and rows[3][7] == "01:00:04:00"
+    assert "FROM CLIP NAME: a.mov" in text
+    assert any("title" in n for n in tl.notes)
+    with pytest.raises(ValueError, match="timecode rate"):
+        nl.Timeline(size=(320, 180), fps=27).add(photo, seconds=1).to_edl(tmp_path / "bad.edl")

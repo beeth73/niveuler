@@ -228,7 +228,8 @@ largest release so far, so the tiers matter: a slip drops "could" items, never q
 - [x] OTIO import: a cut from Resolve, Premiere or Avid comes in as a timeline, and anything niveuler cannot carry
       is a loud, blocking note, never dropped silently
 - [ ] Export carries everything it can (layers, J and L cuts, speed, markers), and refuses or warns for the rest
-- [ ] CMX3600 EDL with handles
+- [x] CMX3600 EDL (`tl.to_edl`)
+- [ ] Handles: extra frames either side of each shot for an online conform or media consolidation
 
 ### Must: foundations
 

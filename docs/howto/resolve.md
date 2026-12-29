@@ -50,3 +50,11 @@ note, never dropped quietly:
 - other tracks.
 
 A timeline saved with `tl.save("cut.json")` stays the record of the cut.
+
+## An edit decision list
+
+For an online suite or an archive, `tl.to_edl("cut.edl")` writes the cut as a CMX3600 EDL. Each shot is an event
+with its reel and its source in and out in the clip's own timecode. The programme starts at 01:00:00:00, and
+dissolves and the song are events too. Titles, sound effects and narration are named in a note, since an EDL
+holds cuts only.
+

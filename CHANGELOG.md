@@ -42,6 +42,9 @@ Work towards 0.1.4; its scope is in docs/project/ROADMAP.md.
   trip loads whole from the record niveuler wrote into it. Gaps, other transitions, clip effects, markers, offline
   clips and other tracks are each named in a note (`otio.*`). `from_agent=True` gates every path first; web URLs
   are never fetched.
+- CMX3600 EDL export: `tl.to_edl(path)` writes each shot as an event with its reel and its source timecode, the
+  programme from 01:00:00:00, dissolves as CMX dissolves and the song as an audio event. What an EDL cannot hold is
+  named in a note.
 - `scripts/check.sh` runs what CI runs (lint, types, the suite with coverage, the strict docs build) before a
   push; `--fast` runs the quick tier.
 - The critic's dissolve finder reads its thresholds from `Rules`: `dissolve_min_s`, `dissolve_max_s`,

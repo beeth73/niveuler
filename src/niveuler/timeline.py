@@ -1062,6 +1062,16 @@ class Timeline(Result):
             out.append(Title(t.words, t.at, secs, t.options, t.shot, t.within))
         return out, notes
 
+    def to_edl(self, path, *, name: str = "niveuler cut", overwrite: bool = False) -> Path:
+        """Write the cut as a CMX3600 edit decision list (.edl), the plain text every editing system and online
+        suite reads (0.1.4). Each shot is an event with its reel and its source in and out in the clip's own
+        timecode; the programme starts at 01:00:00:00; dissolves are CMX dissolves and the song an audio event.
+        Same rules as save(). What an EDL cannot hold (titles, sound effects, narration) is named in a note.
+
+            >>> tl.to_edl("cut.edl")"""
+        from . import _edl
+        return _edl.write(self, path, name=name, overwrite=overwrite)
+
     @classmethod
     def from_otio(cls, path, *, size=None, fps: float | None = None, from_agent: bool = False) -> Timeline:
         """Read a cut from OpenTimelineIO (.otio), as DaVinci Resolve, Premiere and Avid write it, or niveuler's own
