@@ -249,6 +249,11 @@ and recipes; your own fonts and Google Fonts; any size and any common format, wi
 - The README's first cut is made for YouTube with its title kept on the first shot, so its review has nothing to look at.
 
 ### Fixed
+- With several songs, `snap` follows whichever song is heard: each offers its points from the middle of its
+  crossfade in to the middle of the next one's (cuts under the second song had followed the first).
+- A key is said with honest confidence: the margin over the runner-up, not the best score, so a relative major and
+  minor that are close read "D minor or F major (unsure, 0.41)" instead of "sure 0.96". A voice-following map no
+  longer offers a cut twice where a line's landing sits beside a grid point.
 - Beat times kept their clock: the refinement read its 22-sample blocks as whole milliseconds, so beats ran
   0.2% early (about 0.4 s by three minutes, where it could then miss or snap to the wrong hit). Now within 2 ms
   over three minutes of clicks. The song cache format is 11.

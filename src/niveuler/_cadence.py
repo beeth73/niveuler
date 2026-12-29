@@ -30,8 +30,10 @@ def _chroma(path) -> tuple[np.ndarray, float]:
 
 
 def key(C: np.ndarray) -> tuple[int, str, float]:
-    """The song's tonic (pitch class, 0 = A), mode and confidence (the best profile's correlation less the
-    runner-up's, scaled to 0 to 1)."""
+    """The song's tonic (pitch class, 0 = A), mode and confidence: the best profile's correlation less the
+    runner-up's, times 4, so 0.25 ahead is sure (1.0). A relative major and minor share their notes, so they are
+    often close: the margin, not the best score, says how far to trust it (0.1.4: a 1904 aria read as D minor at
+    0.88 with F major at 0.78 was said to be 0.96 sure)."""
     m = C.mean(0)
     scores = []
     for mode, prof in (("major", MAJOR), ("minor", MINOR)):
@@ -39,7 +41,7 @@ def key(C: np.ndarray) -> tuple[int, str, float]:
             scores.append((float(np.corrcoef(m, np.roll(prof, k))[0, 1]), k, mode))
     scores.sort(reverse=True)
     (best, k, mode), second = scores[0], scores[1][0]
-    return k, mode, float(np.clip((best - second) * 5 + max(best, 0) * 0.5, 0, 1))
+    return k, mode, float(np.clip((best - second) * 4, 0, 1))
 
 
 def _triad(root: int, mode: str) -> np.ndarray:
@@ -70,5 +72,10 @@ def cadences(path, points: list[float]) -> list[tuple[float, float]]:
 
 def tonic_name(path) -> str:
     """The song's key in words, e.g. "C major (sure 0.82)"."""
-    k, mode, conf = key(_chroma(path)[0])
-    return f"{NAMES[k]} {mode} (sure {conf:.2f})"
+    C = _chroma(path)[0]
+    k, mode, conf = key(C)
+    if conf >= 0.6:
+        return f"{NAMES[k]} {mode} (sure {conf:.2f})"
+    rel = (k + 3) % 12 if mode == "minor" else (k - 3) % 12        # the relative key, which shares its notes
+    other = "major" if mode == "minor" else "minor"
+    return f"{NAMES[k]} {mode} or {NAMES[rel]} {other} (unsure, {conf:.2f})"

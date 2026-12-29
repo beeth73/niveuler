@@ -646,10 +646,20 @@ class Timeline(Result):
             self._tala = tala
             grid, prefer, reach, why = _tala.snap_grid(self, to, tala)
         else:
-            m = sound.analyze(self.music.source, follow=follow)
-            grid = np.array({"beat": m.beats, "bar": m.bars, "phrase": m.phrases}[to]) - self.music.start
+            # each song offers its points while it is the one heard: from the middle of its own crossfade in to the
+            # middle of the next one's (0.1.4: with several songs, cuts under the second followed the first)
+            playing = [self.music, *sorted(self.songs, key=lambda s: s.at)]
+            pts, any_beats = [], False
+            for i, so in enumerate(playing):
+                m = sound.analyze(so.source, follow=follow)
+                any_beats = any_beats or bool(m.beats)
+                lo = so.at + so.fade / 2 if i else 0.0
+                hi = playing[i + 1].at + playing[i + 1].fade / 2 if i + 1 < len(playing) else float("inf")
+                at = np.array({"beat": m.beats, "bar": m.bars, "phrase": m.phrases}[to]) - so.start + so.at
+                pts.append(at[(at > lo) & (at < hi)])
+            grid = np.sort(np.concatenate(pts)) if pts else np.zeros(0)
             grid = grid[grid > 0]
-            why = "no steady beat was found in it" if not m.beats else f"it has no {to}s after {self.music.start:.1f} s"
+            why = "no steady beat was found in it" if not any_beats else f"it has no {to}s after {self.music.start:.1f} s"
         if len(grid) == 0:
             self._note(f"cuts left where they were: {why}")
             return self

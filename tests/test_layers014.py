@@ -317,3 +317,22 @@ def test_otio_carries_layers_and_songs_as_tracks(tmp_path):
     assert any("metadata" in n for n in tl.notes)
     back = nl.Timeline.from_otio(out)
     assert back.layers == tl.layers and [s.at for s in back.songs] == [2.0]
+
+
+@needs_ffmpeg
+def test_snap_follows_whichever_song_is_heard(tmp_path):
+    from niveuler import sound
+    a, b = nl.example("song", seconds=30), nl.example("song", seconds=24)
+    tl = nl.Timeline(size=(160, 90), fps=25)
+    for _ in range(12):
+        tl.add(nl.example("photo"), seconds=3.3)
+    tl.song(a).song(b, at=18.0, crossfade=2.0, on="beat")
+    tl.snap("beat")
+    second = tl.songs[0]
+    beats_b = np.array(sound.analyze(b).beats) - second.start + second.at
+    beats_a = np.array(sound.analyze(a).beats) - tl.music.start
+    for c in tl.cuts():
+        if c > second.at + second.fade:
+            assert np.min(np.abs(beats_b - c)) < 1e-6
+        elif c < second.at:
+            assert np.min(np.abs(beats_a - c)) < 1e-6

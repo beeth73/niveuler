@@ -84,6 +84,7 @@ def inside(t: float, spans: list[tuple[float, float]], margin: float = 0.05) -> 
 
 def follow(grid: list[float], spans: list[tuple[float, float]]) -> list[float]:
     """The grid with every point inside a line removed and each line's landing added: the cut points a voice
-    allows."""
-    keep = [g for g in grid if not inside(g, spans)]
-    return sorted({round(x, 3) for x in keep + [b for _, b in spans]})
+    allows; a landing replaces any grid point within 0.25 s of it, so no cut is offered twice."""
+    lands = [round(b, 3) for _, b in spans]
+    keep = [round(g, 3) for g in grid if not inside(g, spans) and all(abs(g - b) > 0.25 for b in lands)]
+    return sorted(set(keep + lands))                       # a landing stands in for any grid point within 0.25 s
