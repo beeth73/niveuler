@@ -66,6 +66,8 @@ class Theme:
                                        # or smart (cropped round its subject: a face, text, the busiest detail; 0.1.3)
     still_motion: str = "none"         # stills: none (held), or push (a slow 6% push-in, so photos breathe; 0.1.2)
     trim_borders: bool = False         # cut a plain black or white mount from stills (scans, museum photos; 0.1.2)
+    shot_cache: bool = True            # keep a long cut's lossless pieces, so after an edit only changed pieces
+                                       # render again; the film is the same either way (0.1.4)
     look: str | None = None            # a built-in nl.grade look on every cut, e.g. "warm film" (0.1.3)
     letterbox: str | None = None       # bars to a shape on every cut, e.g. "2.39" (0.1.3)
     photo_seconds: float = 3.0         # how long a still stays on screen in a timeline

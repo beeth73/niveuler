@@ -19,6 +19,7 @@ installed font raises MissingFont naming the script, instead of drawing empty bo
 """
 from __future__ import annotations
 
+import functools
 import hashlib
 import os
 import unicodedata
@@ -514,3 +515,22 @@ def burn_plan(video, subtitles, output, *, size: int | None = None, language: st
     plan.steps.append(Step(f"draw {len(cues)} cues ({size} px, outlined), encode once to {out.suffix}", [str(out)],
                            est_seconds=info["dur"] * 0.6, run=run))
     return plan
+
+
+def title_box(words: str, frame: tuple[int, int], options) -> tuple[int, int, int, int] | None:
+    """Where a title's ink falls in the frame, (x0, y0, x1, y1), or None for an empty card (0.1.4: the critic asked
+    this by drawing the card again for every layer it checked; now each title is drawn once and remembered)."""
+    key = tuple(sorted(dict(options).items(), key=lambda kv: kv[0]))
+    try:
+        hash(key)
+    except TypeError:                                       # an option given as a list: drawn, not remembered
+        return _title_box.__wrapped__(words, tuple(frame), key)
+    return _title_box(words, tuple(frame), key)
+
+
+@functools.lru_cache(maxsize=256)
+def _title_box(words, frame, options):
+    import numpy as np
+    a = np.asarray(card(words, frame=frame, **dict(options)))[..., 3]
+    ys, xs = np.nonzero(a > 32)
+    return None if not len(xs) else (int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1)

@@ -101,6 +101,10 @@ Work towards 0.1.4; its scope is in docs/project/ROADMAP.md.
   frame's own beat period from them, so sections at two tempi, a laya speeding up from 80 to 140 BPM and rubato of
   plus or minus 12% all find every beat (synthetic clicks; before, 71% and 83%). A steady song is unchanged. The
   song cache format is 10, so maps are measured again.
+- Shared helpers: one parser for FFmpeg's loudness summary (where there were four), one keyframe check for pan,
+  layers and volume automation, title positions drawn once and remembered for the critic, binaural sound with one
+  forward FFT per block for both ears (about twice as fast), and stems scaled only when read or written. The
+  `repeats` frames that smart fit could share are left for 0.1.5: they are measured at different times.
 - CI has a fast tier: lint, types and the tests not marked slow on one runner; the full matrix waits for it, so a
   red run shows within minutes.
 - `scripts/check.sh` runs what CI runs (lint, types, the suite with coverage, the strict docs build) before a
@@ -122,6 +126,13 @@ Work towards 0.1.4; its scope is in docs/project/ROADMAP.md.
   metadata, since widening an OTIO clip would move the cut. A note names the shots whose clips run out first.
 - Export notes are data: each part of a cut an OTIO or EDL file cannot hold is a note of kind `otio.left_out` or
   `edl.left_out`, with `what` naming the part.
+- A shot cache: a long cut's lossless pieces are kept, each named by a fingerprint of the FFmpeg command that made
+  it (files by path, size and modification time, the FFmpeg build, a format number), so a render after an edit makes
+  only the pieces round the change. The film is byte for byte the one made without it. A piece now ends where a
+  shot of its own allows (4 to 12 shots), so an inserted or removed shot does not move every later piece. A note says
+  how many shots came from the cache; `nl.set_theme(shot_cache=False)` turns it off and `NIVEULER_SHOT_CACHE_GB`
+  (8 by default) limits it. On a 16 GB laptop a 30-shot 720p cut made 3 to 3.5 s of pieces uncached, none when
+  rendered again and 1.2 to 1.6 s with one shot replaced; the final encode and check are not cached.
 
 ### Changed
 

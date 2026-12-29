@@ -218,7 +218,9 @@ largest release so far, so the tiers matter: a slip drops "could" items, never q
       change list between any two
 - [x] An `edit_cut` agent tool (a saved timeline and changes give a new timeline, the diff and a fresh review) and a
       tool that renders a draft through a plan, so an agent can propose, look, critique and revise
-- [ ] A shot cache with fingerprints, after measuring a render: a changed shot re-renders in seconds
+- [x] A shot cache with fingerprints, after measuring a render: a changed shot re-renders in seconds
+      (done as: the lossless pieces of a cut over 24 shots are cached; a shorter cut is one graph and renders
+      whole; the finished film's encode and check are never cached; numbers in docs/howto/export.md)
 - [x] Cut by transcript words: `tl.cut_words(transcript, keep=..., protect_pauses=True)`; breaths and pauses in the
       word table; a removed pause over a threshold is named in a note
 - [x] Timecode and frame rates: source timecode, reel and camera read by `nl.scan`; `src_in=`/`src_out=` in
@@ -250,8 +252,9 @@ The deeper fixes the 0.1.3 code review left (listed under "Engineering left by t
 - [x] The critic's dissolve thresholds in `Rules`
 - [x] The critic told where the cut's own dissolves are, so it need not guess them
 - [x] Fewer decodes in `review`, one probe per source, a peak correction that re-limits
-- [ ] The small shared helpers (keyframe checks, the ebur128 parser, title positions); binaural with one forward
+- [x] The small shared helpers (keyframe checks, the ebur128 parser, title positions); binaural with one forward
       FFT per block; shared frames for smart fit and `repeats`; stems scaled when written
+      (done, except the shared frames for smart fit and `repeats`, which sample different times: moved to 0.1.5)
 
 ### Must: layers
 

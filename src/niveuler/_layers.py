@@ -284,7 +284,6 @@ def _box(x: Layer, t: float, frame: tuple[int, int]) -> tuple[float, float, floa
 def placement_notes(tl, frame: tuple[int, int]) -> list[str]:
     """A layer over a title while the title shows (judged by the title's own drawn text), and a still layer that
     reaches past the action-safe area without bleeding off the frame, as a logo set a little too near the edge."""
-    import numpy as np
 
     from . import text
     from .notes import Note
@@ -304,15 +303,14 @@ def placement_notes(tl, frame: tuple[int, int]) -> list[str]:
             a0, a1 = max(x.at, ti.at), min(x.at + x.seconds, ti.at + ti.seconds)
             if a1 <= a0 or faint:
                 continue
-            img = np.asarray(text.card(ti.words, frame=(W, H), **dict(ti.options)))[..., 3]
-            ys, xs = np.nonzero(img > 32)
-            if not len(xs):
+            ink = text.title_box(ti.words, (W, H), ti.options)
+            if ink is None:
                 continue
             bb = _box(x, (a0 + a1) / 2 - x.at, frame) if moving else b
             if bb is None:
                 continue
             l_, t_, r_, b_ = bb
-            if l_ < xs.max() and r_ > xs.min() and t_ < ys.max() and b_ > ys.min():
+            if l_ < ink[2] - 1 and r_ > ink[0] and t_ < ink[3] - 1 and b_ > ink[1]:
                 out.append(Note(f"the layer {name} sits behind the title \"{ti.words[:40]}\" from {a0:.1f} s to "
                                 f"{a1:.1f} s; the title stays on top, but check it still reads",
                                 "layer.over_title", layer=name, title=ti.words[:40]))
