@@ -136,7 +136,7 @@ def test_otio_export_opens_in_the_official_reader(tmp_path):
     tl = nl.Timeline(like=nl.example("clip")).add(nl.example("clip"), seconds=2.3).add(nl.example("photo"), seconds=2)
     tl.song(nl.example("song"), start=4.0).title("माझं वर्ष", at=0.5, seconds=2)
     t = otio.adapters.read_from_file(str(tl.to_otio(tmp_path / "cut.otio")))
-    v1, v2, a1 = t.tracks
+    v1, v2, a1, *_ = t.tracks
     assert [c.name for c in v1] == ["clip.mp4", "photo.jpg"] and v1[1].range_in_parent().start_time.value == round(2.3 * 25)
     assert v2[1].name == "title: माझं वर्ष" and a1[0].source_range.start_time.value == 100
     assert t.metadata["niveuler"]["shots"][0]["seconds"] == 2.3

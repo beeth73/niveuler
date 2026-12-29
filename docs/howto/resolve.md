@@ -5,7 +5,7 @@ a converter) open as a timeline pointing at your original files.
 
 ## Export
 
-It needs the `opentimelineio` package (`pip install opentimelineio`).
+niveuler writes and reads the OTIO JSON itself, so no extra package is needed.
 
 ```{code-block} python
 import niveuler as nl
