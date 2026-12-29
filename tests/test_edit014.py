@@ -158,3 +158,20 @@ def test_an_edited_cut_renders(tmp_path):
     p = tl.plan(tmp_path / "edited.mp4", draft=True).apply()
     info = nl.picture.info(tmp_path / "edited.mp4")
     assert info["seconds"] == pytest.approx(tl.duration, abs=0.1) and p.applied
+
+
+def test_an_agent_cut_is_gated_in_one_pass_before_any_file_opens(tmp_path, monkeypatch):
+    """Every path an agent gives is checked first, together, and refused with one exception naming each (0.1.4)."""
+    from niveuler import config, grade
+    opened = []
+    monkeypatch.setattr(grade, "read_cube", lambda p: opened.append(p))
+    monkeypatch.setenv("NIVEULER_MEDIA_ROOTS", str(nl.example("folder")))
+    d = nl.Timeline(size=(320, 180)).add(nl.example("photo"), seconds=2).to_dict()
+    d["shots"][0]["lut"] = str(tmp_path / "secret.cube")
+    d["song"] = {"source": str(tmp_path / "song.wav"), "start": 0, "gain_db": 0}
+    d["narration"] = [{"source": str(tmp_path / "voice.wav"), "at": 0, "start": 0, "seconds": None, "gain_db": 0}]
+    with pytest.raises(config.Refused) as e:
+        nl.Timeline.load(d, from_agent=True)
+    words = str(e.value)
+    assert "shot 1's LUT" in words and "the song" in words and "narration 1" in words and not opened
+    assert isinstance(e.value, PermissionError) and isinstance(e.value, ValueError)   # old handlers still catch it

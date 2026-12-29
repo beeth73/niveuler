@@ -232,7 +232,7 @@ largest release so far, so the tiers matter: a slip drops "could" items, never q
 
 The deeper fixes the 0.1.3 code review left (listed under "Engineering left by the 0.1.3 code review" below):
 
-- [ ] `Timeline.load` goes through the builders; every path an agent gives is checked in one pass, one exception
+- [x] `Timeline.load` shares the builders' checks; every path an agent gives is checked in one pass, one exception
 - [x] A plan carries the theme it was made under
 - [x] One codec table for films and sound files alike (`_codec.py`; picture codecs keep theirs in `effects`)
 - [x] `timeline.py` split by job: loading in `_load.py`, review in `_review.py`, export in `_export.py`, OTIO in

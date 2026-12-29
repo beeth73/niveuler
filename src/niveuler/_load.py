@@ -23,11 +23,11 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
         Song,
         Title,
         Voice,
-        _check_pan,
         _check_song_start,
         _num,
-        _pan_value,
         _title_options,
+        check_cue,
+        check_voice,
     )
     if isinstance(path_or_dict, dict):
         d = path_or_dict
@@ -37,6 +37,9 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
         d = json.loads(Path(path_or_dict).expanduser().read_text(encoding="utf-8"))
     if not isinstance(d, dict):
         raise ValueError("a timeline must be a JSON object")
+    if from_agent:                  # every path first, in one pass, before any file is opened (0.1.4)
+        from . import config
+        config.agent_gate(_agent_paths(d))
 
     def fields(cls_, raw, what):
         import dataclasses
@@ -74,11 +77,6 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
             from . import grade
             if not isinstance(s.lut, str):
                 raise ValueError(f"shot {i}: lut must be a path to a .cube file")
-            if from_agent:                              # refused before the file is opened at all
-                from . import config
-                ok, why = config.allowed_for_agents(s.lut)
-                if not ok:
-                    raise PermissionError(f"an agent may not use the LUT {s.lut}: {why}")
             grade.read_cube(s.lut)
     if len({s.id for s in shots}) < len(shots):
         raise ValueError("two shots share an id; each shot's id must be its own")
@@ -100,12 +98,6 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
     if music is not None:
         music.start = _num("song start", music.start, 0.0, MAX_AT)
         music.gain_db = _num("song gain_db", music.gain_db, -60.0, 24.0)
-    if from_agent:                                      # before any file is looked at, so an error never
-        from . import config  # tells an agent what exists outside its folders
-        for src in [s.source for s in shots] + ([music.source] if music else []):
-            ok, why = config.allowed_for_agents(src)
-            if not ok:
-                raise ValueError(f"refused: {why}")
     if music is not None and Path(music.source).is_file():
         _check_song_start(music)
     tl.shots, tl.titles, tl.music = shots, titles, music
@@ -140,11 +132,6 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
         for k in ("strength", "exposure", "contrast", "saturation", "warmth", "tint"):
             if g.get(k) is not None and (isinstance(g[k], bool) or not isinstance(g[k], (int, float))):
                 raise ValueError(f"grade {k} must be a number")
-        if from_agent and isinstance(g.get("lut"), str):
-            from . import config
-            ok, why = config.allowed_for_agents(g["lut"])
-            if not ok:
-                raise PermissionError(f"an agent may not use the LUT {g['lut']}: {why}")
         tl.grade(**g)
     if d.get("letterbox") is not None:
         tl.letterbox(d["letterbox"])
@@ -158,45 +145,13 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
     if not isinstance(cues, list) or len(cues) > MAX_SHOTS:
         raise ValueError(f"sounds must be a list of at most {MAX_SHOTS}")
     for i, raw in enumerate(cues, 1):
-        c = fields(Cue, raw, "sound")
-        if not isinstance(c.source, str):
-            raise ValueError(f"sound {i}: source must be a path")
-        c.at = _num(f"sound {i} at", c.at, 0.0, MAX_AT)
-        c.gain_db = _num(f"sound {i} gain_db", c.gain_db, -60.0, 24.0)
-        c.offset = _num(f"sound {i} offset", c.offset, 0.0, MAX_SECONDS)
-        if c.seconds is not None:
-            c.seconds = _num(f"sound {i} seconds", c.seconds, 0.0, MAX_SECONDS, lo_open=True)
-        if c.align not in ("attack", "peak", "start"):
-            raise ValueError(f"sound {i}: align must be attack, peak or start")
-        _check_pan(c.pan)
-        c.pan = _pan_value(c.pan)
-        for k in ("licence", "credit"):
-            v = getattr(c, k)
-            if v is not None and (not isinstance(v, str) or len(v) > 500):
-                raise ValueError(f"sound {i}: {k} must be text of at most 500 characters")
-        if from_agent:
-            from . import config
-            ok, why = config.allowed_for_agents(c.source)
-            if not ok:
-                raise PermissionError(f"an agent may not use the sound {c.source}: {why}")
+        c = check_cue(fields(Cue, raw, "sound"), f"sound {i}")
         tl.cues.append(c)
     voices = d.get("narration", [])
     if not isinstance(voices, list) or len(voices) > 100:
         raise ValueError("narration must be a list of at most 100")
     for i, raw in enumerate(voices, 1):
-        v = fields(Voice, raw, "narration")
-        if not isinstance(v.source, str):
-            raise ValueError(f"narration {i}: source must be a path")
-        v.at = _num(f"narration {i} at", v.at, 0.0, MAX_AT)
-        v.start = _num(f"narration {i} start", v.start, 0.0, MAX_AT)
-        v.gain_db = _num(f"narration {i} gain_db", v.gain_db, -60.0, 24.0)
-        if v.seconds is not None:
-            v.seconds = _num(f"narration {i} seconds", v.seconds, 0.0, MAX_SECONDS * 6, lo_open=True)
-        if from_agent:
-            from . import config
-            ok, why = config.allowed_for_agents(v.source)
-            if not ok:
-                raise PermissionError(f"an agent may not use the voice {v.source}: {why}")
+        v = check_voice(fields(Voice, raw, "narration"), f"narration {i}")
         tl.voices.append(v)
     caps = d.get("captions", [])
     if not isinstance(caps, list) or len(caps) > 5000:
@@ -213,11 +168,29 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
             raise ValueError("room must be an object of level_db, room and tracks")
         tl.room(amb.get("level_db", -18.0), room=amb.get("room", "hall"),
                 tracks=tuple(amb.get("tracks", ("music", "effects"))))
-    if from_agent:
+    if from_agent:                  # the LUTs as the grade resolved them (a look's name to its file), once more
         from . import config
-        luts = [s.lut for s in shots if s.lut] + ([tl.grading.lut] if tl.grading is not None and tl.grading.lut else [])
-        for lut in luts:
-            ok, why = config.allowed_for_agents(lut)
-            if not ok:
-                raise PermissionError(f"an agent may not use the LUT {lut}: {why}")
+        config.agent_gate([("a LUT", s.lut) for s in shots if s.lut] +
+                          ([("the grade's LUT", tl.grading.lut)] if tl.grading is not None and tl.grading.lut else []))
     return tl
+
+
+def _agent_paths(d: dict) -> list[tuple[str, str]]:
+    """Every path in a timeline's JSON, named for the error: shots and their LUTs, the song, the grade's LUT,
+    sound effects and narration. Anything that is not text is left to the field checks, which refuse it."""
+    out: list[tuple[str, object]] = []
+
+    def rows(key):
+        v = d.get(key)
+        return [r for r in v if isinstance(r, dict)] if isinstance(v, list) else []
+
+    for i, s in enumerate(rows("shots"), 1):
+        out += [(f"shot {i}", s.get("source")), (f"shot {i}'s LUT", s.get("lut"))]
+    song, grade = d.get("song"), d.get("grade")
+    if isinstance(song, dict):
+        out.append(("the song", song.get("source")))
+    if isinstance(grade, dict):
+        out.append(("the grade's LUT", grade.get("lut")))
+    out += [(f"sound {i}", c.get("source")) for i, c in enumerate(rows("sounds"), 1)]
+    out += [(f"narration {i}", v.get("source")) for i, v in enumerate(rows("narration"), 1)]
+    return [(what, str(p)) for what, p in out if isinstance(p, str)]

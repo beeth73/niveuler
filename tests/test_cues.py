@@ -70,7 +70,7 @@ def test_an_agent_may_not_place_a_sound_outside_its_folders(tmp_path, knock, mon
     monkeypatch.setenv("NIVEULER_MEDIA_ROOTS", str(nl.example("folder")))   # not the test folders, this once
     d = tl.to_dict()
     d["shots"] = []
-    with pytest.raises(PermissionError, match="may not use the sound"):
+    with pytest.raises(PermissionError, match="sound 1"):
         nl.Timeline.load(d, from_agent=True)
 
 

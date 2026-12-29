@@ -189,6 +189,24 @@ def set_media_roots(folders) -> list[Path]:
     return roots
 
 
+class Refused(PermissionError, ValueError):
+    """A path an agent gave that it may not use (0.1.4: one exception for every such path). It is both a
+    PermissionError and a ValueError, so code written for either before 0.1.4 still catches it."""
+
+
+def agent_gate(paths) -> None:
+    """Check every path an agent gave, all before any file is opened, and raise one Refused naming each path it
+    may not use, so an error never tells an agent what exists outside its folders."""
+    refused = []
+    for what, path in paths:
+        ok, why = allowed_for_agents(path)
+        if not ok:
+            refused.append(f"{what}: {why}")
+    if refused:
+        more = f" (and {len(refused) - 10} more)" if len(refused) > 10 else ""
+        raise Refused("refused: " + "; ".join(refused[:10]) + more)
+
+
 def allowed_for_agents(path) -> tuple[bool, str]:
     """Whether an agent may read `path`: inside a media root, and not inside a hidden folder or the home
     folder's Library (keys, mail, browser data live there). Letter case is ignored where the file

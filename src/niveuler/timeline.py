@@ -224,6 +224,39 @@ def _check_song_start(music) -> None:
                          f"{dur:.1f} s long: choose a start before {dur:.1f} s")
 
 
+def check_cue(c, what: str = "sound"):
+    """A sound effect's fields checked and made plain, the same for Timeline.sound and a loaded cut (0.1.4: they
+    were checked by two copies of this). Returns the Cue."""
+    if not isinstance(c.source, str):
+        raise ValueError(f"{what}: source must be a path")
+    c.at = _num(f"{what} at", c.at, 0.0, MAX_AT)
+    c.gain_db = _num(f"{what} gain_db", c.gain_db, -60.0, 24.0)
+    c.offset = _num(f"{what} offset", c.offset, 0.0, MAX_SECONDS)
+    if c.seconds is not None:
+        c.seconds = _num(f"{what} seconds", c.seconds, 0.0, MAX_SECONDS, lo_open=True)
+    if c.align not in ("attack", "peak", "start"):
+        raise ValueError(f"{what}: align must be attack, peak or start, not {c.align!r}")
+    _check_pan(c.pan)
+    c.pan = _pan_value(c.pan)
+    for k in ("licence", "credit"):
+        v = getattr(c, k)
+        if v is not None and (not isinstance(v, str) or len(v) > 500):
+            raise ValueError(f"{what}: {k} must be text of at most 500 characters")
+    return c
+
+
+def check_voice(v, what: str = "narration"):
+    """Narration's fields checked, the same for Timeline.narrate and a loaded cut (0.1.4). Returns the Voice."""
+    if not isinstance(v.source, str):
+        raise ValueError(f"{what}: source must be a path")
+    v.at = _num(f"{what} at", v.at, 0.0, MAX_AT)
+    v.start = _num(f"{what} start", v.start, 0.0, MAX_AT)
+    v.gain_db = _num(f"{what} gain_db", v.gain_db, -60.0, 24.0)
+    if v.seconds is not None:
+        v.seconds = _num(f"{what} seconds", v.seconds, 0.0, MAX_SECONDS * 6, lo_open=True)
+    return v
+
+
 class Timeline(Result):
     """An edit as data: shots, an optional song and titles, with the frame size and rate."""
 
@@ -347,14 +380,11 @@ class Timeline(Result):
         info = _probe.av_fields(src)
         if info.get("acodec") is None:
             raise ValueError(f"{src.name} has no sound to narrate with")
-        at = _num("narration at", at, 0.0, MAX_AT)
-        start = _num("narration start", start, 0.0, MAX_AT)
-        if seconds is not None:
-            seconds = _num("narration seconds", seconds, 0.0, MAX_SECONDS * 6, lo_open=True)
+        voice = check_voice(Voice(str(src), at, start, seconds, gain_db))
+        at, start, seconds = voice.at, voice.start, voice.seconds
         dur = info.get("dur_s")
         if dur and start >= dur:
             raise ValueError(f"{src.name} is {dur:.1f} s long; it has nothing after {start:g} s")
-        voice = Voice(str(src), at, start, seconds, _num("gain_db", gain_db, -60.0, 24.0))
         lines: list = []
         if subtitles:                               # transcribe first: if it fails, the timeline is unchanged
             from . import speech
@@ -772,10 +802,8 @@ class Timeline(Result):
             credit = credit[:497] + "..."             # a long prompt still saves and loads (load allows 500)
         if licence is not None and (not isinstance(licence, str) or len(licence) > 500):
             raise ValueError("licence must be text of at most 500 characters")
-        self.cues.append(Cue(str(path.resolve()), _num("at", at, 0.0, MAX_AT), _num("gain_db", gain_db, -60.0, 24.0),
-                             _pan_value(pan), align, round(offset, 4),
-                             None if seconds is None else _num("seconds", seconds, 0.0, MAX_SECONDS, lo_open=True),
-                             licence, credit))
+        self.cues.append(check_cue(Cue(str(path.resolve()), at, gain_db, pan, align, round(offset, 4), seconds,
+                                       licence, credit)))
         return self
 
     def effects(self, track: str, *settings: str) -> Timeline:

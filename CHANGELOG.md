@@ -41,6 +41,11 @@ Work towards 0.1.4; its scope is in docs/project/ROADMAP.md.
   share one decode, with the same findings (15 to 25% faster on the showcase films). Each source is probed once
   per change of the file, not once per question. A peak correction after encoding limits the mix it already built
   again, lower, instead of reading and placing every sound a second time.
+- A cut an agent proposed (`Timeline.load(..., from_agent=True)`) has every path checked in one pass before any
+  file is opened: shots, their LUTs, the song, the grade's LUT, sound effects and narration. One exception,
+  `nl.config.Refused`, names each refused path. It is both a `PermissionError` and a `ValueError`, so handlers
+  written for either still catch it. Sound effects and narration are checked by the same code whether built or
+  loaded.
 
 ## [0.1.3] *Moonlight* - 2026-12-29
 
