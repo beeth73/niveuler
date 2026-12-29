@@ -263,9 +263,18 @@ def _made(tl, source, **add) -> Any:
     before = list(tl.shots)
     try:
         tl.add(source, **add)
-        return tl.shots[-1]
+        return next(s for s in tl.shots if all(s is not b for b in before))
     finally:
         tl.shots[:] = before
+
+
+def before_the_end(tl) -> int:
+    """Where a shot added at "the end" goes: before the ending's black and the disclosure card, which stay last
+    (a shot added after tl.end() or tl.disclose() came after them; found in review)."""
+    j = len(tl.shots)
+    while j and tl.shots[j - 1].id in ("ending", "disclosure"):
+        j -= 1
+    return j
 
 
 def replace(tl, shot, source, *, start: float = 0.0, seconds: float | None = None, **add) -> None:
@@ -283,8 +292,12 @@ def replace(tl, shot, source, *, start: float = 0.0, seconds: float | None = Non
 
 
 def insert(tl, source, *, before: int | None = None, **add) -> None:
-    j = len(tl.shots) if before is None else shot_number(tl, before, "before")
-    made = _made(tl, source, **add)
+    j = before_the_end(tl) if before is None else shot_number(tl, before, "before")
+    put(tl, _made(tl, source, **add), j)
+
+
+def put(tl, made, j: int) -> None:
+    """Put a made shot in the cut as shot j + 1; the shots after it move along."""
     new = tl.shots[:j] + [made] + tl.shots[j:]
     origins = [(k, 0.0) for k in range(j)] + [None] + [(k, 0.0) for k in range(j, len(tl.shots))]
     commit(tl, new, origins, f"inserted {name(made)} as shot {j + 1}", "edit.insert", shot=j + 1, id=made.id)
@@ -460,8 +473,8 @@ def cut_frames(tl) -> list[int]:
 
 def nudge(tl, cut: int, *, frames: int | None = None, koma=None, sheet: int = 24) -> None:
     """Move cut `cut` by whole frames (or by seconds+koma at a sheet's rate), as a roll: the shot before it grows
-    by what the shot after it gives up, so nothing else moves and the film keeps its length. Both shots end on
-    exact frames of the film's rate, so a cut never sits between frames or drifts by one."""
+    by what the shot after it gives up, so nothing else moves and the film keeps its length. The left shot's new
+    length is a whole number of frames of the film's rate; the right one takes exactly what is left of the two."""
     from . import timecode
     n = len(tl.shots)
     if isinstance(cut, bool) or not isinstance(cut, int) or not 1 <= cut < n:
@@ -491,7 +504,12 @@ def nudge(tl, cut: int, *, frames: int | None = None, koma=None, sheet: int = 24
         raise ValueError(f"moving cut {cut} by {frames} frames leaves shot {cut if c - a < 2 else cut + 1} under two "
                          f"frames")
     left, right = tl.shots[cut - 1], tl.shots[cut]
-    new_left, new_right = float((c - a) / fps), float((b - c) / fps)
+    # the cut lands on frame c of the film: the left shot starts where the shots before it really end, which after a
+    # snap is seldom a whole frame (taking it as frame a left the cut between frames; found in review)
+    start = sum((Fraction(s.seconds).limit_denominator(10 ** 6) for s in tl.shots[:cut - 1]), Fraction(0))
+    new_left = float(Fraction(c) / fps - start)
+    # what is left of the two real lengths, not of rounded frames, or the film changes length (audit, 0.1.4)
+    new_right = left.seconds + right.seconds - new_left
     give = new_left - left.seconds                     # what the right-hand shot gives up off its head
     if not right.still and right.start + give < -EPS:
         raise ValueError(f"shot {cut + 1} starts {right.start:.2f} s into {name(right)}: the cut can move at most "

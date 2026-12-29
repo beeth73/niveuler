@@ -134,12 +134,12 @@ def _local_periods(oe: np.ndarray, fps: float) -> tuple[np.ndarray, float]:
     centres = np.array([f[0] for f in found])
     ps = np.array([f[1] for f in found])
     mid = float(np.median(ps))
-    for i in range(len(ps)):
-        for f in (2.0, 3.0):
-            if ps[i] / mid > f / 1.25:
-                ps[i] /= f
-            elif mid / ps[i] > f / 1.25:
-                ps[i] *= f
+    for i in range(len(ps)):                 # a window heard at 2 or 3 times (or a half, a third) of the beat, folded
+        up, down = ps[i] / mid, mid / ps[i]  # back by its nearest whole ratio (2 was tried first, so 3x became 1.5x)
+        if up > 1.6:
+            ps[i] /= min(3, round(up))
+        elif down > 1.6:
+            ps[i] *= min(3, round(down))
     ps = np.array([np.median(ps[max(0, i - 1):i + 2]) for i in range(len(ps))])    # one misheard window is outvoted
     return np.interp(np.arange(n), centres, ps), float(np.median([f[2] for f in found]))
 
@@ -361,7 +361,7 @@ def _tihais(F: np.ndarray, sam_idx: list[int], cycle: int) -> list[dict[str, Any
     for s in sam_idx:
         best: dict[str, Any] | None = None
         for P in range(2, cycle // 2 + 1):
-            for G in range(0, P + 1):
+            for G in range(P + 1):
                 step = P + G
                 span = 3 * P + 2 * G
                 if span > 2 * cycle or step >= cycle:

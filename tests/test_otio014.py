@@ -66,10 +66,35 @@ def test_an_edited_cut_is_read_and_says_what_it_could_not_carry(tmp_path):
 
 
 def test_otio_import_is_gated_and_checked(tmp_path, monkeypatch):
-    path = _cut().to_otio(tmp_path / "cut.otio")
+    import shutil
+    mine = tmp_path / "mine.jpg"                         # a person's own file, outside the media roots (niveuler's
+    shutil.copy(sorted(nl.example("folder").glob("*.jp*g"))[0], mine)   # examples and cards are allowed, 0.1.4)
+    tl = _cut()
+    tl.shots[0].source = str(mine)
+    path = tl.to_otio(tmp_path / "cut.otio")
     monkeypatch.setenv("NIVEULER_MEDIA_ROOTS", str(tmp_path / "elsewhere"))
     with pytest.raises(nl.config.Refused):
         nl.Timeline.from_otio(path, from_agent=True)
     (tmp_path / "not.otio").write_text(json.dumps({"OTIO_SCHEMA": "Clip.2"}))
     with pytest.raises(ValueError, match="not an OpenTimelineIO"):
         nl.Timeline.from_otio(tmp_path / "not.otio")
+
+
+def test_titles_follow_their_picture_when_a_gap_is_closed_up(tmp_path):
+    # found in review: a gap in V1 is closed up, so the shots after it move earlier, but titles on V2 stayed at the
+    # file's times, late against their picture
+    tl = _cut()
+    tl.title("Third", shot=3, at=0.5, seconds=1.0)
+    path = tl.to_otio(tmp_path / "cut.otio")
+    doc = json.loads(path.read_text())
+    rt = lambda n: {"OTIO_SCHEMA": "RationalTime.1", "rate": 25.0, "value": float(n)}   # noqa: E731
+    gap = {"OTIO_SCHEMA": "Gap.1", "name": "", "source_range": {"OTIO_SCHEMA": "TimeRange.1", "start_time": rt(0),
+                                                                    "duration": rt(50)}}
+    for track in doc["tracks"]["children"]:                     # 2 s of nothing at the head of every track
+        track["children"].insert(0, json.loads(json.dumps(gap)))
+    del doc["metadata"]["niveuler"]["shots"][0]
+    path.write_text(json.dumps(doc))
+    back = nl.Timeline.from_otio(path)
+    third = next(t for t in back.titles if t.words == "Third")
+    starts = [0.0, *back.cuts()]
+    assert third.at == pytest.approx(starts[2] + 0.5, abs=0.05)

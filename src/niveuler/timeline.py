@@ -379,6 +379,13 @@ class Timeline(Result):
                                    voice=bool(voice and has), lut=lut, lead=lead, tail=tail))
         else:
             raise ValueError(f"{src.name} is {kind}, not a picture; use song() for sound")
+        from . import _edit
+        made = self.shots.pop()
+        j = _edit.before_the_end(self)
+        if j < len(self.shots):                       # the ending's black and the card stay last
+            _edit.put(self, made, j)
+        else:
+            self.shots.append(made)
         return self
 
     def _by_timecode(self, src: Path, info: dict, start, seconds, src_in, src_out) -> tuple[float, float | None]:
@@ -394,6 +401,9 @@ class Timeline(Result):
             raise ValueError(f"{src.name} is {r.name} fps and the cut {self.fps:g}: a shot placed by timecode must "
                              f"be at the cut's rate (make the cut at {float(r.fps):g} fps, or place it by seconds)")
         zero = _probe.av_fields(src).get("timecode") or "00:00:00:00"
+        camera = timecode.TC.fullmatch(zero.strip())
+        if r.drop and camera and camera.group(5) != ";":
+            r = timecode.rate(r, drop=False)           # the camera counts non-drop (":" before the frames): so do we
         first = timecode.frames(zero, r)
         a = timecode.frames(src_in, r) - first if src_in is not None else 0
         if a < 0:
@@ -664,26 +674,39 @@ class Timeline(Result):
             pool = strong if len(strong) else ok
             return float(pool[np.argmin(np.abs(pool - want))])
         shortest = get().shortest_shot
-        t, moved = 0.0, 0
-        for s in self.shots[:-1]:
-            room = self._room(s)
-            want = t + s.seconds
-            ok = grid[(grid >= t + shortest) & (grid <= t + s.seconds + room)]
+        t, moved, stayed = 0.0, 0, []
+
+        def within(s, want: float) -> np.ndarray:
+            # a cut moves at most half its shot, and at least 2 s: farther, the music is not worth the picture (a
+            # sitar with no change for 12 s stretched a 6 s still to 18 s, making the Indo-Gothic film)
+            far = max(2.0, 0.5 * s.seconds)
+            return grid[(grid >= t + shortest) & (grid <= t + s.seconds + self._room(s)) & (np.abs(grid - want) <= far)]
+        # the ending's black, the disclosure card and the cut end() put on the cadence stay where they are (snapping
+        # again after an edit moved them; found in review)
+        ids = [s.id for s in self.shots]
+        fixed = {k for k, i in enumerate(ids) if i in ("ending", "disclosure")} | \
+            {k - 1 for k, i in enumerate(ids) if i == "ending" and self.ending is not None}
+        for k, s in enumerate(self.shots):
+            if k in fixed:
+                t += s.seconds
+                continue
+            want = t + s.seconds              # the last shot ends on a point too, so the song can resolve with it
+            ok = within(s, want)
             if len(ok):
                 s.seconds = nearest(ok, want) - t
                 moved += 1
+            elif s is not self.shots[-1]:
+                stayed.append(want)
             t += s.seconds
-        # the last shot ends on a beat too, so the song can resolve with the picture
-        last = self.shots[-1]
-        ok = grid[(grid >= t + shortest) & (grid <= t + last.seconds + self._room(last))]
-        if len(ok):
-            last.seconds = nearest(ok, t + last.seconds) - t
-            moved += 1
         if not moved:      # it had changed nothing without a word (found making the Indo-Gothic film, 0.1.4)
             self._note(f"cuts left where they were: no {to} point is within reach of any cut (the song's {to} "
                        f"points are at {', '.join(f'{x:.1f}' for x in grid[:6])} s"
                        f"{', ...' if len(grid) > 6 else ''}; the cut runs to {self.duration:.1f} s)")
             return self
+        if stayed:
+            self._note(f"{len(stayed)} cut{' was' if len(stayed) == 1 else 's were'} left where {'it' if len(stayed) == 1 else 'they'} "
+                       f"{'was' if len(stayed) == 1 else 'were'}, with no {to} point near enough to move to: at "
+                       f"{', '.join(f'{x:.1f}' for x in stayed[:6])} s{', ...' if len(stayed) > 6 else ''}")
         self.snapped = to
         if to in _tala.SNAPS:
             _tala.tihai_spans(self)
@@ -759,15 +782,18 @@ class Timeline(Result):
         if self.music is None:
             return None
         from . import _probe
-        try:
-            song_len = _probe.av_fields(Path(self.music.source)).get("dur_s") or 0.0
+        last = [self.music, *[s for s in self.songs if s.at < self.duration]][-1]   # the song heard at the end:
+        begins = last.at if last is not self.music else 0.0                         # the first had ended in time
+        try:                                                                         # under a later one (audit)
+            song_len = _probe.av_fields(Path(last.source)).get("dur_s") or 0.0
         except Exception:
             return None
-        left = song_len - self.music.start
+        left = begins + song_len - last.start
         if not song_len or left >= self.duration - 1.0:
             return None
-        return max(0.0, left), (f"the song ends {left:.1f} s into the {self.duration:.1f} s cut (it starts at "
-                                f"{self.music.start:g} s of {song_len:.1f} s); start it earlier or shorten the cut")
+        return max(0.0, left), (f"the song ends {left:.1f} s into the {self.duration:.1f} s cut ({Path(last.source).name}"
+                                f" starts at {last.start:g} s of {song_len:.1f} s); start it earlier or shorten the "
+                                f"cut")
 
     def end(self, on: str = "cadence", *, tail: float = 3.0, reach: float = 4.0) -> Timeline:
         """End the film where the music resolves (0.1.4): the picture cuts to black on the song's strongest
@@ -786,8 +812,9 @@ class Timeline(Result):
         if self.music is None:
             raise ValueError("end(on=...) needs a song: call song() first")
         card = self.shots.pop() if self.shots and self.shots[-1].id == "disclosure" else None
+        was, old_tail = self.ending, None
         if self.ending is not None and self.shots and self.shots[-1].id == "ending":
-            self.shots.pop()                                    # the black tail is replaced, never stacked
+            old_tail = self.shots.pop()                         # the black tail is replaced, never stacked
         self.ending = None
         try:
             if not self.shots:
@@ -803,6 +830,9 @@ class Timeline(Result):
             near = [p - offset for p in points if lo <= p - offset <= hi]
             scored = _cadence.cadences(song.source, [p + offset for p in near]) if near else []
             if not scored:
+                if old_tail is not None:                        # nothing moves: the earlier ending stays as it was
+                    self.shots.append(old_tail)
+                    self.ending = was
                 self._note(notes_mod.Note(f"no cadence within {reach:g} s of the end ({self.duration:.2f} s): the "
                                           f"ending is left where it was", "end.none"))
                 return self
@@ -1077,6 +1107,9 @@ class Timeline(Result):
             >>> tl.accept(tl.notes[0], "the repeat is the joke")"""
         if not isinstance(why, str) or not why.strip() or len(why) > 500:
             raise ValueError("say why, in up to 500 characters: an accepted note keeps its reason")
+        if isinstance(note, str) and note.startswith("review.") and not notes_mod.KIND.fullmatch(note.rstrip(".")) \
+                and len(note) < 80:
+            note = notes_mod.review_kind(note[len("review."):])     # "review.song ends", as the review prints it
         if isinstance(note, str) and notes_mod.kind_of(note) == notes_mod.PLAIN and \
                 (notes_mod.KIND.fullmatch(note.rstrip(".")) or (note.endswith(".") and note[:-1].isidentifier())):
             rule = {"match": note, "by": "kind", "why": why.strip()}
@@ -1368,7 +1401,9 @@ class Timeline(Result):
         return {"size": list(self.size), "fps": self.fps, "snapped": self.snapped,
                 "shots": [asdict(s) for s in self.shots], "titles": [asdict(t) for t in self.titles],
                 "song": asdict(self.music) if self.music else None, "duration_s": round(self.duration, 3),
-                "notes": [notes_mod.save(n) for n in self.notes],
+                # the held-back notes too: loading applies the acceptances again and holds them back (they were lost)
+                "notes": [notes_mod.save(n) for n in [*self.notes, *(notes_mod.Note(s["words"], s["kind"])
+                                                                     for s in self.silenced)]],
                 **({"accepted": [dict(r) for r in self.accepted]} if self.accepted else {}),
                 "edits": [notes_mod.save(n) for n in self.edits],
                 **({"lineage": dict(self.lineage)} if self.lineage else {}),

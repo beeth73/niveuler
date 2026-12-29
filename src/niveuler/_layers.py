@@ -108,16 +108,25 @@ def _eased(f: str, ease: str) -> str:
 
 
 def expr(v, u: str, ease: str) -> str:
-    """An FFmpeg expression for a value at local time `u`: the number, or the keyframes joined (held at the ends)."""
+    """An FFmpeg expression for a value at local time `u`: the number, or the keyframes joined (held at the ends).
+    The segments are chosen by halving, so the nesting is about log2 of the keys: one if() per key, as before,
+    stopped FFmpeg's parser at 96 keys while 200 were allowed (audit, 0.1.4)."""
     if not isinstance(v, list):
         return f"{v:.6g}"
     ts, vs = v
-    out = f"{vs[-1]:.6g}"
-    for i in range(len(ts) - 2, -1, -1):
+
+    def seg(i: int) -> str:
         f = f"(({u})-{ts[i]:.6g})/{ts[i + 1] - ts[i]:.6g}"
-        seg = f"{vs[i]:.6g}+{vs[i + 1] - vs[i]:.6g}*{_eased(f, ease)}"
-        out = f"if(lt({u},{ts[i + 1]:.6g}),{seg},{out})"
-    return f"if(lt({u},{ts[0]:.6g}),{vs[0]:.6g},{out})"
+        return f"{vs[i]:.6g}+{vs[i + 1] - vs[i]:.6g}*{_eased(f, ease)}"
+
+    def pick(lo: int, hi: int) -> str:                 # the segment i in lo..hi holding u, ts[i] <= u < ts[i+1]
+        if lo == hi:
+            return seg(lo)
+        mid = (lo + hi + 1) // 2
+        return f"if(lt({u},{ts[mid]:.6g}),{pick(lo, mid - 1)},{pick(mid, hi)})"
+
+    inner = pick(0, len(ts) - 2) if len(ts) > 1 else f"{vs[0]:.6g}"
+    return f"if(lt({u},{ts[0]:.6g}),{vs[0]:.6g},if(gte({u},{ts[-1]:.6g}),{vs[-1]:.6g},{inner}))"
 
 
 def value_at(v, u: float, ease: str = "linear") -> float:
@@ -157,6 +166,14 @@ def graph(layer: Layer, j: int, k: int, base: str, frame: tuple[int, int], fps: 
     from . import _color, _probe
     W, H = frame
     src = layer.source
+    if layer.still and not has_alpha(src):
+        # a photograph goes the way a shot's still does: turned as its EXIF says, HEIC and RAW decoded, converted
+        # to sRGB, and shrunk to the largest size the layer is shown at (a 12 MP photo in the graph costs hundreds
+        # of MB); a cut-out with transparency is left as it is, since that path would flatten it
+        from ._render import _fitted_still
+        big = _peak(layer.scale)
+        w = max(2, int(W * big) + 1)                     # a layer is sized by its width: any height that fits
+        src = str(_fitted_still(src, w, 8 * w, "contain"))
     if layer.still:
         ins = ["-loop", "1", "-framerate", fps, "-t", f"{layer.seconds:.4f}", "-i", src]
     else:
@@ -283,6 +300,51 @@ def _box(x: Layer, t: float, frame: tuple[int, int]) -> tuple[float, float, floa
     return cx - lw / 2, cy - lh / 2, cx + lw / 2, cy + lh / 2
 
 
+def _ink(x: Layer, t: float, box: tuple[float, float, float, float]) -> tuple[float, float, float, float] | None:
+    """Where a layer with transparency actually draws at local time t, inside its box, or None when it has no
+    alpha (a photograph covers its whole box). A 3D title from Blender is a full frame of clear pixels around a
+    line of words; judged by its box, every title in the film seemed to sit under it and the note said only
+    "check it still reads", so a Marathi line was printed across the stone title (Indo-Gothic film, 0.1.4)."""
+    import numpy as np
+
+    from . import _ff
+    src = Path(x.source)
+    try:
+        if src.suffix.lower() in (".png", ".webp", ".tif", ".tiff"):
+            from PIL import Image
+            with Image.open(src) as im:
+                if "A" not in im.getbands():
+                    return None
+                a = np.asarray(im.getchannel("A"))
+        else:
+            from . import _probe
+            st: dict = next((s for s in _probe.ffprobe(src).get("streams", []) if s.get("codec_type") == "video"), {})
+            fmt = str(st.get("pix_fmt", ""))
+            if not (fmt.startswith(("yuva", "rgba", "bgra", "argb", "abgr", "gbrap", "ya")) or fmt == "pal8"):
+                return None
+            w, h = int(st["width"]), int(st["height"])
+            raw = _ff.run(["ffmpeg", "-v", "error", "-nostdin", "-ss", f"{max(0.0, x.offset + t):.3f}", "-i", str(src),
+                           "-frames:v", "1", "-vf", "alphaextract,format=gray", "-f", "rawvideo", "pipe:1"],
+                          capture_output=True, timeout=60).stdout
+            if len(raw) < w * h:
+                return None
+            a = np.frombuffer(raw[:w * h], np.uint8).reshape(h, w)
+    except Exception:
+        return None
+    h, w = a.shape
+    cl, ct, cr, cb = x.crop                             # the part of the picture that is shown, as the box is
+    a = a[int(round(ct * h)): h - int(round(cb * h)), int(round(cl * w)): w - int(round(cr * w))]
+    if not a.size or a.min() > 215:
+        return None                                     # opaque all over: a picture, judged by its box
+    rows, cols = np.nonzero(a > 40)
+    if not len(rows):
+        return box[0], box[1], box[0], box[1]           # nothing drawn at that moment: an empty box
+    h, w = a.shape
+    l_, t_, r_, b_ = box
+    sx, sy = (r_ - l_) / w, (b_ - t_) / h
+    return l_ + cols.min() * sx, t_ + rows.min() * sy, l_ + (cols.max() + 1) * sx, t_ + (rows.max() + 1) * sy
+
+
 def placement_notes(tl, frame: tuple[int, int]) -> list[str]:
     """A layer over a title while the title shows (judged by the title's own drawn text), and a still layer that
     reaches past the action-safe area without bleeding off the frame, as a logo set a little too near the edge."""
@@ -312,6 +374,16 @@ def placement_notes(tl, frame: tuple[int, int]) -> list[str]:
             if bb is None:
                 continue
             l_, t_, r_, b_ = bb
+            drawn = _ink(x, (a0 + a1) / 2 - x.at, bb)
+            if drawn is not None:
+                dl, dt, dr, db = drawn
+                if dr > dl and db > dt and dl < ink[2] - 1 and dr > ink[0] and dt < ink[3] - 1 and db > ink[1]:
+                    out.append(Note(f"the title \"{ti.words[:40]}\" is printed across the lettering of the layer "
+                                    f"{name} from {a0:.1f} s to {a1:.1f} s: neither can be read; move the title "
+                                    f"(position= or y=) or start it after the layer has gone",
+                                    "layer.under_title", layer=name, title=ti.words[:40], at=round(a0, 2),
+                                    until=round(a1, 2)))
+                continue                                 # clear of what the layer draws: nothing to say
             if l_ < ink[2] - 1 and r_ > ink[0] and t_ < ink[3] - 1 and b_ > ink[1]:
                 out.append(Note(f"the layer {name} sits behind the title \"{ti.words[:40]}\" from {a0:.1f} s to "
                                 f"{a1:.1f} s; the title stays on top, but check it still reads",

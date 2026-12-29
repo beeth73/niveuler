@@ -55,11 +55,12 @@ def load_entries(path: Path, cls, what: str) -> dict:
 
 def write_text_atomic(path: Path, text: str) -> None:
     """Write a file in one step: a uniquely named temporary file beside it, then a rename, so readers never see
-    half a file and two writers never share a temporary name (review finding 16)."""
+    half a file and two writers never share a temporary name (review finding 16). The text is written as given:
+    Windows' text mode made the EDL's CR LF into CR CR LF (CI on Windows, 0.1.4)."""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = new_temp(path.parent, f".{path.name}.", ".part")
     try:
-        with open(tmp, "w", encoding="utf-8") as f:
+        with open(tmp, "w", encoding="utf-8", newline="") as f:
             f.write(text)
         os.replace(tmp, path)
     except BaseException:
@@ -213,8 +214,11 @@ def allowed_for_agents(path) -> tuple[bool, str]:
     system ignores it (review finding 2)."""
     p = Path(path).expanduser().resolve()
     from . import cache
-    if _inside(p, (cache.root() / "examples").expanduser().resolve()):
-        return True, ""      # niveuler's own drawn example media: nobody's private files (0.1.2; refused before)
+    made = [(cache.root() / d).expanduser().resolve() for d in ("examples", "cards")]
+    scenes = (cache.root() / "scenes").expanduser().resolve()
+    if any(_inside(p, d) for d in made) or (_inside(p, scenes) and p.suffix == ".mov"):   # clips, not photo copies
+        return True, ""      # what niveuler drew itself: examples, end cards, Blender scenes (audit, 0.1.4: a cut
+        #                      with an end card could not be reloaded by an agent); nobody's private files
     if any(part.startswith(".") and part not in (".", "..") for part in p.parts):
         return False, f"{p} is inside a hidden folder"
     if _inside(p, Path.home() / "Library"):

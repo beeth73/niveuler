@@ -23,6 +23,7 @@ import numpy as np
 
 from . import _codec, _ff, layouts
 from .plan import Plan, Step
+from .result import Result
 
 SR = 48000
 MAX_BYTES = int(os.environ.get("NIVEULER_MAX_AUDIO_BYTES", 2 * 1024**3))  # 2 GiB per array by default
@@ -235,3 +236,177 @@ def write_plan(x: np.ndarray, path, *, sr: int = SR, bits: int = 24, overwrite: 
                 steps=[Step(f"{how}, {rate} Hz {lay.name}", [str(out)], est_bytes=size, est_seconds=n / 200, run=run)])
     plan.notes = notes
     return plan
+
+
+class Cleaned(Result):
+    """What `clean` made: the cleaned sound, what it took out, and how much (0.1.4). Listen to `.removed`: it
+    should be crackle and hiss alone. Music heard in it means the cleaning was too strong."""
+
+    kind = "cleaned"
+
+    def __init__(self, audio: np.ndarray, removed: np.ndarray, sr: int, amount: float, floor: tuple, clicks: tuple,
+                 tonal: float, notes: list):
+        self.audio, self.removed, self.sr, self.amount = audio, removed, sr, amount
+        self.floor, self.clicks, self.tonal, self.notes = floor, clicks, tonal, notes
+
+    def _fields(self) -> dict:
+        return {"amount": self.amount, "hiss_db": list(self.floor), "clicks": list(self.clicks),
+                "removed_music": round(self.tonal, 3), "notes": [str(n) for n in self.notes]}
+
+    def __str__(self) -> str:
+        lines = [f"cleaned at {self.amount:.0%}: the hiss (4 to 16 kHz) from {self.floor[0]:.1f} to {self.floor[1]:.1f} dB, "
+                 f"clicks from {self.clicks[0]} to {self.clicks[1]}, {self.tonal:.1%} of the music's energy taken"]
+        return "\n".join(lines + [f"  {n}" for n in self.notes])
+
+
+def _band_db(x: np.ndarray, sr: int, lo: float, hi: float) -> float:
+    """The mean power from lo to hi Hz, in dB (full scale near 0), over up to 400 frames."""
+    a = x.mean(axis=1) if x.ndim > 1 else x
+    n = 4096
+    if len(a) < n:
+        return -120.0
+    fr = a[: len(a) // n * n].reshape(-1, n)[:400] * np.hanning(n)
+    p = (np.abs(np.fft.rfft(fr, axis=1)) ** 2).mean(axis=0) / (n * n / 4)
+    f = np.fft.rfftfreq(n, 1 / sr)
+    return float(10 * np.log10(p[(f >= lo) & (f < hi)].mean() + 1e-30))
+
+
+HISS = (4000.0, 16000.0)      # where an old record's hiss is heard; an acoustic 78 holds little music up there
+MUSIC = (200.0, 3000.0)       # where its music is: cleaning must leave this alone
+
+
+def _click_edge(x: np.ndarray) -> float:
+    """A step far above the sound's usual one: a scratch or a crackle, not a note. Measured once, on the record,
+    and used for the cleaned sound too: measured again on it, the bar dropped with the hiss and the count rose."""
+    m = x.mean(axis=1) if x.ndim > 1 else x
+    d = np.abs(np.diff(m.astype(np.float64)))
+    return max(12 * float(np.median(d)) if len(d) else 0.0, 2e-3)   # in near silence every tiny step was a click
+
+
+def _clicks(x: np.ndarray, edge: float) -> int:
+    """How many sudden jumps above `edge`."""
+    m = x.mean(axis=1) if x.ndim > 1 else x
+    d = np.abs(np.diff(m.astype(np.float64)))
+    if not len(d):
+        return 0
+    hit = d > edge
+    return int(np.count_nonzero(hit[1:] & ~hit[:-1]) + (1 if hit[0] else 0))
+
+
+def _music_in(removed: np.ndarray, kept: np.ndarray, sr: int) -> float:
+    """How much of the music went with the noise, as a share of the music that stayed: the part of what came off
+    that moves with the kept sound (their coherence, frequency by frequency over many short frames). Hiss and
+    crackle are independent of the music and count for nothing. Spectral flatness, tried first, called a trace of
+    a held note left in the hiss "87% notes"."""
+    a = removed.mean(axis=1) if removed.ndim > 1 else removed
+    b = kept.mean(axis=1) if kept.ndim > 1 else kept
+    n = 2048
+    k = min(len(a), len(b)) // n
+    if k < 8:
+        return 0.0
+    k = min(k, 600)
+    win = np.hanning(n)
+    A = np.fft.rfft(a[: k * n].reshape(k, n) * win, axis=1)
+    B = np.fft.rfft(b[: k * n].reshape(k, n) * win, axis=1)
+    f = np.fft.rfftfreq(n, 1 / sr)
+    band = (f >= 100) & (f <= 8000)
+    A, B = A[:, band], B[:, band]
+    paa, pbb = (np.abs(A) ** 2).sum(axis=0), (np.abs(B) ** 2).sum(axis=0)
+    coh = np.abs((A * np.conj(B)).sum(axis=0)) ** 2 / (paa * pbb + 1e-30)
+    return float((coh * paa).sum() / (pbb.sum() + 1e-30))
+
+
+def _lag(x: np.ndarray, y: np.ndarray, sr: int) -> int:
+    """How many samples later y is than x, up to a fifth of a second, by cross-correlation of the first 20 s."""
+    n = min(len(x), len(y), 20 * sr)
+    if n < 1024:
+        return 0
+    a, b = x[:n].mean(axis=1).astype(np.float64), y[:n].mean(axis=1).astype(np.float64)
+    size = 1 << int(np.ceil(np.log2(2 * n)))
+    c = np.fft.irfft(np.conj(np.fft.rfft(a, size)) * np.fft.rfft(b, size), size)
+    most = min(n - 1, sr // 5)
+    return int(np.argmax(c[: most + 1]))
+
+
+def _highpass(x: np.ndarray, sr: int, hz: float) -> np.ndarray:
+    """A two-pole Butterworth high-pass's loudness curve with no phase turn: every frequency comes out in step, so
+    what was taken off is the rumble alone (an ordinary high-pass turned the bass, and `removed` held music)."""
+    n = len(x)
+    size = 1 << int(np.ceil(np.log2(max(2, n))))
+    f = np.fft.rfftfreq(size, 1 / sr)
+    gain = 1 / np.sqrt(1 + (hz / np.maximum(f, 1e-9)) ** 4)
+    gain[0] = 0.0
+    return np.fft.irfft(np.fft.rfft(x, size, axis=0) * gain[:, None], size, axis=0)[:n].astype(np.float32)
+
+
+def _noise_setting(x: np.ndarray, sr: int, nr: float, keep: float) -> float:
+    """afftdn's noise level for this sound: the strongest of -30 to -70 dB that takes no more than `keep` dB off
+    the music band, tried on ten seconds from the middle. A record that plays without a pause has no quiet to
+    measure the hiss in; between-notes measuring found the music, and nothing came off (Indo-Gothic, 0.1.4)."""
+    mid = len(x) // 2
+    part = x[max(0, mid - 5 * sr): mid + 5 * sr]
+    music = _band_db(part, sr, *MUSIC)
+    for nf in (-30, -35, -40, -45, -50, -55, -60, -65):
+        out = _ff.run(["ffmpeg", "-v", "error", "-nostdin", "-f", "f32le", "-ar", str(sr), "-ac", str(part.shape[1]),
+                       "-i", "pipe:0", "-af", f"afftdn=nr={nr:.1f}:nf={nf}", "-f", "f32le", "pipe:1"],
+                      input=np.ascontiguousarray(part).tobytes(), capture_output=True)
+        if out.returncode != 0:              # a trial that failed tells nothing: the gentlest setting, never the strongest
+            break
+        y = np.frombuffer(out.stdout, np.float32).reshape(-1, part.shape[1])
+        if music - _band_db(y, sr, *MUSIC) <= keep:
+            return float(nf)
+    return -70.0                             # the gentlest: if even this takes music, the note after cleaning says so
+
+
+def clean(x: np.ndarray, *, sr: int = SR, amount: float = 0.5, rumble: float | None = 50.0) -> Cleaned:
+    """Take the crackle, clicks, hiss and rumble off an old record, gently (0.1.4).
+
+    `amount` from 0.1 to 1 sets how hard: 0.5 lowers the hiss by about 12 dB and leaves the music's own air. Clicks
+    are mended by FFmpeg's `adeclick`; the hiss by `afftdn`, at the strongest setting that leaves the music's own
+    band (200 Hz to 3 kHz) within a fraction of a decibel, tried on ten seconds; the rumble below
+    `rumble` Hz (None keeps it) by a high-pass. Nothing is generated: every step only subtracts. The result holds
+    `.removed`, the difference; listen to it before you use the cleaned sound. A note says when it holds music.
+
+        >>> c = audio.clean(audio.read("aida-1902.opus"))
+        >>> audio.write_plan(c.audio, "aida-clean.wav").apply()
+        >>> audio.write_plan(c.removed, "aida-removed.wav").apply()     # what came off
+    """
+    from .notes import Note
+    if isinstance(amount, bool) or not isinstance(amount, (int, float)) or not 0.1 <= amount <= 1:
+        raise ValueError(f"amount is from 0.1 (a touch) to 1 (as hard as it goes), not {amount!r}")
+    if rumble is not None and (isinstance(rumble, bool) or not isinstance(rumble, (int, float)) or not 10 <= rumble <= 200):
+        raise ValueError(f"rumble is a frequency from 10 to 200 Hz, or None to keep the low end, not {rumble!r}")
+    x = np.asarray(x, dtype=np.float32)
+    if x.ndim == 1:
+        x = x[:, None]
+    if x.ndim != 2 or not len(x):
+        raise ValueError("clean() takes audio as read() gives it: (samples, channels)")
+    ch = x.shape[1]
+    nr = 6 + 12 * amount                                          # dB of hiss reduction: 0.5 is about 12
+    nf = _noise_setting(x, sr, nr, keep=0.3 + 0.4 * amount)   # the strongest that leaves the music alone
+    chain = [f"adeclick=t={max(1.0, 4 - 2.5 * amount):.2f}:w=40:o=75", f"afftdn=nr={nr:.1f}:nf={nf:.0f}"]
+    src = _highpass(x, sr, rumble) if rumble is not None else x
+    pad = np.vstack([src, np.zeros((sr // 5, ch), np.float32)])   # room for the click window to come out at the end
+    out = _ff.run(["ffmpeg", "-v", "error", "-nostdin", "-f", "f32le", "-ar", str(sr), "-ac", str(ch), "-i", "pipe:0",
+                   "-af", ",".join(chain), "-f", "f32le", "-ar", str(sr), "-ac", str(ch), "pipe:1"],
+                  input=np.ascontiguousarray(pad).tobytes(), capture_output=True)
+    if out.returncode != 0:
+        raise RuntimeError("FFmpeg could not clean the sound: " + out.stderr.decode("utf-8", "replace")[-300:])
+    y = np.frombuffer(out.stdout, np.float32).reshape(-1, ch)
+    lag = _lag(src, y[: len(src)], sr)       # adeclick's window comes back late (25 ms at 48 kHz): lined up again,
+    y = y[lag: lag + len(x)]                 # or `removed` would hold the whole music, one window out of step
+    y = np.vstack([y, np.zeros((max(0, len(x) - len(y)), ch), np.float32)]).copy()
+    removed = x - y
+    floor = (round(_band_db(x, sr, *HISS), 1), round(_band_db(y, sr, *HISS), 1))
+    edge = _click_edge(x)
+    clicks = (_clicks(x, edge), _clicks(y, edge))
+    tonal = _music_in(removed, y, sr)
+    notes = []
+    if tonal > 0.05:
+        notes.append(Note(f"about {tonal:.0%} of the music's energy went with the noise; try a lower amount= "
+                          f"(now {amount:g})", "audio.clean_took_music", tonal=round(tonal, 3)))
+    if floor[0] - floor[1] < 1.0 or floor[0] < -110:
+        notes.append(Note("the hiss hardly moved: this sound has little steady hiss to take off, or its music "
+                          "fills the hiss band so that taking more would take music",
+                          "audio.clean_little"))
+    return Cleaned(y, removed, sr, float(amount), floor, clicks, tonal, notes)

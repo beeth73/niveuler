@@ -97,6 +97,18 @@ gets marked or made quicker instead of dragging the fast tier.
 A bug fix starts with a test that fails without the fix. A new feature brings tests for what it does and for the
 inputs it refuses.
 
+**Golden outputs.** `tests/test_golden014.py` compares what niveuler makes (a cleaned record's numbers, a layer's
+path, the loudness at a song's handover, a drawing's and a carving's frames) with references in `tests/golden`,
+within a tolerance for different FFmpeg builds. A change that keeps every rule but makes a worse picture or sound
+fails there. If you changed an output on purpose, look at the new one yourself, then write the references again
+with `NIVEULER_UPDATE_GOLDEN=1 pytest tests/test_golden014.py` and commit them with the change, saying why in
+the pull request.
+
+**Blender.** CI has no Blender, so `tests/fake_blender.py` stands in for it there: it writes the frames a recipe
+asks for, and can fail on request, so the scene code around Blender (the cache, the lock, the encode, every error)
+is tested everywhere. The real Blender scripts are tested on machines that have Blender (set `NIVEULER_BLENDER`
+to it); the scene tests and the Blender goldens skip without it.
+
 ## Sending a change
 
 - **Branches.** Work happens on `dev`; `main` holds what was released. Branch from `dev` in your fork and open your
@@ -120,7 +132,8 @@ inputs it refuses.
   project's licence, as set out at <https://developercertificate.org>.
 
 Releases are made by the maintainer: each has a name and a demo notebook on its theme, and is published only when
-its whole list is done.
+its whole list is done and it has been through every step of [how a release is made](docs/project/PROCESS.md):
+the independent audit, the reviews of its film, the owner's own look, CI and a pull request. No step is skipped.
 
 ## Licence
 

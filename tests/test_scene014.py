@@ -192,3 +192,167 @@ def test_a_drawn_photograph_keeps_its_tones_in_a_cut(tmp_path):
                           "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True, check=True).stdout
     got = np.frombuffer(raw, np.uint8).reshape(90, 320)[45, 20::40].astype(float)
     assert np.abs(got - np.arange(8) * 36).max() < 6
+
+
+def _clear_frame_with_words(path, box, size=(320, 180), seconds=2.0):
+    """A clip like a 3D title from Blender: clear everywhere but a box of opaque 'lettering'."""
+    import subprocess
+
+    from PIL import Image
+    im = Image.new("RGBA", size, (0, 0, 0, 0))
+    im.paste((200, 180, 150, 255), box)
+    png = path.with_suffix(".png")
+    im.save(png)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-loop", "1", "-i", str(png), "-t", str(seconds), "-c:v", "prores_ks",
+                    "-profile:v", "4444", "-pix_fmt", "yuva444p10le", str(path)], check=True)
+    return path
+
+
+@needs_ffmpeg
+def test_a_title_across_a_3d_titles_lettering_is_a_problem(tmp_path):
+    # Indo-Gothic film, 0.1.4: the Marathi line was printed across the stone title, and the review said only
+    # "check it still reads", since a Blender clip's box is the whole frame
+    words = _clear_frame_with_words(tmp_path / "stone.mov", (40, 70, 280, 110))
+    tl = nl.Timeline(size=(320, 180), fps=25).add(nl.example("photo"), seconds=4)
+    tl.layer(words, 0.0, 2.0, name="the stone title")
+    tl.title("इंडो-गॉथिक मुंबई", at=0.5, seconds=1.0, position="center")
+    r = tl.review()
+    assert any(r.issues.kind == "title over lettering"), r.issues
+    high = _clear_frame_with_words(tmp_path / "high.mov", (40, 4, 280, 30))
+    tl.layers[0].source = str(high)                             # words along the top, clear of the title: nothing
+    tl.titles[0].options["position"] = "lower-third"
+    assert not any(tl.review().issues.kind == "title over lettering")
+    assert not any(getattr(n, "kind", "") == "layer.over_title" for n in nl._layers.placement_notes(tl, (320, 180)))
+
+
+def _deva():
+    face = nl.fonts.cover("मुंबई")
+    if face is None:
+        pytest.skip("no font here covers Devanagari")
+    return face.path
+
+
+def test_a_carved_title_is_a_readable_recipe_and_carves_every_script():
+    # the 3D title could not set Marathi (Blender does not shape it); carving sets it in niveuler first
+    s = scene.carved(["Gothic", "मुंबई"], font=[_font(), _deva()], seconds=2, size=(320, 180))
+    d = s.to_dict()
+    assert d["recipe"]["kind"] == "carved" and d["recipe"]["frames"] == 50 and "relief" not in str(d["key"])
+    assert "carved in sandstone" in str(s) and "'मुंबई'" in str(s) and "opaque" in str(s)
+    from PIL import Image
+    h = np.asarray(Image.open(s.recipe["relief"]), np.float32) / 65535
+    assert h.shape == (216, 384)                                       # past the frame, for the camera's push
+    rows = np.nonzero((h < 0.6).any(axis=1))[0]                        # the cut: two lines of words, a gap between
+    gaps = np.nonzero(np.diff(rows) > 3)[0]
+    assert len(gaps) >= 1 and h.min() < 0.2 and np.median(h) > 0.99    # cut deep in places, the face left whole
+    same = scene.carved(["Gothic", "मुंबई"], font=[_font(), _deva()], seconds=2, size=(320, 180))
+    assert same.key("5.3") == s.key("5.3") != scene.carved("Gothic", font=_font(), size=(320, 180)).key("5.3")
+
+
+@pytest.mark.parametrize("kw", [{"lines": []}, {"lines": ["a"] * 5}, {"lines": "  "}, {"stone": "gilt"},
+                                {"light": "dusk"}, {"depth": 0.5}, {"second": 0}, {"size": (321, 180)},
+                                {"font": ["x.ttf", "y.ttf"]}])
+def test_bad_carvings_are_refused(kw):
+    kw = dict(kw)
+    lines = kw.pop("lines", "Gothic")
+    kw.setdefault("font", _font())
+    with pytest.raises(ValueError):
+        scene.carved(lines, **kw)
+
+
+@needs_blender
+@needs_ffmpeg
+def test_a_carving_renders_opaque_with_the_words_darker_than_the_face():
+    s = scene.carved("Gothic", font=_font(), seconds=0.12, size=(320, 180), samples=4)
+    out = s.render()
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(out), "-frames:v", "1", "-f", "rawvideo", "-pix_fmt",
+                          "gray", "pipe:1"], capture_output=True).stdout
+    g = np.frombuffer(raw, np.uint8).reshape(180, 320).astype(float)
+    assert "yuv422p10le" in subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=pix_fmt", "-of",
+                                            "csv=p=0", str(out)], capture_output=True, text=True).stdout
+    middle, edge = g[70:110, 60:260], np.concatenate([g[:30].ravel(), g[-30:].ravel()])
+    assert middle.min() < np.median(edge) - 40 and np.median(edge) > 60   # the cut in shadow, the stone lit
+
+
+def _lettering_notes(tl):
+    return [n for n in nl._layers.placement_notes(tl, (320, 180)) if getattr(n, "kind", "") == "layer.under_title"]
+
+
+@needs_ffmpeg
+def test_the_lettering_check_reads_the_frame_that_is_shown(tmp_path):
+    # found in review: the check read the clip at the layer's own time, not `offset` seconds into it. Here the
+    # words are only in the clip's second half, and the layer starts 2 s into it
+    import subprocess
+    first = _clear_frame_with_words(tmp_path / "a.mov", (0, 0, 1, 1), seconds=2.0)
+    second = _clear_frame_with_words(tmp_path / "b.mov", (40, 70, 280, 110), seconds=2.0)
+    both = tmp_path / "both.mov"
+    lst = tmp_path / "list.txt"
+    lst.write_text(f"file '{first}'\nfile '{second}'\n")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(lst), "-c", "copy",
+                    str(both)], check=True)
+    tl = nl.Timeline(size=(320, 180), fps=25).add(nl.example("photo"), seconds=4)
+    tl.layer(both, 0.0, 2.0, offset=2.0, name="words late")
+    tl.title("इंडो-गॉथिक मुंबई", at=0.5, seconds=1.0, position="center")
+    assert _lettering_notes(tl)
+
+
+@needs_ffmpeg
+def test_the_lettering_check_follows_the_crop_and_ignores_a_clear_layer(tmp_path):
+    # found in review: the alpha of the whole picture was spread over the cropped box, and a layer with nothing
+    # drawn counted as drawn at its corner
+    from PIL import Image
+    left = tmp_path / "left.png"                                 # words in the left half only
+    im = Image.new("RGBA", (320, 180), (0, 0, 0, 0))
+    im.paste((200, 180, 150, 255), (10, 70, 150, 110))
+    im.save(left)
+    tl = nl.Timeline(size=(320, 180), fps=25).add(nl.example("photo"), seconds=4)
+    tl.layer(left, 0.0, 2.0, crop=[0.5, 0, 0, 0], name="cropped away")   # the words are cropped off
+    tl.title("इंडो-गॉथिक मुंबई", at=0.5, seconds=1.0, position="center")
+    assert not _lettering_notes(tl)
+    clear = tmp_path / "clear.png"
+    Image.new("RGBA", (320, 180), (0, 0, 0, 0)).save(clear)
+    tl.layers[0].source, tl.layers[0].crop = str(clear), [0, 0, 0, 0]
+    tl.layers[0].scale, tl.layers[0].x, tl.layers[0].y = 0.2, 0.45, 0.45   # its corner inside the title's box
+    assert not _lettering_notes(tl)
+
+
+def test_a_small_turned_photo_is_measured_upright(tmp_path):
+    # found in review: a photo small enough to pass through untouched was measured before its EXIF turn, so a
+    # portrait (stored on its side) was taken for a landscape and cropped to cover the frame
+    import numpy as np
+    from PIL import Image, ImageDraw
+    a = (np.random.default_rng(1).random((100, 200, 3)) * 80 + 100).astype(np.uint8)
+    im = Image.fromarray(a)
+    d = ImageDraw.Draw(im)
+    for i in range(6):
+        d.line((i * 40, 0, i * 40, 100), fill=(10, 10, 10), width=4)
+    ex = im.getexif()
+    ex[274] = 6                                                  # turn 90 degrees: shown 100 wide, 200 high
+    im.save(tmp_path / "turned.jpg", exif=ex, quality=95)
+    assert scene.drawing(tmp_path / "turned.jpg", seconds=12, size=(320, 180)).to_dict()["recipe"]["fit"] == "contain"
+    from niveuler import _render
+    with Image.open(_render._fitted_still(tmp_path / "turned.jpg", 400, 224, "contain")) as f:
+        assert f.size == (100, 200)
+
+
+def test_a_title_in_one_face_of_a_collection_gives_blender_that_face():
+    # found in review: Blender loads the first face of a .ttc, so title(bold=True) in a collection rendered the
+    # regular face. The chosen face is now given to Blender as a font of its own
+    from pathlib import Path
+
+    from fontTools.ttLib import TTFont
+    ttc = Path("/System/Library/Fonts/Helvetica.ttc")
+    if not ttc.is_file():
+        pytest.skip("no Helvetica collection here")
+    bold, plain = (scene.title("Bombay", font=str(ttc), bold=b, seconds=1, size=(320, 180)) for b in (True, False))
+    rb, rp = bold.to_dict()["recipe"], plain.to_dict()["recipe"]
+    assert Path(rb["font"]).suffix == ".ttf" and rb["font"] != rp["font"]
+    assert "Bold" in TTFont(rb["font"])["name"].getDebugName(2)
+    assert bold.to_dict()["key"] != plain.to_dict()["key"]
+
+
+@pytest.mark.parametrize("light", ["morning", "noon"])
+def test_a_still_light_on_carved_stone_stays_still(light):
+    # found in review: the carving's sinking sun was applied to every light, so "noon" moved from 16 to 60 degrees
+    s = scene.carved(["Gothic"], font=[_font()], seconds=2, size=(320, 180), light=light)
+    li = s.to_dict()["recipe"]["light"]
+    assert li["from"] == li["to"] == list(scene.LIGHTS[light]["from"])

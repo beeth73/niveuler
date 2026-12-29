@@ -8,7 +8,8 @@ A cadence here is a moment where the harmony arrives home: the pitch classes aft
 better than those before it, and best of all after the dominant. The key is estimated from the whole song with the
 Krumhansl-Kessler profiles; for music over a drone (a tanpura's Sa and Pa) the tonic chord is the drone, so the same
 test finds the return to the tonic. It hears pitch-class energy only: it cannot tell a deceptive cadence from a real
-one when both land on similar notes, and it says how sure it is rather than guessing quietly."""
+one when both land on similar notes, and it says how sure it is rather than guessing quietly. A point counts only
+if the harmony changes into the tonic there and the key is clear enough to name one (audit, 0.1.4)."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -19,6 +20,8 @@ import numpy as np
 MAJOR = np.array([6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88])
 MINOR = np.array([6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17])
 WINDOW_S = 1.5                                   # how much music either side of a point is heard
+MIN_SURE = 0.1                                   # below this (a lone tone, hiss) there is no tonic to come home to
+MIN_ARRIVAL = 0.08                               # how much nearer the tonic chord the music must get at the point
 NAMES = ["A", "A#", "B", "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#"]   # pitch class 0 is A (sound._features)
 
 
@@ -52,9 +55,12 @@ def _triad(root: int, mode: str) -> np.ndarray:
 
 def cadences(path, points: list[float]) -> list[tuple[float, float]]:
     """Each candidate point with its cadence score, best first: how much nearer the tonic chord the music is just
-    after the point than just before it, with a bonus when it comes from the dominant."""
+    after the point than just before it, with a bonus when it comes from the dominant. Only real arrivals are listed, so the list is empty
+    for music with no clear key or no change into the tonic: the best of weak points is not a cadence (audit, 0.1.4)."""
     C, fps = _chroma(path)
-    k, mode, _ = key(C)
+    k, mode, conf = key(C)
+    if conf < MIN_SURE:
+        return []
     home, dom = _triad(k, mode), _triad(k + 7, "major")
     w = int(WINDOW_S * fps)
     out = []
@@ -65,6 +71,8 @@ def cadences(path, points: list[float]) -> list[tuple[float, float]]:
         before, after = C[i - w:i].mean(0), C[i:i + w].mean(0)
         nb, na = np.linalg.norm(before) + 1e-9, np.linalg.norm(after) + 1e-9
         arrive = float(after @ home / na) - float(before @ home / nb)
+        if arrive < MIN_ARRIVAL:
+            continue
         from_dom = float(before @ dom / nb)
         out.append((round(float(p), 3), round(float(after @ home / na) + arrive + 0.5 * from_dom, 4)))
     return sorted(out, key=lambda x: -x[1])

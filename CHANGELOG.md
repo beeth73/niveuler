@@ -18,6 +18,23 @@ recorded in 1904; making it found the fixes marked as such below.
   checked without Blender. `.render()` gives a transparent ProRes 4444 clip, cached by recipe, one render at a
   time, for `tl.layer`. Scripts Blender cannot shape (Devanagari, Arabic, ...) are refused with the way to set
   them, `tl.title`. Made for the titles of the Indo-Gothic film.
+- Words carved in stone: `nl.scene.carved(["Indo-Gothic Bombay", "इंडो-गॉथिक मुंबई"])` cuts one to four lines
+  into a slab, as on a building's foundation stone: niveuler sets the words (every script shaped, Devanagari too,
+  which Blender cannot do) as a height map with each stroke cut to a V, and Blender cuts the slab to it as real
+  geometry, so a low sun raking across throws real shadows into the letters while the camera eases in. The stone
+  is mottled, weathered and dressed, its cut edges worn, the same on every render; the face stays as bright while
+  the sun sinks into a rake, so the words stand out of the stone more as the shot goes on. An opaque clip, a
+  whole shot.
+- The critic hears a step in loudness at a cut: `review()` and `tl.check()` compare the three seconds before each
+  cut with the three after, and a step of more than 6 LU (`Rules(max_jump_lu=)`) is a "jump", to match or accept.
+  A record that came in 9 LU louder than the one before had passed every check.
+- Old records cleaned: `nl.audio.clean(x, amount=0.5)` mends clicks and crackle, takes the hiss down and the
+  rumble off, with FFmpeg's own filters: nothing is generated, every step subtracts. A record that never goes
+  quiet has nowhere to measure its hiss, so the strength is found on the sound itself: the strongest that leaves
+  the music's band (200 Hz to 3 kHz) within a fraction of a decibel. It keeps `.removed`, what came off, to listen
+  to, and says how much of the music's energy went with the noise (by the coherence of the two) and when that is
+  too much. On the Indo-Gothic records at 0.5: the hiss 10 to 13 dB down, the sitar's 1,615 crackles in 30 s mended,
+  1 to 4% of the music's energy taken.
 - Drawings that become photographs: `nl.scene.drawing(photo, style=)` traces a photograph with no model (edges
   thinned to strokes, or the skyline where the sky stops) and has Blender draw it in ink on paper, then brings the
   photograph up through the drawing. `"lines"` draws the outlines, longest first; `"one line"` one line that never
@@ -187,6 +204,108 @@ recorded in 1904; making it found the fixes marked as such below.
   written for either still catch it. Sound effects and narration are checked by the same code whether built or
   loaded.
 
+### Fixed
+
+- Found by an independent audit (code, QA and security) of 0.1.4, each with a test that fails on the old code:
+  - An OpenTimelineIO file edited after export (a transition added, the song relinked, a title or layer moved)
+    came back "unchanged" and the edits were dropped: the record niveuler embeds is trusted only while a
+    fingerprint of everything it wrote still matches; otherwise the file is read as edited, with a note.
+  - The OTIO and EDL exports played the first song to the end of the film; each now ends where the render ends
+    it, and the EDL carries every song.
+  - Imported dissolves follow `tl.dissolve`'s rule (at most 0.4 of the shorter shot, none past the last cut).
+  - A file name could write an event into an EDL; names are cleaned in every comment line.
+  - Relative paths in an OTIO file are its own folder's, not the working folder's.
+  - A layer with 96 keyframes or more stopped FFmpeg's parser while 200 were allowed: the keyframes are now
+    chosen by halving, about log2 of them deep.
+  - Notes accepted with `tl.accept` vanished from `tl.silenced` during a plan; they are kept.
+  - An agent's timeline could silence the notes about disclosure; only the person can, in their own code.
+  - An agent could not reload a cut with an end card or a Blender scene (niveuler's own cache is hidden); what
+    niveuler made itself is allowed.
+  - `tl.end()` found a cadence in a held tone; a cadence now needs a key and an arrival, or nothing moves.
+  - `nudge()` changed the film's length by rounding to frames; the two shots keep their sum.
+  - A title's box ignored the theme's safe area after `set_theme`; `same()` called its worst frame the closest;
+    the shot cache now knows a same-size, same-time edit by a hash of the file's ends, and never trims a piece
+    used in the last 15 minutes.
+  - A HEIC or AVIF photograph as a layer stopped the render ("Option loop not found"): a photo layer now takes the
+    path a shot's still does (decoded, turned, converted to sRGB, shrunk to the largest size it is shown at).
+  - On Windows, an OpenTimelineIO file's media paths are read as Windows paths (drive letters and `\\host\share`
+    shares), and files written whole or not at all no longer double their line endings.
+- A title printed across a 3D title's lettering is a problem in `tl.review()`: a Blender clip was judged by its
+  whole frame, so every title seemed to sit under it and the note said only "check it still reads".
+- The review said the song ran out before the film when a later song was carrying it.
+- A still's push moves by fractions of a pixel, evenly every frame. It grew in whole 2-pixel steps, a judder on
+  fine engraving; a step beside a cut was taken for a flash.
+- `audio.clean`: the rumble filter no longer turns the bass's phase, so `.removed` holds the rumble and not a
+  sixth of the music, and "took music" no longer fires on music with a low end. The last 25 ms are no longer cut
+  to silence. A failed trial picks the gentlest noise setting, not the strongest.
+- The beat tracker folds a window heard at three times the beat back to the beat (it was halved, to 1.5 times).
+- `critique.same` passes two encodes of the same sound alone; with no picture it never could.
+- The lettering check reads the clip's frame that is shown (`offset` was left out), follows a layer's crop, and
+  no longer counts a layer with nothing drawn as drawn at its corner.
+- A small photo with an EXIF turn is measured and drawn upright (a portrait was taken for a landscape and cropped).
+- A 3D title in one face of a font collection (`bold=True` in a .ttc) renders in that face; Blender loads only the
+  first.
+- A carved title under a still light ("morning", "noon") keeps it still; the sweep's sinking sun had moved it.
+- A silhouette's shape carries the paper's fibre before it is inked; it showed as a faint flat patch.
+- `nudge` puts the cut on a frame after cuts that fell between frames.
+- `end()` with no cadence near keeps the ending it had; it took the black tail away.
+- Notes held back by `accept` are still held back after saving and loading; they were lost.
+- `snap` leaves the ending's black, the disclosure card and the cadence cut where they are.
+- A shot added after `end()` or `disclose()` goes before the black and the card, which stay last.
+- Taking the disclosure card out of the cut is noticed ("disclose.missing").
+- EDL dissolves are centred on their cut, as rendered; they started at it, half a dissolve late.
+- A 29.97 or 59.94 clip with non-drop timecode is placed by its own count; every such clip was counted drop-frame.
+- OTIO import: titles and niveuler's sound markers follow their picture when a gap is closed up or a clip left out.
+- A review issue whose kind has a space in it ("song ends", "title over lettering", "silent channel") can be
+  accepted: `tl.accept("review.song ends", why)` was read as a note's exact words and held nothing. Such kinds are
+  `review.song_ends` and so on, and either spelling is taken.
+- `snap` moves a cut at most half its shot's length (and at least 2 s). Music with few changes had a cut dragged
+  as far as the next one: a sitar with no change for 12 s stretched a 6 s still to 18 s. A cut with no point near
+  enough stays where it was, and a note says which.
+- Marks that rise above a face's ascent are drawn whole: each stretch of text was cut at the ascent line, so
+  Devanagari's i-matra loop, its chandra and the tops of some vowel signs were sliced flat (गॉथिक read almost
+  as गॉथेक), on every title and on carved stone; stacked accents in any script were cut the same way.
+- Found by the first review round of the Indo-Gothic film (two reviewers watching it, a code review):
+  - A 3D title stands where `y` puts it; the camera aimed at the words, so it always sat in the middle. Both
+    Blender scripts fit the lens to the frame's width, so a tall frame is no longer a zoomed crop.
+  - Clips from Blender keep their tones in a cut: tagged with the sRGB curve, they were converted on the way in,
+    about 14 levels lighter and 13% flatter.
+  - Two titles in the same place at once are a problem in `tl.review()`; one had been printed over the other.
+  - A further song comes in at the first one's loudness (by at most 12 dB, with a note); a record made 9 LU
+    louder than the one before had jumped out of it. `song(..., match=False)` leaves it as recorded.
+  - The disclosure card holds long enough to read (a second for every two and a half words, and a second and a
+    half more), names each layer once in one line, and notes when a given `seconds=` is too short.
+  - A sung line goes on through a held note that the surface noise of an old record makes less clearly pitched;
+    it had been ended halfway, so cuts landed inside the note.
+  - Drawings: a thicker pen, the one line's long joins drawn thin, a skyline traced at twice the detail; a flat
+    picture has no outlines instead of a made-up one; a small photo is turned upright and converted to sRGB as a
+    large one is; the cache key holds the encode and the font and photograph by their bytes, not their paths,
+    and is shown; files in the cache are written whole or not at all; an FFmpeg failure is a sentence; Chinese,
+    Japanese and Korean words and letters with separate accents are set in 3D; the camera's push ends on the
+    last frame; every key is eased in Blender 5.
+  - A layer with no `seconds=` on a cut with no shots yet is refused; it had lasted 0.04 s.
+- `snap` that can move no cut (no beat, bar, phrase, sam or nyas within reach of any) says so, with where the
+  song's points are, and leaves the cut unsnapped; it had changed nothing without a word.
+- `tl.review()` before rendering honours `tl.accept("review.<kind>", why)`, as the film's check already did;
+  the accepted issue is listed apart, with its reason.
+- The disclosure card names each named layer on a line of its own ("laid over the picture: ...") instead of
+  running them together in brackets, and the ending's note says "where it already ended" rather than "was" the
+  same time.
+- `plan("cut.otio")` and `export("cut.edl")` point at `tl.to_otio()` and `tl.to_edl()`, which write an editor's
+  timeline, instead of listing video formats.
+- A layer no longer draws thin horizontal lines across the picture: FFmpeg 9's threaded conversion from 16-bit
+  RGB with alpha to 16-bit RGB broke at slice edges, so the colour and alpha are now taken straight from the 8-bit
+  overlay. `dissolve(on=...)` also picks its cuts from whichever song is heard, like `snap`, and a cleanup that
+  takes away almost nothing says so instead of pointing at the first tenth of a second.
+- With several songs, `snap` follows whichever song is heard: each offers its points from the middle of its
+  crossfade in to the middle of the next one's (cuts under the second song had followed the first).
+- A key is said with honest confidence: the margin over the runner-up, not the best score, so a relative major and
+  minor that are close read "D minor or F major (unsure, 0.41)" instead of "sure 0.96". A voice-following map no
+  longer offers a cut twice where a line's landing sits beside a grid point.
+- Beat times kept their clock: the refinement read its 22-sample blocks as whole milliseconds, so beats ran
+  0.2% early (about 0.4 s by three minutes, where it could then miss or snap to the wrong hit). Now within 2 ms
+  over three minutes of clicks. The song cache format is 11.
+
 ## [0.1.3] *Moonlight* - 2026-12-29
 
 **Name:** *Moonlight*. From 0.1.3 each release has a name, chosen by the maintainer, and its demo
@@ -267,46 +386,6 @@ and recipes; your own fonts and Google Fonts; any size and any common format, wi
 - The README's first cut is made for YouTube with its title kept on the first shot, so its review has nothing to look at.
 
 ### Fixed
-- Found by the first review round of the Indo-Gothic film (two reviewers watching it, a code review):
-  - A 3D title stands where `y` puts it; the camera aimed at the words, so it always sat in the middle. Both
-    Blender scripts fit the lens to the frame's width, so a tall frame is no longer a zoomed crop.
-  - Clips from Blender keep their tones in a cut: tagged with the sRGB curve, they were converted on the way in,
-    about 14 levels lighter and 13% flatter.
-  - Two titles in the same place at once are a problem in `tl.review()`; one had been printed over the other.
-  - A further song comes in at the first one's loudness (by at most 12 dB, with a note); a record made 9 LU
-    louder than the one before had jumped out of it. `song(..., match=False)` leaves it as recorded.
-  - The disclosure card holds long enough to read (a second for every two and a half words, and a second and a
-    half more), names each layer once in one line, and notes when a given `seconds=` is too short.
-  - A sung line goes on through a held note that the surface noise of an old record makes less clearly pitched;
-    it had been ended halfway, so cuts landed inside the note.
-  - Drawings: a thicker pen, the one line's long joins drawn thin, a skyline traced at twice the detail; a flat
-    picture has no outlines instead of a made-up one; a small photo is turned upright and converted to sRGB as a
-    large one is; the cache key holds the encode and the font and photograph by their bytes, not their paths,
-    and is shown; files in the cache are written whole or not at all; an FFmpeg failure is a sentence; Chinese,
-    Japanese and Korean words and letters with separate accents are set in 3D; the camera's push ends on the
-    last frame; every key is eased in Blender 5.
-  - A layer with no `seconds=` on a cut with no shots yet is refused; it had lasted 0.04 s.
-- `snap` that can move no cut (no beat, bar, phrase, sam or nyas within reach of any) says so, with where the
-  song's points are, and leaves the cut unsnapped; it had changed nothing without a word.
-- `tl.review()` before rendering honours `tl.accept("review.<kind>", why)`, as the film's check already did;
-  the accepted issue is listed apart, with its reason.
-- The disclosure card names each named layer on a line of its own ("laid over the picture: ...") instead of
-  running them together in brackets, and the ending's note says "where it already ended" rather than "was" the
-  same time.
-- `plan("cut.otio")` and `export("cut.edl")` point at `tl.to_otio()` and `tl.to_edl()`, which write an editor's
-  timeline, instead of listing video formats.
-- A layer no longer draws thin horizontal lines across the picture: FFmpeg 9's threaded conversion from 16-bit
-  RGB with alpha to 16-bit RGB broke at slice edges, so the colour and alpha are now taken straight from the 8-bit
-  overlay. `dissolve(on=...)` also picks its cuts from whichever song is heard, like `snap`, and a cleanup that
-  takes away almost nothing says so instead of pointing at the first tenth of a second.
-- With several songs, `snap` follows whichever song is heard: each offers its points from the middle of its
-  crossfade in to the middle of the next one's (cuts under the second song had followed the first).
-- A key is said with honest confidence: the margin over the runner-up, not the best score, so a relative major and
-  minor that are close read "D minor or F major (unsure, 0.41)" instead of "sure 0.96". A voice-following map no
-  longer offers a cut twice where a line's landing sits beside a grid point.
-- Beat times kept their clock: the refinement read its 22-sample blocks as whole milliseconds, so beats ran
-  0.2% early (about 0.4 s by three minutes, where it could then miss or snap to the wrong hit). Now within 2 ms
-  over three minutes of clicks. The song cache format is 11.
 - **Security review of 0.1.3** (QA 4.10, D80): `to_otio` no longer writes its grade over a `.cube` that is not
   niveuler's own; LUT paths are escaped for FFmpeg, so a folder named "O'Brien" renders; the terminal clip and the
   surround check stream FFmpeg under the same time limit as every other call; terminal clips are bounded;

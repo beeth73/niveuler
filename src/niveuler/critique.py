@@ -20,6 +20,7 @@ import os
 import re
 from dataclasses import dataclass, field
 
+import numpy as np
 import pandas as pd
 
 from . import _ff
@@ -37,6 +38,7 @@ class Rules:
     max_freeze_s: float = 8.0      # holds on stills are normal; a longer freeze is suspicious
     target_lufs: float | None = None       # None: the theme's loudness (-14 unless changed; a preset sets its own)
     lufs_tolerance: float = 1.0
+    max_jump_lu: float = 6.0       # a bigger step in loudness at a cut is heard as a fault, not a choice (0.1.4)
     max_true_peak_db: float | None = None  # None: the theme's ceiling (-1 dB unless changed)
     dissolves: bool = True         # find slow dissolves too, which the scene score misses between dark pictures (0.1.3)
     # How slow dissolves are told apart (0.1.4: these were fixed numbers inside the finder). They were set on one
@@ -123,7 +125,7 @@ class Review(Result):
 _NUM = r"(-?\d+(?:\.\d+)?)"
 # "look": may be intended (a dip to black), check it by eye. "problem": wrong whatever the intent.
 SEVERITY = {"layer": "look", "black": "look", "flash": "problem", "freeze": "problem", "loudness": "problem", "peak": "problem",
-            "colour": "look",
+            "colour": "look", "jump": "look",
             # surround sound (0.1.3, D70)
             "silent channel": "look", "phase": "problem", "fold-down": "problem", "lfe": "look",
             "fold-down clip": "problem", "fold-down peak": "look"}
@@ -180,7 +182,30 @@ def _parse(log: str) -> dict:
     cuts = sorted({round(float(t), 3) for t in re.findall(rf"\[Parsed_showinfo[^\]]*\].*?pts_time:{_NUM}", log)})
     s = _ff.ebur128(log, silence_as_none=False)
     loud = {"integrated_lufs": s["I"], "range_lu": s["LRA"], "true_peak_db": s["Peak"]}
-    return {"blacks": blacks, "freezes": freezes, "cuts": cuts, "loudness": loud}
+    short = [(float(a), float(b)) for a, b in re.findall(rf"\bt:\s*{_NUM}\s.*?\bS:\s*{_NUM}", log)]   # every 0.1 s
+    return {"blacks": blacks, "freezes": freezes, "cuts": cuts, "loudness": loud, "short": short}
+
+
+def _jumps(short: list, cuts: list[float], most: float) -> list:
+    """Cuts where the sound steps by more than `most` LU (0.1.4): the 3 s loudness just before a cut against just
+    after it, leaving out the half second around the cut and any side that is near silence. A record that came in
+    9 LU louder than the one before jumped out of the film (Indo-Gothic, round 1); an editor would have matched it
+    or meant it."""
+    if not short:
+        return []
+    ts, ss = np.array([a for a, _ in short]), np.array([b for _, b in short])
+    rows = []
+    for c in cuts:
+        # S is the loudness of the 3 s up to t: before the cut read at c - 0.5, after it at c + 3.5
+        before, after = ss[np.abs(ts - (c - 0.5)) < 0.06], ss[np.abs(ts - (c + 3.5)) < 0.06]
+        if not len(before) or not len(after) or min(before[0], after[0]) < -50:
+            continue
+        step = float(after[0] - before[0])
+        if abs(step) > most:
+            rows.append((c - 3.0, c + 3.0, "jump", f"the sound steps {'up' if step > 0 else 'down'} {abs(step):.1f} LU "
+                                                 f"at the cut at {c:.2f} s (more than {most:.0f}): match the two sides "
+                                                 f"(a further song: match=True), or accept it if it is meant"))
+    return rows
 
 
 def _gradual(raw_bytes: bytes, cuts: list[float], rules: Rules | None = None) -> list[float]:
@@ -305,6 +330,7 @@ def review(path: str | os.PathLike, rules: Rules = Rules(), *, dissolves: dict[f
         fe_ = fe if fe is not None else dur
         if not overlaps_black(fs, fe_ if fe_ is not None else fs):
             rows.append((fs, fe_, "freeze", f"picture frozen for over {rules.max_freeze_s:.0f} s"))
+    rows += _jumps(p["short"], p["cuts"], rules.max_jump_lu)
     L = p["loudness"]
     from .theme import get as _theme
     target = rules.target_lufs if rules.target_lufs is not None else _theme().loudness   # None: level left alone
@@ -355,7 +381,8 @@ class Same(Result):
         pa, pb = self.peak
         sound = (la is None and lb is None) or (la is not None and lb is not None and abs(la - lb) <= SAME_LUFS
                                                and abs((pa or 0) - (pb or 0)) <= SAME_PEAK_DB)
-        return self.frames[0] == self.frames[1] and (self.worst_psnr or 0) >= SAME_PSNR_DB and sound
+        picture = self.frames == (0, 0) or (self.worst_psnr or 0) >= SAME_PSNR_DB   # sound alone has no picture to match
+        return self.frames[0] == self.frames[1] and picture and sound
 
     def _fields(self) -> dict:
         return {"ok": self.ok, "identical": self.identical, "frames": list(self.frames),
@@ -368,7 +395,7 @@ class Same(Result):
         head = "the same film, within tolerances" if self.ok else "NOT the same film"
         lines = [f"{head}: {self.frames[0]} and {self.frames[1]} frames"]
         if self.worst_psnr is not None:
-            lines.append(f"  closest frame match {self.worst_psnr:.1f} dB PSNR at {self.worst_at_s:.2f} s "
+            lines.append(f"  worst frame match {self.worst_psnr:.1f} dB PSNR at {self.worst_at_s:.2f} s "
                          f"(the same at {SAME_PSNR_DB:.0f} dB or more)")
         la, lb = self.loudness
         if la is not None and lb is not None:

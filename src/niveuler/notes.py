@@ -88,6 +88,13 @@ def save(note) -> str | dict:
 KIND = __import__("re").compile(r"[a-z][a-z0-9_]*(\.[a-z0-9_]+)+")
 
 
+def review_kind(kind: str) -> str:
+    """The note kind of a review issue: "review." and its kind with anything but letters and digits made "_"
+    ("song ends" is "review.song_ends"), so every issue can be accepted by kind (0.1.4: those with a space in
+    their name could not be)."""
+    return "review." + __import__("re").sub(r"[^a-z0-9]+", "_", str(kind).lower()).strip("_")
+
+
 def accepts(rule: dict, note) -> bool:
     """Whether an acceptance matches a note: a kind ("layer.safe", or a family "layer."), or the exact words."""
     m = rule["match"]
@@ -166,6 +173,7 @@ RULES: dict[str, tuple[int, str]] = {
     "mix.delivered": (3, "ITU-R BS.775 downmixing"),
     "layer.covers": (2, "documentary practice: what was filmed stays seen (the persona reviews, agreement 4)"),
     "layer.over_title": (2, "typography and subtitling practice: a title must read"),
+    "layer.under_title": (1, "typography and subtitling practice: a title must read, and so must the lettering under it"),
     "layer.soft": (2, "picture craft: never show more than the source holds"),
     "layer.safe": (2, "broadcast practice: EBU R95 action-safe area"),
     "layer.late": (1, "plain sense: work that is never seen is lost"),
@@ -180,6 +188,7 @@ RULES: dict[str, tuple[int, str]] = {
     "review.loudness": (2, "streaming delivery: EBU R128 loudness"),
     "review.peak": (1, "streaming delivery: -1 dBTP true-peak ceiling"),
     "review.black": (2, "picture quality control: black mid-film is a gap unless meant"),
+    "review.jump": (2, "sound editing: a step in loudness at a cut is matched across it unless meant"),
     "review.layer": (2, "picture craft: a blend that clips or crushes loses the picture"),
     "review.": (2, "quality control of the finished file"),
     "otio.": (2, "interchange practice: say what a format cannot carry"),

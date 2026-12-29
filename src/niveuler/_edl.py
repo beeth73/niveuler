@@ -10,7 +10,8 @@ sits in the programme, which starts at 01:00:00:00 as broadcast masters do. Out 
 used, as CMX counts them. A dissolve is written CMX's way: the outgoing shot held for no frames (C), then the
 incoming one dissolving in over the given frames (D). Stills, which have no timecode, count from 00:00:00:00.
 
-Sound (0.1.4): the song is an event on A, and the shots' own sound, where the render plays it, events on A2 cut
+Sound (0.1.4): the song is an event on A, each further song after it on A, dissolving in over its crossfade and
+the song before ending there, as the render plays them; the shots' own sound, where the render plays it, events on A2 cut
 apart from the picture where the cut has J and L cuts: a split edit, the sound cut a few frames before the
 picture (J) or after it (L). One A2 track cannot overlap two sounds as the render does, so where they would, the
 sound cuts from one to the other at the split and a note says so. Titles, sound effects and narration are
@@ -31,6 +32,12 @@ from . import _probe, timecode
 from .notes import Note
 
 START = "01:00:00:00"
+
+
+def _clean(words: str) -> str:
+    """Text for an EDL line: printable ASCII only, so no name (a file's, a title's) can break a line and so write an
+    event of its own (audit, 0.1.4: a file name with CR LF in it did)."""
+    return re.sub(r"[^ -~]", "", str(words))
 
 
 def _reel(s, tags: dict) -> str:
@@ -61,7 +68,7 @@ def lines(tl, name: str = "niveuler cut", handles: int = 0) -> tuple[list[str], 
     def left(words, what):
         notes.append(Note(words, "edl.left_out", what=what))
 
-    out = [f"TITLE: {re.sub(r'[^ -~]', '', name)[:70] or 'niveuler cut'}",
+    out = [f"TITLE: {_clean(name)[:70] or 'niveuler cut'}",
            f"FCM: {'DROP FRAME' if r.drop else 'NON-DROP FRAME'}", ""]
     if handles:
         out[2:2] = [f"* HANDLES: {handles} FRAMES EACH SIDE IN SOURCE TIMES, NOT IN RECORD TIMES: FOR PULLING MEDIA, "
@@ -88,36 +95,54 @@ def lines(tl, name: str = "niveuler cut", handles: int = 0) -> tuple[list[str], 
         a = round(m["at"] * F)
         i = max(0, next((k for k in range(len(tl.shots)) if starts[k + 1] > a), len(tl.shots) - 1))
         locs.setdefault(i, []).append(f"* LOC: {timecode.of(rec + a, r)} {m['color']:<7} "
-                                      f"{re.sub(r'[^ -~]', '', m['name'])[:120]}")
+                                      f"{_clean(m['name'])[:120]}")
     thin = []
     n = 0
+    def fade_frames(i: int) -> int:                      # a dissolve on the cut before shot i, in frames
+        d = tl.dissolves.get(i) if 0 < i < len(tl.shots) else None
+        return max(1, round(d * F)) if d else 0
+
     for i, s in enumerate(tl.shots):
         reel, src_in = srcs[i]
         length = starts[i + 1] - starts[i]
-        rec_in, rec_out = rec + starts[i], rec + starts[i + 1]
+        # a dissolve is centred on its cut, as the render and the OTIO export make it: it starts half its length
+        # before the cut, so the shot before ends there (it started at the cut, half a dissolve late; review)
+        h_in, h_out = fade_frames(i) // 2, fade_frames(i + 1) // 2
+        rec_in, rec_out = rec + starts[i] - h_in, rec + starts[i + 1] - h_out
         head, tail = handle_frames(tl, s, F, length, handles)
         if handles and not s.still and (head < handles or tail < handles):
             thin.append(f"shot {i + 1} ({head} before, {tail} after)")
         n += 1
-        fade = tl.dissolves.get(i)                       # a dissolve on the cut before this shot
-        if fade and i > 0:
+        if fade_frames(i):
             prev_reel, prev_in = srcs[i - 1]
-            prev_out = prev_in + (starts[i] - starts[i - 1])
-            frames = max(1, round(fade * F))
+            prev_out = prev_in + (starts[i] - starts[i - 1]) - h_in
             out.append(_event(n, prev_reel, "V", "C", None, prev_out, prev_out, rec_in, rec_in, r))
-            out.append(_event(n, reel, "V", "D", frames, src_in - head, src_in + length + tail, rec_in, rec_out, r))
+            out.append(_event(n, reel, "V", "D", fade_frames(i), src_in - h_in - head, src_in + length - h_out + tail,
+                              rec_in, rec_out, r))
         else:
-            out.append(_event(n, reel, "V", "C", None, src_in - head, src_in + length + tail, rec_in, rec_out, r))
-        out.append(f"* FROM CLIP NAME: {Path(s.source).name[:200]}")
+            out.append(_event(n, reel, "V", "C", None, src_in - head, src_in + length - h_out + tail, rec_in, rec_out, r))
+        out.append(f"* FROM CLIP NAME: {_clean(Path(s.source).name)[:200]}")
         out += locs.get(i, [])
         out.append("")
-    if tl.music is not None:
-        n += 1
-        song_in = round(tl.music.start * F)
+    if tl.music is not None:   # each song until the next comes in, which dissolves in over its crossfade (audit)
         total = starts[-1]
-        out.append(_event(n, "AX", "A", "C", None, song_in, song_in + total, rec, rec + total, r))
-        out.append(f"* FROM CLIP NAME: {Path(tl.music.source).name[:200]}")
-        out.append("")
+        songs = [tl.music, *[so for so in tl.songs if round(so.at * F) < total]]   # the render's songs
+        prev = None                                      # the song before: its reel's source out
+        for j, so in enumerate(songs):
+            n += 1
+            nxt = songs[j + 1] if j + 1 < len(songs) else None
+            a = 0 if j == 0 else round(so.at * F)
+            b = min(total, round(nxt.at * F)) if nxt else total
+            src = round(so.start * F)
+            fade = round(so.fade * F) if j else 0
+            if fade and prev is not None:
+                out.append(_event(n, "AX", "A", "C", None, prev, prev, rec + a, rec + a, r))
+                out.append(_event(n, "AX", "A", "D", fade, src, src + b - a, rec + a, rec + b, r))
+            else:
+                out.append(_event(n, "AX", "A", "C", None, src, src + b - a, rec + a, rec + b, r))
+            out.append(f"* FROM CLIP NAME: {_clean(Path(so.source).name)[:200]}")
+            out.append("")
+            prev = src + b - a
     # the shots' own sound on A2, split from the picture where the cut has J and L cuts (0.1.4)
     heard, short = shot_sounds(tl, F)
     spans = [[i, a, b, src] for i, a, b, src in heard]
@@ -141,7 +166,7 @@ def lines(tl, name: str = "niveuler cut", handles: int = 0) -> tuple[list[str], 
         n += 1
         zero = pic_in - round(tl.shots[i].start * F)
         out.append(_event(n, reel, "A2", "C", None, zero + src, zero + src + b - a, rec + a, rec + b, r))
-        out.append(f"* FROM CLIP NAME: {Path(tl.shots[i].source).name[:200]}")
+        out.append(f"* FROM CLIP NAME: {_clean(Path(tl.shots[i].source).name)[:200]}")
         out.append("")
     if split:
         notes.append(Note(f"the EDL has one track for the shots' own sound (A2), so where two sounds overlap in the "
@@ -170,7 +195,8 @@ def lines(tl, name: str = "niveuler cut", handles: int = 0) -> tuple[list[str], 
     if tl.layers:
         left(f"{len(tl.layers)} picture layer(s) are not in the EDL, which has one picture track", "layers")
     if tl.songs:
-        left(f"{len(tl.songs)} further song(s) are not in the EDL, which carries the first song only", "songs")
+        left(f"{len(tl.songs)} further song(s) are on A, each dissolving in over its crossfade, but at their own "
+             f"levels: the render brings each to the first song's loudness, and an EDL carries no levels", "song levels")
     if tl.cues or tl.voices:
         left("sound effects and narration are not in the EDL, only locators where they come in; render the cut's "
              "stems (tl.stems_plan)", "sound effects and narration")

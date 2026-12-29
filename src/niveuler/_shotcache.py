@@ -8,7 +8,7 @@ shots changed are rendered again.
 
 A long cut is rendered in FFV1 pieces that are joined and encoded once (_render.plan). Each piece is decided by
 one FFmpeg command, so its fingerprint is that command with every input file replaced by what identifies it (its
-resolved path, size and modification time, as the fitted stills already are), plus the FFmpeg build and FORMAT.
+resolved path, size, modification time and a hash of its first and last megabyte), plus the FFmpeg build and FORMAT.
 Everything that decides a piece's pixels is in the command: the shots' starts and lengths, the stills, LUT files
 (named by their content's hash), the fit and its focus, the frame, the frame rate, dissolves inside the piece,
 still motion and trimmed borders. Nothing is left to a hand-kept list of fields that a new option could slip past.
@@ -27,14 +27,16 @@ example photos and clips, 5 pieces), other work running beside it, so the totals
 The encode of the finished film and its check cannot be cached; they are the film.
 
 Turn it off with `nl.set_theme(shot_cache=False)`. The cache keeps at most NIVEULER_SHOT_CACHE_GB (8 by default)
-and forgets the pieces used least recently first.
+and forgets the pieces used least recently first, but none used or written in the last few minutes.
 """
 from __future__ import annotations
 
 import functools
 import hashlib
 import os
+import stat
 import subprocess
+import time
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -42,6 +44,8 @@ from . import cache
 
 FORMAT = 1                 # bump when the way pieces are made changes in a way the command does not show
 LIMIT_GB = 8.0             # NIVEULER_SHOT_CACHE_GB overrides it
+GRACE_S = 15 * 60          # a piece this fresh may be one another render has just found and not yet read
+EDGE = 1 << 20             # bytes hashed at each end of an input file
 
 
 def folder() -> Path:
@@ -71,14 +75,21 @@ def _ffmpeg_build() -> str:
 
 
 def _identity(path: str) -> str:
-    """A file as niveuler recognises it elsewhere: resolved path, size and modification time. A changed file gets a
-    new fingerprint without reading every byte of a long clip."""
+    """A file as niveuler recognises it: resolved path, size, modification time and a hash of its first and last
+    megabyte. A coarse filesystem clock can leave the time unchanged after a same-size edit, and reading both ends
+    is still cheap for a long clip (audit, 0.1.4)."""
     p = Path(path).resolve()
     try:
         st = p.stat()
+        h = hashlib.sha256()
+        if stat.S_ISREG(st.st_mode):
+            with p.open("rb") as f:
+                h.update(f.read(EDGE))
+                f.seek(max(0, st.st_size - EDGE))
+                h.update(f.read(EDGE))
     except OSError:
         return f"{p}|missing"
-    return f"{p}|{st.st_size}|{st.st_mtime_ns}"
+    return f"{p}|{st.st_size}|{st.st_mtime_ns}|{h.hexdigest()[:16]}"
 
 
 def fingerprint(inputs: list[str], graph: list[str], settings: list[str]) -> str:
@@ -124,7 +135,9 @@ def keep(tmp: Path, final: Path) -> Path:
 
 def trim(keep: Iterable[Path] = ()) -> int:
     """Forget the least recently used pieces until the cache is under its limit; returns the bytes freed. The pieces
-    in `keep` (the film just made from them) stay even when they alone are over the limit."""
+    in `keep` (the film just made from them) stay even when they alone are over the limit, and so do pieces used or
+    written in the last GRACE_S seconds, which another render may be about to read (audit, 0.1.4). A limit of 0
+    means keep nothing, so there is no grace then."""
     d = folder()
     kept = {Path(k) for k in keep}
     files = []
@@ -135,8 +148,9 @@ def trim(keep: Iterable[Path] = ()) -> int:
             continue
         files.append((st.st_mtime, st.st_size, f))
     total, cap, freed = sum(s for _, s, _ in files), limit(), 0
-    for _, size, f in sorted(files, key=lambda t: t[0]):
-        if total <= cap:
+    fresh = time.time() - GRACE_S if cap else float("inf")
+    for used, size, f in sorted(files, key=lambda t: t[0]):
+        if total <= cap or used > fresh:     # oldest first, so every piece after a fresh one is fresh too
             break
         if f in kept or f.name.startswith("."):   # a piece being written by another render is left to it
             continue

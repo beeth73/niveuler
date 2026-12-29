@@ -10,6 +10,7 @@ project's own record; most readers need only the [tutorial](../tutorial/index.md
 OVERVIEW
 WHY_NOT_FFMPEG
 HOW_IT_WORKS
+PROCESS
 gallery
 API
 DECISIONS

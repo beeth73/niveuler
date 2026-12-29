@@ -63,14 +63,15 @@ def _fitted_still(source, W: int, H: int, fit: str, trim: bool = False) -> Path:
     try:
         with Image.open(src) as f:
             from PIL import ImageOps
+            upright = f.getexif().get(274, 1) in (0, 1)   # no EXIF turn to make
             im: Image.Image = _color.to_srgb(ImageOps.exif_transpose(f))
             box = _border_box(im) if trim else None
             if box:
                 im = im.crop(box)
             w, h_ = im.size
             r = (max if fit == "cover" else min)(W / w, H / h_)
-            if r >= 1 and not box:
-                return Path(src)                   # already no bigger than the frame
+            if r >= 1 and not box and upright:
+                return Path(src)                   # already no bigger than the frame, and the right way up
             r = min(r, 1.0)
             im = im.convert("RGBA" if "A" in im.getbands() else "RGB").resize(
                 (max(1, round(w * r)), max(1, round(h_ * r))), Image.Resampling.LANCZOS)
@@ -352,10 +353,13 @@ def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
             else:
                 shape = f"scale={W}:{H}:force_original_aspect_ratio=decrease:{_color.to709()},pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:black"
             if s.still and get().still_motion == "push":
-                # a slow push-in: the fitted frame grows 6% over the shot and is cropped back to W x H. The whole
-                # picture is resampled every frame, so it moves smoothly, without zoompan's whole-pixel steps
-                z = f"(1+0.06*t/{length:.4f})"
-                shape += (f",scale=w='trunc({W}*{z}/2)*2':h='trunc({H}*{z}/2)*2':eval=frame,crop={W}:{H}")
+                # a slow push-in: the frame grows 6% over the shot, resampled every frame from a corner-to-corner
+                # map, so it moves by fractions of a pixel. Scaled to whole even sizes and cropped, it stepped 2
+                # pixels every few frames: a judder on fine engraving, and a step beside a cut read as a flash
+                # (Indo-Gothic film, 0.1.4)
+                e = f"(1-1/(1+0.06*in/{max(1.0, length * float(fr)):.4f}))/2"
+                shape += (f",perspective=x0='W*{e}':y0='H*{e}':x1='W-W*{e}':y1='H*{e}':x2='W*{e}':y2='H-H*{e}':"
+                          f"x3='W-W*{e}':y3='H-H*{e}':interpolation=cubic:eval=frame")
             if s.lut:                                   # the shot's own LUT first, on the source as it is (0.1.3)
                 shape = f"{grade.lut_filter(grade.shot_lut(s.lut))},{shape}"
             hold = ""
@@ -472,13 +476,18 @@ def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
                   f"{Path(tl.shots[i - 1].source).name})" for i, j in tl.repeats()] + title_notes
     tl.notes += bar_notes
     tl.notes += _layers.notes(tl.layers, tl.size, tl.duration) + _layers.placement_notes(tl, tl.size)
-    if tl.disclosure is not None and tl._not_filmed(tl.disclosure["extra"]) != tl.disclosure["lines"]:
+    if tl.disclosure is not None and not any(s.id == "disclosure" for s in tl.shots):
+        # the card itself taken out (remove, or an agent's cut without it) while its lines still matched (review)
+        tl.notes.append(Note("the end card from tl.disclose() is no longer in the cut, though this cut has made "
+                             "material to declare: call tl.disclose() again", "disclose.missing"))
+    elif tl.disclosure is not None and tl._not_filmed(tl.disclosure["extra"]) != tl.disclosure["lines"]:
         tl.notes.append(Note("the cut has changed since tl.disclose(): its end card no longer lists everything "
                              "made; call tl.disclose() again", "disclose.stale"))
     elif tl.disclosure is None and tl._not_filmed():
         tl.notes.append(Note("this cut has made sounds or picture layers and no end card saying so: "
                              "tl.disclose() adds one", "disclose.missing"))
-    tl.notes = list(dict.fromkeys(tl.notes))   # a note kept while building and found again here is said once
+    tl.notes[:] = list(dict.fromkeys(tl.notes))   # a note kept while building and found again here is said once;
+    # in place, so what tl.accept held back a line above stays in tl.silenced (audit, 0.1.4: it had vanished)
     plan = Plan(f"render a {tl.duration:.1f} s cut of {n} shots to {out.name}", overwrite=overwrite)
 
     def run():

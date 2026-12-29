@@ -320,3 +320,17 @@ def test_alaap_cuts_on_a_resolved_held_note(tmp_path):
     assert min(abs(cuts[0] - r) for r in resolved) < 0.01           # 8 s: the held Sa at 6.2, not even time
     assert min(abs(cuts[1] - r) for r in resolved) < 0.01           # about 17 s: the resolved Ga at 19.6
     assert tl.snapped == "nyas"
+
+
+def test_a_window_heard_at_three_times_the_beat_is_folded_back():
+    # found in review: a window at 3x the period was halved to 1.5x (the factor 2 was tried first) and kept there
+    import niveuler._tala as T
+    fps, n = 100.0, 6000
+    periods = iter([0.5, 0.5, 1.5, 1.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5] * 10)
+    real = T._period_of
+    T._period_of = lambda oe, fps: (next(periods), 0.9)
+    try:
+        per, _ = T._local_periods(np.zeros(n), fps)
+    finally:
+        T._period_of = real
+    assert np.allclose(per, 0.5), sorted(set(np.round(per, 3)))

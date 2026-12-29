@@ -432,3 +432,77 @@ def test_a_further_song_comes_in_at_the_first_ones_loudness(tmp_path):
     kept = nl.Timeline(size=(160, 90), fps=25).song(nl.example("song")).add(nl.example("photo"), seconds=4)
     kept.song(quiet, at=2.0, match=False)
     assert kept.songs[0].match is False and nl.Timeline.load(kept.save(tmp_path / "t.json")).songs[0].match is False
+
+
+@needs_ffmpeg
+def test_a_song_that_ends_under_the_next_one_is_not_said_to_run_out():
+    # the Indo-Gothic review said the song ended before the film, about the sitar, long after Caruso came in
+    song = nl.example("song", seconds=30)
+    tl = nl.Timeline(size=(160, 90), fps=25).song(nl.example("song", seconds=8))
+    for _ in range(4):
+        tl.add(nl.example("photo"), seconds=5)
+    assert tl._song_runs_out() is not None                         # one short song under a 20 s cut: it runs out
+    tl.song(song, at=6.0, crossfade=1.0)
+    assert tl._song_runs_out() is None                             # the second carries the cut to its end
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize("n", [2, 3, 7, 200])
+def test_keyframes_up_to_the_limit_parse_and_match_python(n, tmp_path):
+    # audit, 0.1.4: one nested if() per key stopped FFmpeg's parser at 96 keys while 200 were allowed
+    import subprocess
+    ts = [i * 0.1 for i in range(n)]
+    vs = [((i * 37) % 11) / 10 for i in range(n)]
+    from niveuler import _layers
+    assert _layers.MAX_KEYS == 200
+    e = _layers.expr([ts, vs], "UU", "in out")
+    times = [-0.05, 0.0, 0.03, 0.1, ts[-1] / 2 + 0.013, ts[-1], ts[-1] + 1]
+    for u in times:
+        r = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "nullsrc=s=16x16:d=0.04", "-vf",
+                            f"format=gray,geq=lum='clip(128+100*({e.replace('UU', f'({u})')}),0,255)'", "-frames:v", "1", "-f",
+                            "rawvideo", "-pix_fmt", "gray", "pipe:1"], capture_output=True)
+        assert r.returncode == 0, r.stderr[-300:]
+        want = min(255, max(0, 128 + 100 * _layers.value_at([ts, vs], u, "in out")))
+        assert abs(r.stdout[0] - want) <= 1, (n, u)
+
+
+@pytest.mark.parametrize("name", ["sample.heic", "sample.avif", "sample.exr"])
+def test_a_photo_layer_in_any_still_format_is_shown(tmp_path, name):
+    # audit, finding 3: a photograph as a layer skipped the still path that shots use, so formats FFmpeg reads
+    # as a looped image stopped the render (HEIC, AVIF: 'Option loop not found'); a layer shows it as a shot does
+    import subprocess
+    from pathlib import Path
+
+    from PIL import Image
+    src = Path(__file__).parent / "data" / name
+    grey = tmp_path / "grey.png"
+    Image.new("RGB", (320, 180), (128, 128, 128)).save(grey)
+    shot = nl.Timeline(size=(320, 180), fps=25).add(src, seconds=1)
+    layered = nl.Timeline(size=(320, 180), fps=25).add(grey, seconds=1).layer(src, 0, 1)
+    frames = []
+    for k, tl in enumerate((shot, layered)):
+        out = tmp_path / f"{k}.mp4"
+        tl.plan(out).apply()
+        frames.append(np.frombuffer(subprocess.run(
+            ["ffmpeg", "-v", "error", "-ss", "0.5", "-i", str(out), "-frames:v", "1", "-f", "rawvideo", "-pix_fmt",
+             "rgb24", "pipe:1"], capture_output=True).stdout, np.uint8).reshape(180, 320, 3).astype(int))
+    a, b = frames
+    inside = np.abs(b - 128).max(axis=2) > 6                       # where the layer covers the grey
+    assert inside.mean() > 0.3
+    # framed differently (a shot fills the frame, a layer fits whole): the colour on average, not pixel by pixel
+    picture = a.max(axis=2) > 16                                    # the shot's picture, not its side bars
+    assert np.abs(a[picture].mean(axis=0) - b[inside].mean(axis=0)).max() < 12
+
+
+def test_snap_never_drags_a_cut_far_from_where_it_was():
+    # found making the Indo-Gothic film: the sitar had no harmony change for 12 s, so a 6 s still was stretched to
+    # 18 s to reach one. A cut moves at most half its shot (and at least 2 s); farther, it stays, with a note
+    import numpy as np
+    tl = nl.Timeline(size=(160, 90), fps=25).song(nl.example("song", seconds=30))
+    for _ in range(3):
+        tl.add(nl.example("photo"), seconds=6.0)
+    tl._heard = lambda kind, follow=None: (np.array([4.0, 18.0]), True)
+    tl.snap("phrase")
+    assert [round(s.seconds, 2) for s in tl.shots] == [4.0, 6.0, 8.0]   # moved 2 s, stayed (18 is 8 s off), moved 2 s
+    assert tl.snapped == "phrase"
+    assert "1 cut was left where it was" in tl.notes[-1] and "10.0" in tl.notes[-1]

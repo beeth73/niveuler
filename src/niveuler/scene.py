@@ -31,12 +31,17 @@ import subprocess
 import tempfile
 import time
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
-from . import _color, _ff, cache, fonts, integrations
+from . import _color, _ff, cache, fonts, integrations, text
 from .result import Result
 
+if TYPE_CHECKING:
+    from PIL import Image
+
 SCRIPT = Path(__file__).with_name("_blender_scene.py")
-SCRIPTS = {"title": SCRIPT, "drawing": Path(__file__).with_name("_blender_drawing.py")}
+SCRIPTS = {"title": SCRIPT, "drawing": Path(__file__).with_name("_blender_drawing.py"),
+           "carved": Path(__file__).with_name("_blender_carved.py")}
 STYLES = {
     "lines": "the picture's outlines in ink, the strongest first, each drawn from one end to the other",
     "one line": "one continuous line that never lifts from the paper, through the picture's strongest outlines",
@@ -56,7 +61,7 @@ MATERIALS = {
              "about": "gold leaf, as on a clock face or a dome's finial"},
 }
 # the sun's (azimuth, elevation) in degrees at the start and the end; azimuth -90 is the camera's left
-LIGHTS = {
+LIGHTS: dict[str, dict[str, Any]] = {
     "sweep": {"from": (-84.0, 8.0), "to": (-40.0, 26.0), "about": "a low sun from the left, rising and coming round, "
               "so the light rakes across the faces of the letters and then fills them"},
     "morning": {"from": (-60.0, 18.0), "to": (-60.0, 18.0), "about": "a still, low sun from the left"},
@@ -95,7 +100,7 @@ class Scene(Result):
             found = integrations.blender_path()
             blender_version = (integrations.blender_version(found) if found else None) or "unknown"
         h = hashlib.sha256()
-        h.update(json.dumps({k: v for k, v in self.recipe.items() if k not in ("font", "photo")},
+        h.update(json.dumps({k: v for k, v in self.recipe.items() if k not in ("font", "photo", "relief")},
                             sort_keys=True).encode())
         h.update(self._script.read_bytes())
         h.update(json.dumps(self._encode()).encode())
@@ -104,7 +109,7 @@ class Scene(Result):
 
     def _encode(self) -> list[str]:
         """FFmpeg's settings for the clip: ProRes 4444 with alpha for a layer, ProRes 422 HQ for a whole shot."""
-        opaque = self.recipe.get("kind") == "drawing"
+        opaque = self.recipe.get("kind") in ("drawing", "carved")
         # Blender's frames are display-referred sRGB pictures, which niveuler shows as Rec.709, as it does a photo:
         # tagged with the sRGB curve, the film would convert their tones and lift them (Gene, Indo-Gothic round 1)
         return ["-vf", "scale=out_color_matrix=bt709:out_range=tv," + _color.TAG_FRAMES, "-c:v", "prores_ks",
@@ -125,6 +130,14 @@ class Scene(Result):
                     f"ink {r['ink_hex']} on paper {r['paper_hex']}, lines {r['line']:g} px; drawn over "
                     f"{r['draw']:g} s, the photograph through it over the next {r['reveal']:g} s, then held",
                     f"camera: straight down, easing in by {r['push']:.0%} over the clip",
+                    f"film: opaque, {r['w']}x{r['h']} at {r['fps']:g} fps, {r['frames']} frames, "
+                    f"Eevee with {r['samples']} samples"]
+        if self.recipe.get("kind") == "carved":
+            r, li = self.recipe, self.recipe["light"]
+            return [f"carved in {r['stone']} ({r['material']['about']}): " + " / ".join(repr(x) for x in r["lines"]),
+                    f"V-cut {r['depth']:g} of the slab's width deep, every script shaped by niveuler first",
+                    f"light: {r['light_name']} ({li['about']})",
+                    f"camera: 50 mm, straight on, easing in by {r['push']:.0%}",
                     f"film: opaque, {r['w']}x{r['h']} at {r['fps']:g} fps, {r['frames']} frames, "
                     f"Eevee with {r['samples']} samples"]
         r, m, li, c = self.recipe, self.recipe["material"], self.recipe["light"], self.recipe["camera"]
@@ -175,7 +188,9 @@ class Scene(Result):
                 rfile = work / "recipe.json"
                 rfile.write_text(json.dumps({**self.recipe, "out": str(work)}), encoding="utf-8")
                 n, w, h = self.recipe["frames"], self.recipe["w"], self.recipe["h"]
-                limit = timeout or max(180.0, n * 3.0 * (w * h) / (1920 * 1080) * max(1, self.recipe["samples"] / 16))
+                per = 8.0 if self.recipe.get("kind") == "carved" else 3.0   # a slab of a million faces, with
+                # its shadows, takes about 2.7 s a frame at 1080p on a 16 GB laptop: the 3 s allowance stopped it
+                limit = timeout or max(180.0, n * per * (w * h) / (1920 * 1080) * max(1, self.recipe["samples"] / 16))
                 t0 = time.time()
                 try:
                     r = subprocess.run([blender, "-b", "--factory-startup", "-noaudio", "-P", str(self._script), "--",
@@ -224,6 +239,23 @@ class _one_at_a_time:
         self.f.close()
 
 
+def _one_face(path: str, index: int, sha: str) -> str:
+    """The font file Blender should load for face `index`: the file itself for a single font or the first face, else
+    that face saved alone (Blender loads only the first face of a .ttc, so a bold chosen from a collection came out
+    regular; found in review, 0.1.4)."""
+    if not index:
+        return str(path)
+    from fontTools.ttLib import TTFont
+    out = cache.root() / "scenes" / "fonts" / f"{sha}-{index}.ttf"
+    if not out.exists():
+        out.parent.mkdir(parents=True, exist_ok=True)
+        from .config import new_temp
+        tmp = new_temp(out.parent, out.stem + "-", ".ttf")
+        TTFont(path, fontNumber=index).save(tmp)
+        tmp.replace(out)
+    return str(out)
+
+
 def title(words: str, *, seconds: float = 6.0, size: tuple[int, int] = (1920, 1080), fps: float = 25.0,
           font=None, bold: bool = True, stone: str = "sandstone", light: str = "sweep", width: float = 0.7,
           y: float = 0.5, depth: float = 0.2, bevel: float = 0.02, push: float = 0.06, around: float = 0.03, low: float = 0.06,
@@ -257,14 +289,119 @@ def title(words: str, *, seconds: float = 6.0, size: tuple[int, int] = (1920, 10
     if missing:
         raise ValueError(f"{face.family} has no {''.join(missing)!r}: choose a font that has every letter")
     font_bytes = hashlib.sha256(Path(face.path).read_bytes()).hexdigest()[:16]
+    font_file = _one_face(face.path, face.index, font_bytes)
+    if face.index:
+        font_bytes += f"-{face.index}"
     m, li = MATERIALS[stone], LIGHTS[light]
-    recipe = {"kind": "title", "words": words, "font": face.path, "font_sha": font_bytes, "stone": stone,
+    recipe = {"kind": "title", "words": words, "font": font_file, "font_sha": font_bytes, "stone": stone,
               "material": {k: (list(v) if isinstance(v, tuple) else v) for k, v in m.items()},
               "light_name": light, "light": {"from": list(li["from"]), "to": list(li["to"]), "strength": 4.0,
                                              "about": li["about"]},
               "camera": {"from": 1.0 + push / 2, "to": 1.0 - push / 2, "round": around, "low": low},
               "sky": list(SKY), "w": w, "h": h, "fps": fps, "frames": max(1, round(seconds * fps)),
               "width": width, "max_height": 0.8, "y": y, "depth": depth, "bevel": bevel, "samples": int(samples)}
+    return Scene(recipe)
+
+
+def _relief(lines: list, faces: list, size: tuple[int, int], width: float, second: float) -> Image.Image:
+    """The words as a height map for carving: white is the stone's face, darker is deeper, each stroke cut to a V
+    as a mason cuts an inscription (deepest along the middle of the stroke). Lines after the first are `second`
+    of its size. Set by niveuler, so every script is shaped, Devanagari too, which Blender cannot do."""
+    import numpy as np
+    from PIL import Image, ImageFilter
+    W, H = size
+    big = 220
+    imgs = [text.render(line, size=int(big * (1 if k == 0 else second)), color="#ffffff", font=f.path, bold=True)
+            for k, (line, f) in enumerate(zip(lines, faces))]
+    gap = int(big * 0.35)
+    tw = max(i.width for i in imgs)
+    th = sum(i.height for i in imgs) + gap * (len(imgs) - 1)
+    sheet = Image.new("L", (tw, th), 0)
+    y = 0
+    for im in imgs:
+        sheet.paste(im.getchannel("A"), ((tw - im.width) // 2, y))
+        y += im.height + gap
+    k = min(width * W / tw, 0.62 * H / th)
+    sheet = sheet.resize((max(1, round(tw * k)), max(1, round(th * k))), Image.Resampling.LANCZOS)
+    mask = Image.new("L", (W, H), 0)
+    mask.paste(sheet, ((W - sheet.width) // 2, (H - sheet.height) // 2))
+    a = np.asarray(mask, np.float32) / 255
+    steps = max(2, round(big * k * 0.07))           # about half a main stroke's width
+    depth, cur = np.zeros_like(a), mask
+    for _ in range(steps):                          # distance into the stroke, one pixel ring at a time
+        depth += np.asarray(cur, np.float32) / 255
+        cur = cur.filter(ImageFilter.MinFilter(3))
+    v = np.clip(depth / steps, 0, 1) ** 0.85         # the V: deepest along the stroke's middle
+    rng = np.random.default_rng(1902)               # the same wear on every render
+    wear = np.asarray(Image.fromarray((rng.random(a.shape) * 255).astype(np.uint8)).filter(
+        ImageFilter.GaussianBlur(2.5)), np.float32) / 255
+    edge = (v > 0) & (v < 0.35)                      # the arris of each cut, chipped a little with age
+    v = np.where(edge, np.clip(v + (wear - 0.5) * 0.5, 0, 1), v)
+    v = (4 * v + np.roll(v, 1, 0) + np.roll(v, -1, 0) + np.roll(v, 1, 1) + np.roll(v, -1, 1)) / 8   # a worn edge
+    return Image.fromarray(np.round((1 - v) * 65535).astype(np.uint16))
+
+
+def carved(lines, *, seconds: float = 8.0, size: tuple[int, int] = (1920, 1080), fps: float = 25.0, font=None,
+           stone: str = "sandstone", light: str = "sweep", width: float = 0.7, second: float = 0.55,
+           depth: float = 0.006, push: float = 0.04, samples: int = 16) -> Scene:
+    """Words carved into a slab of stone, as on a building's foundation stone (0.1.4): every line V-cut into the
+    face, with real depth that throws real shadows as a low light rakes across it, and a camera that eases in.
+
+    `lines` is one line or a list; the first is the inscription, each after it `second` of its size, so a name in
+    Marathi can be carved under its English. niveuler sets the words (every script shaped) and Blender cuts them.
+    `font` is one font, or one for every line (None picks one that has the letters). `depth` is how deep the cut is, as a
+    share of the slab's width. The clip is opaque: a whole shot, stone filling the frame."""
+    lines = [lines] if isinstance(lines, str) else list(lines or [])
+    if not lines or not all(isinstance(x, str) and x.strip() for x in lines) or len(lines) > 4:
+        raise ValueError("carved() needs one to four lines of words")
+    if stone not in MATERIALS or MATERIALS[stone]["metallic"]:
+        raise ValueError(f"stone is one of {', '.join(k for k, v in MATERIALS.items() if not v['metallic'])}, "
+                         f"not {stone!r}")
+    if light not in LIGHTS:
+        raise ValueError(f"light is one of {', '.join(LIGHTS)}, not {light!r}")
+    w, h = (int(v) for v in size)
+    if w % 2 or h % 2 or not (16 <= w <= 8192 and 16 <= h <= 8192):
+        raise ValueError("size must be even, from 16 to 8192 pixels a side")
+    for name, v, lo, hi in (("seconds", seconds, 0.04, 120.0), ("fps", fps, 1.0, 120.0), ("width", width, 0.1, 0.95),
+                            ("second", second, 0.15, 1.0), ("depth", depth, 0.001, 0.05), ("push", push, 0.0, 0.3),
+                            ("samples", samples, 1, 256)):
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not lo <= v <= hi:
+            raise ValueError(f"{name} must be a number from {lo:g} to {hi:g}, not {v!r}")
+    chosen = list(font) if isinstance(font, (list, tuple)) else [font] * len(lines)
+    if len(chosen) != len(lines):
+        raise ValueError(f"font gives {len(chosen)} font(s) for {len(lines)} line(s)")
+    faces = []
+    for line, f in zip(lines, chosen):
+        face = fonts._face_from(f, True) if f is not None else fonts.cover(line, bold=True)
+        if face is None:
+            raise ValueError(f"no installed font has every letter of {line!r}: pass font=")
+        faces.append(face)
+    big = (round(w * 1.2) // 2 * 2, round(h * 1.2) // 2 * 2)          # past the frame: the camera eases in
+    hmap = _relief(lines, faces, big, width / 1.2, second)
+    import io
+    buf = io.BytesIO()
+    hmap.save(buf, "PNG")
+    sha = hashlib.sha256(buf.getvalue()).hexdigest()[:16]
+    root = cache.root() / "scenes"
+    root.mkdir(parents=True, exist_ok=True)
+    path = root / f"relief-{sha}.png"
+    if not path.exists():
+        _atomic_png(hmap, path)
+    m, li = MATERIALS[stone], LIGHTS[light]
+    recipe = {"kind": "carved", "lines": lines, "relief": str(path), "relief_sha": sha, "stone": stone,
+              "material": {k: (list(v) if isinstance(v, tuple) else v) for k, v in m.items()},
+              # a face lit at a graze takes little light: brighter than a title's sun, so the stone reads as stone
+              # the sun sinks into a rake, so the words rise out of the stone and are sharpest as the shot ends;
+              # swept the other way they faded, the light come round to face the cuts and fill them
+              # a still light stays still (the sweep's sinking start once moved "noon" from 16 to 60 degrees)
+              "light_name": light, "light": {"to": list(li["from"]), "strength": 14.0,
+                                             "from": [min(li["to"][0], li["from"][0] + 22.0), min(li["to"][1], 16.0)]
+                                             if light == "sweep" else list(li["from"]),
+                                             "about": "a low sun from the left, sinking to a rake across the face, so "
+                                                      "the cut words rise out of the stone" if light == "sweep"
+                                                      else li["about"]},
+              "sky": list(SKY), "w": w, "h": h, "fps": fps, "frames": max(1, round(seconds * fps)),
+              "depth": depth, "push": push, "samples": int(samples), "over": 1.2}
     return Scene(recipe)
 
 

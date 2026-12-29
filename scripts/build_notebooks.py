@@ -101,7 +101,7 @@ def build(name: str) -> None:
     nb = nbformat.read(path, as_version=4)
     nb.metadata["title"] = title
     os.environ.pop("NIVEULER_NOTEBOOK_OUT", None)
-    NotebookClient(nb, timeout=1800, kernel_name="python3", resources={"metadata": {"path": str(DOCS)}}).execute()
+    NotebookClient(nb, timeout=3600, kernel_name="python3", resources={"metadata": {"path": str(DOCS)}}).execute()
     film = DOCS / name / film_name
     clip = preview(film) if film.stat().st_size > 8e6 else film.read_bytes()
     clean(nb, name)

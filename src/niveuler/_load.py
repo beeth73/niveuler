@@ -146,6 +146,9 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
         if not isinstance(r, dict) or set(r) - {"match", "by", "why"} or r.get("by") not in ("kind", "words") or \
                 not isinstance(r.get("match"), str) or not isinstance(r.get("why"), str) or not r["why"].strip():
             raise ValueError("each accepted note is {\"match\", \"by\": \"kind\" or \"words\", \"why\"}")
+        if from_agent and _silences_disclosure(r):
+            raise ValueError("an agent cannot accept the notes about disclosure: whether a film says what in it was "
+                             "made is the person's choice, made with tl.accept in their own code")
     tl.accepted = [{"match": r["match"][:2000], "by": r["by"], "why": r["why"][:500]} for r in acc]
     tl.notes = [notes_mod.load(n) for n in notes[:100]]
     tl._kept = list(tl.notes)
@@ -263,3 +266,12 @@ def _agent_paths(d: dict) -> list[tuple[str, str]]:
     out += [(f"sound {i}", c.get("source")) for i, c in enumerate(rows("sounds"), 1)]
     out += [(f"narration {i}", v.get("source")) for i, v in enumerate(rows("narration"), 1)]
     return [(what, str(p)) for what, p in out if isinstance(p, str)]
+
+
+def _silences_disclosure(rule: dict) -> bool:
+    """Whether an acceptance would hold back a note about disclosure (audit, 0.1.4: an agent's JSON could)."""
+    m = rule["match"]
+    if rule["by"] == "kind":
+        return m.startswith("disclose") or (m.endswith(".") and "disclose.".startswith(m))
+    low = m.lower()
+    return "disclos" in low or "not filmed" in low or "made, not" in low

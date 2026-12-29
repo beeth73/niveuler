@@ -70,6 +70,9 @@ def keyed(socket, keys):
         socket.keyframe_insert("default_value", frame=frame(t))
 
 
+PAPER_GRAIN = 0.035
+
+
 def surface(name: str, base, grain: float = 0.0):
     """An emission material that shows `base` (or a mix of two colours) mixed towards the photograph by factor
     sockets returned to be keyed. The photograph is sampled through the sheet's own coordinates, so it lines up
@@ -90,26 +93,30 @@ def surface(name: str, base, grain: float = 0.0):
     tex = nt.nodes.new("ShaderNodeTexImage")
     tex.image, tex.extension, tex.interpolation = img, "EXTEND", "Cubic"
     nt.links.new(mp.outputs["Vector"], tex.inputs["Vector"])
-    colour = nt.nodes.new("ShaderNodeRGB")
-    colour.outputs[0].default_value = (*base, 1.0)
-    src = colour.outputs[0]
-    if grain > 0:                          # paper is never one flat colour: a fixed, faint fibre
+    def grained(rgb, amount: float):
+        """A colour with paper's fixed, faint fibre, laid in the sheet's own coordinates, so a shape cut from the
+        paper (a silhouette before it is inked) carries the very same fibre and no flat patch shows (review, 0.1.4)."""
+        colour = nt.nodes.new("ShaderNodeRGB")
+        colour.outputs[0].default_value = (*rgb, 1.0)
+        if amount <= 0:
+            return colour.outputs[0]
         noise = nt.nodes.new("ShaderNodeTexNoise")
         noise.inputs["Scale"].default_value = 180.0
         noise.inputs["Detail"].default_value = 6.0
+        nt.links.new(co.outputs["Object"], noise.inputs["Vector"])
         ramp = nt.nodes.new("ShaderNodeMix")
         ramp.data_type = "RGBA"
-        ramp.inputs["Factor"].default_value = grain
-        nt.links.new(src, ramp.inputs["A"])
+        ramp.inputs["Factor"].default_value = amount
+        nt.links.new(colour.outputs[0], ramp.inputs["A"])
         nt.links.new(noise.outputs["Color"], ramp.inputs["B"])
-        src = ramp.outputs["Result"]
+        return ramp.outputs["Result"]
+
+    src = grained(base, grain)
     appear = None
     if name in ("fill",):                  # a silhouette first rises out of the paper as ink
-        paper = nt.nodes.new("ShaderNodeRGB")
-        paper.outputs[0].default_value = (*R["paper"], 1.0)
         rise = nt.nodes.new("ShaderNodeMix")
         rise.data_type = "RGBA"
-        nt.links.new(paper.outputs[0], rise.inputs["A"])
+        nt.links.new(grained(R["paper"], PAPER_GRAIN), rise.inputs["A"])
         nt.links.new(src, rise.inputs["B"])
         appear = rise.inputs["Factor"]
         src = rise.outputs["Result"]
@@ -121,7 +128,7 @@ def surface(name: str, base, grain: float = 0.0):
     return mat, real.inputs["Factor"], appear
 
 
-paper_mat, paper_real, _ = surface("paper", R["paper"], grain=0.035)
+paper_mat, paper_real, _ = surface("paper", R["paper"], grain=PAPER_GRAIN)
 sheet.data.materials.append(paper_mat)
 keyed(paper_real, R["timing"]["paper"])
 

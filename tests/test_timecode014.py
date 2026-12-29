@@ -116,13 +116,27 @@ def test_a_cut_is_written_as_a_cmx3600_edl(tmp_path, needs_x264):
     assert "\r\n" in text
     rows = [ln.split() for ln in text.splitlines() if ln[:3].isdigit()]
     assert text.startswith("TITLE: niveuler cut\r\nFCM: NON-DROP FRAME")
-    assert rows[0][1:4] == ["AX", "V", "C"] and rows[0][4:] == ["00:00:00:00", "00:00:02:00", "01:00:00:00",
-                                                                  "01:00:02:00"]
-    assert rows[1][2:4] == ["V", "C"] and rows[1][4] == rows[1][5] == "00:00:02:00"      # the outgoing, held
+    # the 12-frame dissolve is centred on the cut at 2 s, as rendered: from 6 frames before it (review, 0.1.4)
+    assert rows[0][1:4] == ["AX", "V", "C"] and rows[0][4:] == ["00:00:00:00", "00:00:01:19", "01:00:00:00",
+                                                                  "01:00:01:19"]
+    assert rows[1][2:4] == ["V", "C"] and rows[1][4] == rows[1][5] == "00:00:01:19"      # the outgoing, held
     assert rows[2][1:5] == ["A003X", "V", "D", "012"]                                     # 0.48 s = 12 frames
-    assert rows[2][5:] == ["10:00:01:00", "10:00:03:00", "01:00:02:00", "01:00:04:00"]
+    assert rows[2][5:] == ["10:00:00:19", "10:00:03:00", "01:00:01:19", "01:00:04:00"]
     assert rows[3][2] == "A" and rows[3][7] == "01:00:04:00"
     assert "FROM CLIP NAME: a.mov" in text
     assert any("title" in n for n in tl.notes)
     with pytest.raises(ValueError, match="timecode rate"):
         nl.Timeline(size=(320, 180), fps=27).add(photo, seconds=1).to_edl(tmp_path / "bad.edl")
+
+
+def test_a_non_drop_frame_camera_at_2997_is_placed_by_its_own_count(tmp_path, needs_x264):
+    # found in review: every 29.97 clip was counted drop-frame, so one shot with non-drop timecode (":" before the
+    # frames) landed two frames early past each minute
+    import niveuler as nl
+    clip = _clip(tmp_path / "ndf.mov", "30000/1001", "01:00:00:00", seconds=62)
+    tl = nl.Timeline(size=(320, 180), fps=29.97)
+    tl.add(clip, src_in="01:01:00:02", src_out="01:01:01:02")
+    assert tl.shots[0].start == pytest.approx(1802 * 1001 / 30000, abs=1e-6)    # 1802 frames in, not 1800
+    df = _clip(tmp_path / "df.mov", "30000/1001", "01:00:00;00", seconds=62)
+    tl.add(df, src_in="01:01:00;02", src_out="01:01:01;02")
+    assert tl.shots[1].start == pytest.approx(1800 * 1001 / 30000, abs=1e-6)    # drop-frame: ;00 and ;01 skipped

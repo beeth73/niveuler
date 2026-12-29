@@ -3,10 +3,14 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 """Trust (0.1.4): notes accepted with a reason, frame-accurate nudges, disclosure, dynamics kept."""
+from pathlib import Path
+
 import pytest
 
 import niveuler as nl
 from niveuler.notes import Note
+
+from .conftest import needs_ffmpeg
 
 
 def _cut():
@@ -237,3 +241,55 @@ def test_nothing_changes_unasked_and_the_manifest_lists_every_change(tmp_path):
     m = tl.manifest()
     m.save(tmp_path / "m.json")
     assert nl.Manifest.load(tmp_path / "m.json").altered == m.altered == tl.altered()
+
+
+def test_accepted_notes_are_kept_through_a_plan(tmp_path):
+    # audit, 0.1.4: the plan rebuilt the notes twice, and the second rebuild lost what tl.accept had held back
+    tl = _cut()
+    tl.layer(nl.example("portrait"), 0.0, 1.0, name="a logo")
+    tl.accept("disclose.", "the film is a test card")
+    tl.plan(tmp_path / "t.mp4")
+    assert any(s["kind"].startswith("disclose") for s in tl.silenced)
+    assert not any(nl.notes.kind_of(n).startswith("disclose") for n in tl.notes)
+
+
+@pytest.mark.parametrize("rule", [{"match": "disclose.", "by": "kind"}, {"match": "disclose.missing", "by": "kind"},
+                                  {"match": "Made, not filmed", "by": "words"}, {"match": "no disclosure card", "by": "words"}])
+def test_an_agent_cannot_silence_the_disclosure_notes(rule):
+    d = _cut().to_dict()
+    d["accepted"] = [{**rule, "why": "fine"}]
+    with pytest.raises(ValueError, match="agent cannot accept"):
+        nl.Timeline.load(d, from_agent=True)
+    assert nl.Timeline.load(d).accepted                     # the person's own saved cut keeps it
+
+
+def test_an_agent_can_reload_a_cut_with_an_end_card(tmp_path, monkeypatch):
+    # audit, 0.1.4: the card lives in niveuler's cache, a hidden folder, so edit_cut refused any cut with one
+    tl = _cut().disclose("photos restored from prints")
+    monkeypatch.setattr(nl.config, "media_roots", lambda: [Path(tl.shots[0].source).parent])
+    back = nl.Timeline.load(tl.to_dict(), from_agent=True)
+    assert back.shots[-1].id == "disclosure"
+
+
+@pytest.mark.parametrize("said", ["review.song ends", "review.song_ends"])
+def test_a_review_issue_with_a_space_in_its_kind_can_be_accepted(said):
+    # found making the Indo-Gothic film: an end card held in silence after the music is meant, and accepting
+    # "review.song ends" did nothing (a kind with a space was read as a note's exact words)
+    tl = nl.Timeline(size=(320, 180), fps=25).song(nl.example("song")).add(nl.example("photo"), seconds=30)
+    assert "song ends" in set(tl.review().issues.kind)
+    tl.accept(said, "the last shot holds in silence, on purpose")
+    r = tl.review()
+    assert "song ends" not in set(r.issues.kind)
+    assert r.accepted and r.accepted[0]["kind"] == "review.song_ends"
+
+
+@needs_ffmpeg
+def test_two_encodes_of_the_same_sound_are_the_same(tmp_path):
+    # found in review: with no picture there is no PSNR, and `same` could never pass two sound files
+    import subprocess
+    src = nl.example("song", seconds=8)
+    a, b = tmp_path / "a.m4a", tmp_path / "b.m4a"
+    for out, rate in ((a, "256k"), (b, "192k")):
+        subprocess.run(["ffmpeg", "-v", "error", "-i", str(src), "-c:a", "aac", "-b:a", rate, str(out)], check=True)
+    r = nl.critique.same(a, b)
+    assert not r.identical and r.ok, str(r)

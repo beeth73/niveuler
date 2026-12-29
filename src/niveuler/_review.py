@@ -66,11 +66,11 @@ def _held(tl, iss):
     from . import notes as notes_mod
     held, keep = [], []
     for row in iss.itertuples(index=False):
-        why = next((a["why"] for a in tl.accepted if notes_mod.accepts(a, notes_mod.Note(row.detail, f"review.{row.kind}"))),
-                   None)
+        kind = notes_mod.review_kind(row.kind)
+        why = next((a["why"] for a in tl.accepted if notes_mod.accepts(a, notes_mod.Note(row.detail, kind))), None)
         keep.append(why is None)
         if why is not None:
-            held.append({"kind": f"review.{row.kind}", "words": row.detail, "at_s": float(row.start_s), "why": why})
+            held.append({"kind": kind, "words": row.detail, "at_s": float(row.start_s), "why": why})
     return iss.loc[[i for i, ok in zip(iss.index, keep) if ok]], held   # rows, never columns, even when empty
 
 
@@ -124,6 +124,10 @@ def review(tl):
                 rows.append((max(ti.at, tj.at), max(ti.at, tj.at) + both, "problem", "titles collide",
                              f"the titles at {ti.at:.2f} s and {tj.at:.2f} s are both in the {here} for {both:.1f} s, "
                              f"one printed over the other: give one another position= or move it"))
+    from . import _layers  # a title printed across a layer's lettering (a 3D title, a logo)
+    for n in _layers.placement_notes(tl, (W, H)):
+        if getattr(n, "kind", "") == "layer.under_title":
+            rows.append((n.data["at"], n.data["until"], "problem", "title over lettering", str(n)))
     ends = tl._song_runs_out()
     if ends:
         rows.append((ends[0], tl.duration, "problem", "song ends", ends[1]))
