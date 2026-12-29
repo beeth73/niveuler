@@ -84,3 +84,34 @@ def export(tl, path, *, name: str = "niveuler cut") -> Path:
     return out
 
 # ------------------------------------------------------------ rendering
+
+
+def to_otio(tl, path, *, name: str = "niveuler cut", overwrite: bool = False) -> Path:
+    from ._otio import export
+    from .plan import check_write, json_with
+    from .timeline import _our_cube
+    p = check_write(path, overwrite=overwrite, ours=json_with("OTIO_SCHEMA"))
+    out = export(tl, p, name=name)
+    look, bars = tl._grading()
+    if look is not None:
+        cube = check_write(p.with_suffix(".cube"), overwrite=overwrite, ours=_our_cube)   # never someone's own LUT
+        look.save_plan(cube, overwrite=True).apply()
+        tl.notes.append(f"the grade ({look}) is in {cube.name}: apply it to the whole timeline in your editor")
+    if bars:
+        tl.notes.append(f"add a {bars} letterbox in your editor (OTIO has no frame lines)")
+    luts = sorted({Path(s.lut).name for s in tl.shots if s.lut})
+    if luts:
+        tl.notes.append(f"shots use their own LUTs, which OTIO cannot carry: {', '.join(luts)}")
+    if tl.cues:
+        tl.notes.append(f"{len(tl.cues)} sound effect(s) placed with tl.sound are not in the OTIO file; "
+                          f"render the cut and use its effects stem (tl.stems_plan)")
+    if tl.voices:
+        tl.notes.append(f"{len(tl.voices)} narration recording(s) are not in the OTIO file; render the cut and "
+                          f"use its dialogue stem (tl.stems_plan)")
+    if tl.captions:
+        tl.notes.append("captions are not in the OTIO file; write them with tl.subtitles_plan and import them")
+    if any(s.lead or s.tail for s in tl.shots):
+        tl.notes.append("J and L cuts (lead, tail) are not in the OTIO file; extend those clips' sound there")
+    if tl.ambience:
+        tl.notes.append("the room (tl.room) is not in the OTIO file; it is in the rendered cut's room stem")
+    return out

@@ -23,6 +23,13 @@ Work towards 0.1.4; its scope is in docs/project/ROADMAP.md.
   the beat says so. `tl.diff(other)` says what changed, shot by shot, as lines an editor can paste and as a table.
   Shots keep an `id` through every edit, so a moved shot reads as moved. `tl.edits` keeps the history, and saved
   timelines keep both. A how-to guide, "Change a cut".
+- `scripts/check.sh` runs what CI runs (lint, types, the suite with coverage, the strict docs build) before a
+  push; `--fast` runs the quick tier.
+
+### Changed
+
+- `timeline.py` is split by job: loading, review, export and OTIO now live in their own modules. `Timeline`'s
+  methods and their behaviour are unchanged.
 
 ## [0.1.3] *Moonlight* - 2026-12-29
 

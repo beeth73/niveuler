@@ -168,7 +168,6 @@ def _title_options(options: dict, frame: tuple[int, int] | None = None) -> dict:
     if unknown:
         raise ValueError(f"title option(s) {unknown} are not allowed; use {sorted(TITLE_OPTIONS)}")
     font = options.get("font")
-    import re
 
     from .fonts import FONT_SUFFIXES
     if font is not None and (not isinstance(font, str) or "/" in font or "\\" in font or font.startswith((".", "~"))
@@ -667,99 +666,15 @@ class Timeline(Result):
         Another moment of the same clip is a choice, not a repeat, so one file is judged only by its time. Two
         files must match in both their tones and their edges (text, outlines), so title cards on one background,
         or two quiet landscapes, are not taken for copies of each other (0.1.2)."""
-        from . import _decode
-        from .effects import _frame_at
-        prints: list = []
-        for s in self.shots:
-            try:
-                if s.still:
-                    with Image.open(_decode.as_png(s.source)) as _im:
-                        img = _im.convert("L").resize((128, 72), Image.Resampling.BOX)
-                    prints.append([np.asarray(img, np.float32) / 255.0])
-                else:
-                    # 128x72 (64x36 before 0.1.3): at the smaller size a few lines of terminal text averaged away,
-                    # and a terminal read as the same picture as an empty card of its colour. A clip is printed at
-                    # three moments, and a copy must match at all of them: two terminals with little typed yet look
-                    # alike at one moment, never at all three (the explainer, 0.1.3)
-                    prints.append([_frame_at(Path(s.source), s.start + s.seconds * f, 128, 72).mean(2)
-                                   for f in (0.3, 0.5, 0.7)])
-            except Exception:
-                prints.append(None)
-
-        def edges(a):
-            return np.abs(np.diff(a, axis=0))[:, :-1] + np.abs(np.diff(a, axis=1))[:-1, :]
-
-        def same(pa, pb) -> bool:
-            ea, eb = edges(pa), edges(pb)
-            # the edges must match for their amount too: two dark terminals with a few different lines differ
-            # little in absolute terms, but their text is in different places (0.1.3)
-            return float(np.abs(pa - pb).mean()) < threshold and \
-                float(np.abs(ea - eb).mean()) < min(threshold / 3, 0.5 * float(ea.mean() + eb.mean()) + 1e-4)
-
-        out = []
-        for j in range(len(self.shots)):
-            for i in range(j):
-                a, b = self.shots[i], self.shots[j]
-                if a.source == b.source:
-                    hit = a.still or (a.start < b.start + b.seconds and b.start < a.start + a.seconds)
-                else:
-                    pa, pb = prints[i], prints[j]
-                    hit = pa is not None and pb is not None and all(
-                        same(pa[min(k, len(pa) - 1)], pb[min(k, len(pb) - 1)]) for k in range(max(len(pa), len(pb))))
-                if hit:
-                    out.append((i + 1, j + 1))
-                    break
-        return out
+        from . import _review
+        return _review.repeats(self, threshold)
 
     def review(self):
         """What a careful editor would point out before rendering: flash shots, jump cuts (the same clip
         twice in a row, close in time), repeated pictures, and shots that would fill little of the frame.
         Returns a critique.Review (issues with severity "problem" or "look"), without rendering anything."""
-        import pandas as pd
-
-        from . import _decode
-        from .critique import COLS, Review, Rules
-        from .effects import _video_info
-        rules, rows = Rules(), []
-        W, H = self.size
-        starts = [0.0] + self.cuts()
-        for i, s in enumerate(self.shots):
-            a, b = starts[i], starts[i] + s.seconds
-            if s.seconds < rules.min_shot_s:
-                rows.append((a, b, "problem", "flash", f"shot {i + 1} is {s.seconds:.2f} s; under {rules.min_shot_s} s reads as a flash"))
-            if i and self.shots[i - 1].source == s.source:
-                prev = self.shots[i - 1]
-                gap = s.start - (prev.start + prev.seconds)
-                if s.still or abs(gap) < 3.0:
-                    rows.append((a, a, "look", "jump cut", f"shots {i} and {i + 1} are the same "
-                                 f"{'still' if s.still else f'clip {gap:+.1f} s apart'}; a jump cut unless meant"))
-            try:
-                if s.still:
-                    with Image.open(_decode.as_png(s.source)) as _im:
-                        w, h = _im.size
-                else:
-                    info = _video_info(Path(s.source))
-                    w, h = info["w"], info["h"]
-                k = max(W / w, H / h) if get().fit in ("cover", "smart") else min(W / w, H / h)
-                fill = min(1.0, w * k * h * k / (W * H))
-                if get().fit == "contain" and fill < 0.6:
-                    rows.append((a, b, "look", "small", f"shot {i + 1} fills {fill:.0%} of the frame "
-                                 f"({w}x{h} in {W}x{H}), the rest black; theme fit='blur' fills it with a soft copy "
-                                 f"of the picture, fit='cover' crops it"))
-            except Exception:
-                pass
-        for i, j in self.repeats():
-            rows.append((starts[j - 1], starts[j - 1], "look", "repeat", f"shot {j} shows the same picture as shot {i}"))
-        for ti in self._fitted_titles()[0]:
-            crossed = [c for c in self.cuts() if ti.at + 0.15 < c < ti.at + ti.seconds - 0.15]
-            if crossed:
-                rows.append((ti.at, ti.at + ti.seconds, "look", "title over a cut",
-                             f"a title runs across the cut at {crossed[0]:.2f} s; title(..., shot=n) keeps it on one shot"))
-        ends = self._song_runs_out()
-        if ends:
-            rows.append((ends[0], self.duration, "problem", "song ends", ends[1]))
-        issues = pd.DataFrame(rows, columns=COLS).sort_values("start_s", kind="stable").reset_index(drop=True)
-        return Review("(timeline, not rendered)", round(self.duration, 3), [round(c, 3) for c in self.cuts()], {}, issues)
+        from . import _review
+        return _review.review(self)
 
     def grade(self, look=None, **settings) -> Timeline:
         """Grade the whole cut (titles stay as designed): a look by name ("warm film", "teal and orange" ...), a
@@ -896,32 +811,16 @@ class Timeline(Result):
         """critique.review of a rendered cut, told where the real cuts are: a "flash" found inside one
         shot is the scene detector reading fast movement (a handheld run, a whip pan) as cuts, so it is
         reported as "motion" to look at, not as a problem."""
-        from . import critique
-        r = critique.review(path)
-        cuts = self.cuts()
-        edges = [(0.0, 0.1)] + [(c, 0.1 + self.dissolves.get(i, 0.0) / 2) for i, c in enumerate(cuts, 1)] + \
-                [(self.duration, 0.1)]
-
-        def real(t):   # one of niveuler's own cuts (or the start or end), allowing for that cut's dissolve
-            return any(abs(t - e) <= tol for e, tol in edges)
-
-        def inside_one_shot(a, b):
-            return not (real(a) and real(b))   # a true flash runs from one real cut to the next
-        iss = r.issues.copy()
-        for k, row in iss.iterrows():
-            if row.kind == "flash" and inside_one_shot(row.start_s, row.end_s):
-                iss.at[k, "severity"], iss.at[k, "kind"] = "look", "motion"
-                iss.at[k, "detail"] = "fast movement inside a shot (read as cuts by the scene detector); check it plays well"
-        r.issues = iss
-        r.cuts = [round(c, 3) for c in self.cuts()]   # the cuts niveuler made, not the detector's guesses
-        return r
+        from . import _review
+        return _review.check(self, path)
 
     # ------------------------------------------------------------ data
 
     def _fields(self) -> dict:
         return {"size": list(self.size), "fps": self.fps, "snapped": self.snapped,
                 "shots": [asdict(s) for s in self.shots], "titles": [asdict(t) for t in self.titles],
-                "song": asdict(self.music) if self.music else None, "duration_s": round(self.duration, 3), "notes": [notes_mod.save(n) for n in self.notes],
+                "song": asdict(self.music) if self.music else None, "duration_s": round(self.duration, 3),
+                "notes": [notes_mod.save(n) for n in self.notes],
                 "edits": [notes_mod.save(n) for n in self.edits],
                 "dissolves": {str(k): v for k, v in sorted(self.dissolves.items())},
                 "sound_effects": {k: list(v) for k, v in self.sound_effects.items()},
@@ -935,7 +834,7 @@ class Timeline(Result):
     def _check_still(src: Path) -> None:
         """A photo must really decode, or FFmpeg would loop on it until the time limit (review finding 7).
         Pillow's header check is cheap; formats Pillow cannot open go to the full decoder."""
-        from PIL import Image, UnidentifiedImageError
+        from PIL import UnidentifiedImageError
         try:
             with Image.open(src) as im:
                 im.verify()
@@ -979,198 +878,8 @@ class Timeline(Result):
         """A timeline from save()'s JSON: a path, the JSON text, or a dict. Every value is checked as add() and
         title() check them (review finding 9). `from_agent=True`, for JSON an agent proposed, also requires
         every shot and the song to be inside the folders agents may read (nl.config.media_roots)."""
-        if isinstance(path_or_dict, dict):
-            d = path_or_dict
-        elif isinstance(path_or_dict, str) and path_or_dict.lstrip().startswith("{"):
-            d = json.loads(path_or_dict)                  # the JSON itself, as propose_cut hands it back
-        else:
-            d = json.loads(Path(path_or_dict).expanduser().read_text(encoding="utf-8"))
-        if not isinstance(d, dict):
-            raise ValueError("a timeline must be a JSON object")
-
-        def fields(cls_, raw, what):
-            import dataclasses
-            if not isinstance(raw, dict):
-                raise ValueError(f"each {what} must be an object")
-            known = dataclasses.fields(cls_)
-            unknown = sorted(set(raw) - {f.name for f in known})
-            if unknown:
-                raise ValueError(f"{what} has unknown field(s) {unknown}")
-            missing = [f.name for f in known if f.name not in raw and f.default is dataclasses.MISSING
-                       and f.default_factory is dataclasses.MISSING]
-            if missing:
-                raise ValueError(f"{what} is missing {missing}")   # found by fuzzing (0.1.1)
-            return cls_(**raw)
-
-        size = d.get("size")
-        if not (isinstance(size, list | tuple) and len(size) == 2):
-            raise ValueError("size must be [width, height]")
-        tl = cls(size=tuple(size), fps=d.get("fps"))
-        for what in ("shots", "titles"):
-            if not isinstance(d.get(what, []), list) or len(d.get(what, [])) > MAX_SHOTS:
-                raise ValueError(f"{what} must be a list of at most {MAX_SHOTS}")
-        shots = [fields(Shot, s, "shot") for s in d.get("shots", [])]
-        for i, s in enumerate(shots, 1):
-            if not isinstance(s.source, str):
-                raise ValueError(f"shot {i}: source must be a path")
-            s.start = _num(f"shot {i} start", s.start, 0.0, MAX_AT)
-            s.seconds = _num(f"shot {i} seconds", s.seconds, 0.0, MAX_SECONDS, lo_open=True)
-            s.still, s.sound, s.voice = bool(s.still), bool(s.sound), bool(s.voice)
-            s.lead = _num(f"shot {i} lead", s.lead, 0.0, 30.0)
-            s.tail = _num(f"shot {i} tail", s.tail, 0.0, 30.0)
-            if not isinstance(s.id, str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", s.id):
-                raise ValueError(f"shot {i}: id must be 1 to 64 letters, digits, dots, dashes or underscores")
-            if s.lut is not None:
-                from . import grade
-                if not isinstance(s.lut, str):
-                    raise ValueError(f"shot {i}: lut must be a path to a .cube file")
-                if from_agent:                              # refused before the file is opened at all
-                    from . import config
-                    ok, why = config.allowed_for_agents(s.lut)
-                    if not ok:
-                        raise PermissionError(f"an agent may not use the LUT {s.lut}: {why}")
-                grade.read_cube(s.lut)
-        if len({s.id for s in shots}) < len(shots):
-            raise ValueError("two shots share an id; each shot's id must be its own")
-        titles = [fields(Title, t, "title") for t in d.get("titles", [])]
-        for i, t in enumerate(titles, 1):
-            if not isinstance(t.words, str) or len(t.words) > MAX_WORDS:
-                raise ValueError(f"title {i}: words must be text of at most {MAX_WORDS} characters")
-            t.at = _num(f"title {i} at", t.at, 0.0, MAX_AT)
-            t.seconds = _num(f"title {i} seconds", t.seconds, 0.0, MAX_SECONDS, lo_open=True)
-            if t.options is not None and not isinstance(t.options, dict):
-                raise ValueError(f"title {i}: options must be an object")   # found by fuzzing (0.1.1)
-            t.options = _title_options(dict(t.options or {}), tl.size)
-            from .text import check_fits
-            check_fits(t.words, frame=tl.size, **t.options)
-            if t.shot is not None and not (isinstance(t.shot, int) and 1 <= t.shot <= len(shots)):
-                raise ValueError(f"title {i}: there is no shot {t.shot}")
-            t.within = bool(t.within) and t.shot is not None
-        music = fields(Song, d["song"], "song") if d.get("song") else None
-        if music is not None:
-            music.start = _num("song start", music.start, 0.0, MAX_AT)
-            music.gain_db = _num("song gain_db", music.gain_db, -60.0, 24.0)
-        if from_agent:                                      # before any file is looked at, so an error never
-            from . import config  # tells an agent what exists outside its folders
-            for src in [s.source for s in shots] + ([music.source] if music else []):
-                ok, why = config.allowed_for_agents(src)
-                if not ok:
-                    raise ValueError(f"refused: {why}")
-        if music is not None and Path(music.source).is_file():
-            _check_song_start(music)
-        tl.shots, tl.titles, tl.music = shots, titles, music
-        tl.snapped = d.get("snapped") if isinstance(d.get("snapped"), str) else None
-        notes = d.get("notes", [])
-        if not isinstance(notes, list):
-            raise ValueError("notes must be a list")   # found by fuzzing (0.1.1)
-        tl.notes = [notes_mod.load(n) for n in notes[:100]]
-        tl._kept = list(tl.notes)
-        edits = d.get("edits", [])
-        if not isinstance(edits, list):
-            raise ValueError("edits must be a list")
-        tl.edits = [notes_mod.load(n) for n in edits[:1000]]
-        dis = d.get("dissolves", {})
-        if not isinstance(dis, dict):
-            raise ValueError("dissolves must be an object")
-        tl.dissolves = {int(k): _num(f"dissolve {k}", v, 0.0, 10.0, lo_open=True) for k, v in dis.items()}
-        fx = d.get("sound_effects", {})
-        if not isinstance(fx, dict) or not all(isinstance(v, list) for v in fx.values()):
-            raise ValueError("sound_effects must be an object of track names to lists of setting names")
-        for track, names in fx.items():
-            tl.effects(str(track), *names)                          # names only, each checked (D66)
-        g = d.get("grade")
-        if g is not None:
-            if not isinstance(g, dict) or set(g) - {"look", "lut", "strength", "exposure", "contrast", "saturation",
-                                                     "warmth", "tint"}:
-                raise ValueError("grade must be an object of look, lut, strength, exposure, contrast, saturation, "
-                                 "warmth and tint")
-            for k in ("look", "lut"):
-                if g.get(k) is not None and not isinstance(g[k], str):
-                    raise ValueError(f"grade {k} must be text")
-            for k in ("strength", "exposure", "contrast", "saturation", "warmth", "tint"):
-                if g.get(k) is not None and (isinstance(g[k], bool) or not isinstance(g[k], (int, float))):
-                    raise ValueError(f"grade {k} must be a number")
-            if from_agent and isinstance(g.get("lut"), str):
-                from . import config
-                ok, why = config.allowed_for_agents(g["lut"])
-                if not ok:
-                    raise PermissionError(f"an agent may not use the LUT {g['lut']}: {why}")
-            tl.grade(**g)
-        if d.get("letterbox") is not None:
-            tl.letterbox(d["letterbox"])
-        vol = d.get("volume", {})
-        if not isinstance(vol, dict) or not all(isinstance(v, list) and len(v) == 2 and all(isinstance(x, list) for x in v)
-                                                for v in vol.values()):
-            raise ValueError("volume must be an object of track names to [times, gains in dB]")
-        for track, (ts, gs) in vol.items():
-            tl.volume(str(track), ts, gs)
-        cues = d.get("sounds", [])
-        if not isinstance(cues, list) or len(cues) > MAX_SHOTS:
-            raise ValueError(f"sounds must be a list of at most {MAX_SHOTS}")
-        for i, raw in enumerate(cues, 1):
-            c = fields(Cue, raw, "sound")
-            if not isinstance(c.source, str):
-                raise ValueError(f"sound {i}: source must be a path")
-            c.at = _num(f"sound {i} at", c.at, 0.0, MAX_AT)
-            c.gain_db = _num(f"sound {i} gain_db", c.gain_db, -60.0, 24.0)
-            c.offset = _num(f"sound {i} offset", c.offset, 0.0, MAX_SECONDS)
-            if c.seconds is not None:
-                c.seconds = _num(f"sound {i} seconds", c.seconds, 0.0, MAX_SECONDS, lo_open=True)
-            if c.align not in ("attack", "peak", "start"):
-                raise ValueError(f"sound {i}: align must be attack, peak or start")
-            _check_pan(c.pan)
-            c.pan = _pan_value(c.pan)
-            for k in ("licence", "credit"):
-                v = getattr(c, k)
-                if v is not None and (not isinstance(v, str) or len(v) > 500):
-                    raise ValueError(f"sound {i}: {k} must be text of at most 500 characters")
-            if from_agent:
-                from . import config
-                ok, why = config.allowed_for_agents(c.source)
-                if not ok:
-                    raise PermissionError(f"an agent may not use the sound {c.source}: {why}")
-            tl.cues.append(c)
-        voices = d.get("narration", [])
-        if not isinstance(voices, list) or len(voices) > 100:
-            raise ValueError("narration must be a list of at most 100")
-        for i, raw in enumerate(voices, 1):
-            v = fields(Voice, raw, "narration")
-            if not isinstance(v.source, str):
-                raise ValueError(f"narration {i}: source must be a path")
-            v.at = _num(f"narration {i} at", v.at, 0.0, MAX_AT)
-            v.start = _num(f"narration {i} start", v.start, 0.0, MAX_AT)
-            v.gain_db = _num(f"narration {i} gain_db", v.gain_db, -60.0, 24.0)
-            if v.seconds is not None:
-                v.seconds = _num(f"narration {i} seconds", v.seconds, 0.0, MAX_SECONDS * 6, lo_open=True)
-            if from_agent:
-                from . import config
-                ok, why = config.allowed_for_agents(v.source)
-                if not ok:
-                    raise PermissionError(f"an agent may not use the voice {v.source}: {why}")
-            tl.voices.append(v)
-        caps = d.get("captions", [])
-        if not isinstance(caps, list) or len(caps) > 5000:
-            raise ValueError("captions must be a list of at most 5000 [start, end, words]")
-        for i, c in enumerate(caps, 1):
-            if not (isinstance(c, list) and len(c) == 3 and isinstance(c[2], str) and len(c[2]) <= MAX_WORDS):
-                raise ValueError(f"caption {i} must be [start, end, words]")
-            a = _num(f"caption {i} start", c[0], 0.0, MAX_AT)
-            b = _num(f"caption {i} end", c[1], a, MAX_AT, lo_open=True)
-            tl.captions.append((a, b, c[2]))
-        amb = d.get("room")
-        if amb is not None:
-            if not isinstance(amb, dict) or set(amb) - {"level_db", "room", "tracks"}:
-                raise ValueError("room must be an object of level_db, room and tracks")
-            tl.room(amb.get("level_db", -18.0), room=amb.get("room", "hall"),
-                    tracks=tuple(amb.get("tracks", ("music", "effects"))))
-        if from_agent:
-            from . import config
-            luts = [s.lut for s in shots if s.lut] + ([tl.grading.lut] if tl.grading is not None and tl.grading.lut else [])
-            for lut in luts:
-                ok, why = config.allowed_for_agents(lut)
-                if not ok:
-                    raise PermissionError(f"an agent may not use the LUT {lut}: {why}")
-        return tl
+        from . import _load
+        return _load.load(cls, path_or_dict, from_agent=from_agent)
 
     def __str__(self) -> str:
         W, H = self.size
@@ -1236,33 +945,8 @@ class Timeline(Result):
         Same rules as save(): never among originals; replaces an earlier .otio, other files only with overwrite.
         OTIO carries no colour: a grade on the cut is written beside it as a .cube of the same name (load it on
         the timeline's node in Resolve), and shots' own LUTs are listed in the notes."""
-        from ._otio import export
-        from .plan import check_write, json_with
-        p = check_write(path, overwrite=overwrite, ours=json_with("OTIO_SCHEMA"))
-        out = export(self, p, name=name)
-        look, bars = self._grading()
-        if look is not None:
-            cube = check_write(p.with_suffix(".cube"), overwrite=overwrite, ours=_our_cube)   # never someone's own LUT
-            look.save_plan(cube, overwrite=True).apply()
-            self.notes.append(f"the grade ({look}) is in {cube.name}: apply it to the whole timeline in your editor")
-        if bars:
-            self.notes.append(f"add a {bars} letterbox in your editor (OTIO has no frame lines)")
-        luts = sorted({Path(s.lut).name for s in self.shots if s.lut})
-        if luts:
-            self.notes.append(f"shots use their own LUTs, which OTIO cannot carry: {', '.join(luts)}")
-        if self.cues:
-            self.notes.append(f"{len(self.cues)} sound effect(s) placed with tl.sound are not in the OTIO file; "
-                              f"render the cut and use its effects stem (tl.stems_plan)")
-        if self.voices:
-            self.notes.append(f"{len(self.voices)} narration recording(s) are not in the OTIO file; render the cut and "
-                              f"use its dialogue stem (tl.stems_plan)")
-        if self.captions:
-            self.notes.append("captions are not in the OTIO file; write them with tl.subtitles_plan and import them")
-        if any(s.lead or s.tail for s in self.shots):
-            self.notes.append("J and L cuts (lead, tail) are not in the OTIO file; extend those clips' sound there")
-        if self.ambience:
-            self.notes.append("the room (tl.room) is not in the OTIO file; it is in the rendered cut's room stem")
-        return out
+        from . import _otio
+        return _otio.to_otio(self, path, name=name, overwrite=overwrite)
 
     def _mix(self, path: Path, ceiling_db: float | None = None, codec: str | None = None) -> None:
         from ._render import mix
@@ -1290,39 +974,6 @@ class Timeline(Result):
 
             >>> tl.export("reel.mp4", "instagram reel").apply()
             >>> tl.export("film.webm", "youtube", video="av1", quality="standard").apply()"""
-        import sys
-        th = sys.modules["niveuler.theme"]       # the module: nl.theme is the `with` helper
-        base = th.get()
-        changes: dict = {}
-        if to is not None:
-            key = str(to).strip().lower()
-            if key in th.PRESETS:
-                changes.update(th.PRESETS[key])
-            elif key in th.SIZES:
-                changes.update({k: v for k, v in th.SIZES[key].items() if k != "about"})
-            else:
-                raise ValueError(f"no destination called {to!r}; presets are {', '.join(th.PRESETS)}, sizes are "
-                                 f"{', '.join(th.SIZES)}")
-        if size is not None:
-            named = size.strip().lower() if isinstance(size, str) else ""
-            changes.update({k: v for k, v in th.SIZES[named].items() if k != "about"} if named in th.SIZES
-                           else {"frame": th.size(size)})
-        for k, v in (("fps", fps), ("video_codec", video), ("audio_codec", audio), ("quality", quality)):
-            if v is not None:
-                changes[k] = v
-        with th.theme(base, **changes) as t:
-            # only what the destination or the call names changes: a timeline's own size or rate stays otherwise
-            resize = "frame" in changes or "fps" in changes
-            cut = self.copy(size=tuple(t.frame) if "frame" in changes else None,
-                            fps=t.fps if "fps" in changes else None) if resize else self
-            plan = cut.plan(output, overwrite=overwrite, draft=draft)
-        if cut is not self and plan.steps:          # the render is the copy's: hand its mix and notes back
-            last, run = plan.steps[-1], plan.steps[-1].run
-
-            def back(run=run):
-                out = run()
-                self.mixed = cut.mixed
-                self.notes[:] = cut.notes
-                return out
-            last.run = back
-        return plan
+        from . import _export
+        return _export.export(self, output, to, size=size, fps=fps, video=video, audio=audio, quality=quality,
+                              draft=draft, overwrite=overwrite)
