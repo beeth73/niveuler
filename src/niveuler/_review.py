@@ -60,6 +60,20 @@ def repeats(tl, threshold: float = 0.035) -> list[tuple[int, int]]:
     return out
 
 
+def _held(tl, iss):
+    """Issues the person accepted (tl.accept("review.flash", why)) leave the list, kept apart with why (0.1.4).
+    Both reviews use it: the timeline's before rendering and the film's after (the first had ignored it)."""
+    from . import notes as notes_mod
+    held, keep = [], []
+    for row in iss.itertuples(index=False):
+        why = next((a["why"] for a in tl.accepted if notes_mod.accepts(a, notes_mod.Note(row.detail, f"review.{row.kind}"))),
+                   None)
+        keep.append(why is None)
+        if why is not None:
+            held.append({"kind": f"review.{row.kind}", "words": row.detail, "at_s": float(row.start_s), "why": why})
+    return iss.loc[[i for i, ok in zip(iss.index, keep) if ok]], held   # rows, never columns, even when empty
+
+
 def review(tl):
     import pandas as pd
 
@@ -105,7 +119,11 @@ def review(tl):
     if ends:
         rows.append((ends[0], tl.duration, "problem", "song ends", ends[1]))
     issues = pd.DataFrame(rows, columns=COLS).sort_values("start_s", kind="stable").reset_index(drop=True)
-    return Review("(timeline, not rendered)", round(tl.duration, 3), [round(c, 3) for c in tl.cuts()], {}, issues)
+    issues, held = _held(tl, issues)
+    r = Review("(timeline, not rendered)", round(tl.duration, 3), [round(c, 3) for c in tl.cuts()], {},
+               issues.reset_index(drop=True))
+    r.accepted = held
+    return r
 
 
 def check(tl, path):
@@ -135,17 +153,8 @@ def check(tl, path):
         extra = pd.DataFrame(found, columns=["start_s", "end_s", "kind", "detail"])
         extra.insert(2, "severity", "look")
         iss = pd.concat([iss, extra[iss.columns]], ignore_index=True).sort_values("start_s", kind="stable")
-    # issues the person accepted (tl.accept("review.flash", why)) leave the list for r.accepted, with why (0.1.4)
+    iss, r.accepted = _held(tl, iss)
     from . import notes as notes_mod
-    held, keep = [], []
-    for row in iss.itertuples(index=False):
-        why = next((a["why"] for a in tl.accepted if notes_mod.accepts(a, notes_mod.Note(row.detail, f"review.{row.kind}"))),
-                   None)
-        keep.append(why is None)
-        if why is not None:
-            held.append({"kind": f"review.{row.kind}", "words": row.detail, "at_s": float(row.start_s), "why": why})
-    iss = iss.loc[[i for i, ok in zip(iss.index, keep) if ok]]   # rows, never columns, even when empty
-    r.accepted = held
     if notes_mod.of(tl.notes, "mix.dynamics"):          # loudness under the target was kept on purpose (0.1.4)
         lo = iss.kind == "loudness"
         iss.loc[lo, "severity"] = "look"

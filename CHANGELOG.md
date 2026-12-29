@@ -6,7 +6,18 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 Work towards 0.1.4; its scope is in docs/project/ROADMAP.md.
 
+**Name:** *Cooperage*, after the Cooperage Garden by Bombay's Oval Maidan. Its notebook,
+`docs/notebooks/cooperage.ipynb`, cuts the city's Indo-Gothic buildings, then and now, to a sitar and a tenor
+recorded in 1904; making it found the fixes marked as such below.
+
 ### Added
+
+- Scenes in 3D with Blender: `nl.scene.title(words, stone=, light=, ...)` describes a title as solid letters with
+  depth and a bevel, in sandstone, basalt, marble or gilt, lit by a sun that can sweep across the bevels, seen by
+  a camera that eases in and looks up; the recipe prints (camera, light, objects, the Blender it needs) and is
+  checked without Blender. `.render()` gives a transparent ProRes 4444 clip, cached by recipe, one render at a
+  time, for `tl.layer`. Scripts Blender cannot shape (Devanagari, Arabic, ...) are refused with the way to set
+  them, `tl.title`. Made for the Cooperage film's titles.
 
 - Notes as data: `nl.notes.Note` is still a string, so printing, comparing and searching notes work as before, and
   it carries a `kind` ("mix.limited", "mix.quiet", ...) and the numbers behind its words. `nl.notes.of` and
@@ -249,6 +260,13 @@ and recipes; your own fonts and Google Fonts; any size and any common format, wi
 - The README's first cut is made for YouTube with its title kept on the first shot, so its review has nothing to look at.
 
 ### Fixed
+- `tl.review()` before rendering honours `tl.accept("review.<kind>", why)`, as the film's check already did;
+  the accepted issue is listed apart, with its reason.
+- The disclosure card names each named layer on a line of its own ("laid over the picture: ...") instead of
+  running them together in brackets, and the ending's note says "where it already ended" rather than "was" the
+  same time.
+- `plan("cut.otio")` and `export("cut.edl")` point at `tl.to_otio()` and `tl.to_edl()`, which write an editor's
+  timeline, instead of listing video formats.
 - A layer no longer draws thin horizontal lines across the picture: FFmpeg 9's threaded conversion from 16-bit
   RGB with alpha to 16-bit RGB broke at slice edges, so the colour and alpha are now taken straight from the 8-bit
   overlay. `dissolve(on=...)` also picks its cuts from whichever song is heard, like `snap`, and a cleanup that

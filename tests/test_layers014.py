@@ -355,3 +355,29 @@ def test_layer_draws_no_lines(tmp_path):
     a = np.asarray(Image.open(tmp_path / "f.png").convert("L")).astype(float)
     rows = a[:, a.shape[1] // 2:].mean(1)
     assert np.abs(np.diff(rows)).max() < 6
+
+
+def test_export_to_an_editor_format_points_at_to_otio(tmp_path):
+    tl = nl.Timeline(size=(160, 90), fps=25).add(nl.example("photo"), seconds=2)
+    with pytest.raises(ValueError, match=r"tl\.to_otio"):
+        tl.export(tmp_path / "cut.otio")
+    with pytest.raises(ValueError, match=r"tl\.to_edl"):
+        tl.plan(tmp_path / "cut.edl")
+
+
+def test_timeline_review_honours_accepted_issues():
+    p, q = nl.example("photo"), nl.example("clip")
+    tl = nl.Timeline(size=(160, 90), fps=25).add(p, seconds=2).add(q, seconds=2).add(p, seconds=2)
+    assert "repeat" in str(tl.review())
+    tl.accept("review.repeat", "it opens and closes on the same picture on purpose")
+    r = tl.review()
+    assert r.issues.empty and r.accepted[0]["why"].startswith("it opens")
+    assert "accepted repeat" in str(r)
+
+
+def test_disclosure_names_each_layer_on_its_own_line():
+    tl = nl.Timeline(size=(160, 90), fps=25).add(nl.example("photo"), seconds=4)
+    tl.layer(nl.example("portrait"), 0.0, 2.0, name="the station, about 1905")
+    tl.layer(nl.example("portrait"), 1.0, 2.0)
+    lines = tl._not_filmed()
+    assert lines == ["laid over the picture: the station, about 1905", "and 1 more picture layer"]

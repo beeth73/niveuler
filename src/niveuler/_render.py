@@ -273,6 +273,9 @@ def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
     out = Path(output).expanduser().resolve()
     if out.suffix.lower() in audio.OUT_FORMATS:          # the cut's sound alone: a mix to hand on (0.1.3)
         return _sound_only(tl, out, overwrite)
+    if out.suffix.lower() in (".otio", ".edl"):          # an editor's timeline, not a film (found making Cooperage)
+        raise ValueError(f"an editor's timeline is written by tl.to_{out.suffix[1:].lower()}({out.name!r}), "
+                         "pointing at the original files; plan() and export() write films")
     if out.suffix.lower() not in (".mov", ".mp4", ".m4v", ".mkv", ".webm", ".gif", ".webp"):   # refused when planning (0.1.1)
         raise ValueError(f"a cut is written to .mp4, .mov (ProRes master), .mkv (lossless), .webm, .gif or .webp, or "
                          f"its sound alone to {', '.join(audio.OUT_FORMATS)}; not "

@@ -805,7 +805,8 @@ class Timeline(Result):
                 self.shots.append(Shot(str(png), 0.0, tail, still=True, sound=False, id="ending"))
             self.ending = {"on": on, "at": at, "tail": tail, "score": score}
             sure = "a clear" if score >= 1.0 else "a weak" if score < 0.6 else "a"
-            self._note(notes_mod.Note(f"the film ends on {sure} cadence at {at:.2f} s (was {asked:.2f} s; "
+            moved = f"moved from {asked:.2f} s; " if abs(at - asked) >= 0.005 else "where it already ended; "
+            self._note(notes_mod.Note(f"the film ends on {sure} cadence at {at:.2f} s ({moved}"
                                       f"{_cadence.tonic_name(song.source)}, score {score:.2f}), then {tail:g} s of "
                                       f"black while the music rings on", "end.cadence", at=at, was=asked,
                                       score=score, tail=tail))
@@ -967,10 +968,15 @@ class Timeline(Result):
             lines.append(f"sound at {c.at:.0f} s: {c.credit[len(GENERATED):][:70]}")   # type: ignore[index]
         if len(made) > 6:
             lines.append(f"and {len(made) - 6} more made sounds")
-        if self.layers:
-            named = [x.name for x in self.layers if x.name][:3]
-            lines.append(f"{len(self.layers)} picture layer(s) over what was filmed" +
-                         (f" ({', '.join(named)})" if named else ""))
+        named = [x.name for x in self.layers if x.name]
+        if named and len(named) <= 6:            # one line each, as a card is read: a named layer says what it is
+            lines += [f"laid over the picture: {n}" for n in named]
+            rest = len(self.layers) - len(named)
+            if rest:
+                lines.append(f"and {rest} more picture layer{'s' if rest > 1 else ''}")
+        elif self.layers:
+            n = len(self.layers)
+            lines.append(f"{n} picture layer{'s' if n > 1 else ''} laid over the picture")
         return lines + [str(e) for e in extra]
 
     def disclose(self, *extra: str, seconds: float = 4.0) -> Timeline:
