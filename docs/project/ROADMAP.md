@@ -167,111 +167,131 @@ A 60-second explainer cut with niveuler, and every gap it shows fixed in the lib
 
 ## 0.1.4 (planned, scope agreed 2026-12-29): one large release
 
-Its name and demo notebook are still to be chosen (see "Release names" below). As with 0.1.3, one release with no
-versions in between, and nothing released without the maintainer's go.
+Its name and demo notebook are still to be chosen, and the theme is kept from the planning on purpose, so nothing
+is tuned to flatter one demo. Once it is known, the notebook may lead only to fixes logged as found by it. As with
+0.1.3, one release with no versions in between, and nothing released without the maintainer's go.
 
-### Foundations
+The plan was revised after an outside review (2026-12-29) found the largest gap: a cut cannot be changed once made,
+and an agent can propose a cut but never revise one. Editing comes first now; layers, masks and Blender build on it.
 
-The deeper fixes the 0.1.3 code review left (listed under "Engineering left by the 0.1.3 code review" below), first,
-because the rest builds on them. Nothing a user sees changes:
+### How 0.1.4 is judged
 
-- [ ] `Timeline.load` goes through the builders (`sound`, `narrate`, `grade`); every path an agent gives is checked
-      in one pass, with one exception type
-- [ ] A plan carries the theme it was made under, so a plan applied later renders as planned, and `export` needs
-      no wrapper
+- [ ] A fixed test set that knows nothing about the theme: 40 to 60 public-domain or openly licensed clips, photos
+      and sounds chosen for difficulty (backlit faces, hair against sky, crowds, animals, water, night, shaky
+      portrait phone video, text in frame, wind on a voice), with sources and licences recorded
+- [ ] Pass criteria for each feature written before it is built, measured on the whole set before and after
+- [ ] Reference frames for each visual feature at fixed times, compared by SSIM within a stated tolerance, so
+      "looks right" is never the test (QA's "visual regression tests" gap closes)
+- [ ] Reviewers who have not seen the theme check each feature on the test set before the notebook exists
+- [ ] Must, should and could: a slip drops "could" items, never quality
+
+### Must: editing
+
+- [ ] Edit verbs on a timeline: `remove`, `move`, `trim`, `split`, `replace`, `swap`, `insert`; each leaves a note,
+      and the cut stays valid (song timing, titles, cues and dissolves follow or are reported)
+- [ ] `tl.diff(other)`: what changed between two cuts, shot by shot, as a table and in words
+- [ ] An `edit_cut` agent tool: a saved timeline and a list of changes give a new timeline, the diff and a fresh
+      `review()`, so an agent can propose, critique and revise; and a tool that renders a draft into its output
+      folder through a plan, so an agent can look at what it made
+- [ ] A shot cache with fingerprints: measure a render first, then re-render only what changed (a changed shot in
+      seconds, not the whole film in minutes)
+
+### Must: foundations
+
+The deeper fixes the 0.1.3 code review left (listed under "Engineering left by the 0.1.3 code review" below):
+
+- [ ] `Timeline.load` goes through the builders; every path an agent gives is checked in one pass, one exception
+- [ ] A plan carries the theme it was made under
 - [ ] One codec table for films and sound files alike
 - [ ] Notes as data (a kind and its words), not strings matched by wording
 - [ ] The critic's dissolve thresholds in `Rules`, or the critic told where the cut's own dissolves are
-- [ ] Fewer decodes in `review`, one probe per source, a peak correction that re-limits instead of remixing, and
-      the small shared helpers
+- [ ] Fewer decodes in `review`, one probe per source, a peak correction that re-limits, the small shared helpers
 
-### Layers: sound and picture (asked for 2026-12-29)
+### Must: layers
 
-Today a cut is one row of shots with titles over it, and four fixed sound tracks with one song (`nl.sound.Mix`
-already takes any number of tracks underneath). 0.1.4 opens both up.
+- [ ] Any number of named sound tracks (`tl.track("ambience", gain_db=..., pan=...)`), each with volume, pan,
+      effects, mute, solo and automation; `tl.sound(..., track=)`; stems, 5.1/7.1 and binaural follow them
+- [ ] More than one song, in sequence or overlapping, with a crossfade (the crossfade helper from Later)
+- [ ] Picture layers above the main row (`tl.layer(source, at=, seconds=)`), ordered, each with position, scale,
+      crop, rotation, opacity and keyframes: picture-in-picture, split screens, a logo, a photo over video
+- [ ] Blend modes normal, screen and multiply, in 16-bit colour, so blends neither band nor shift colour
+- [ ] The critic notes a layer outside the frame and a layer over a title or the safe area; OTIO export carries
+      layers as tracks
 
-Sound:
+### Should: craft
 
-- [ ] Any number of named sound tracks on a timeline (`tl.track("ambience", gain_db=..., pan=...)`), each with its
-      volume, pan, effects, mute, solo and volume automation; `tl.sound(..., track=)`; sounds overlap freely
-- [ ] More than one song: in sequence or overlapping, with a crossfade (the crossfade helper from Later moves here)
-- [ ] Stems and the 5.1/7.1 and binaural deliveries follow the new tracks
+- [ ] Speed: `tl.add(clip, speed=0.5)`, ramps by keyframe, `freeze=`, `reverse=`; sound kept in pitch or muted,
+      with a note
+- [ ] Sound cleanup with no model: denoise and wind settings in `nl.dsp` (FFmpeg's `afftdn`, and `arnndn` if its
+      model files' licences allow), and the critic notes hiss or rumble it hears
+- [ ] Cut by transcript words (from Later): `tl.cut_words(transcript, keep=...)`, built on the word table
+      `speech.transcribe` already gives, so an agent edits words, not times
+- [ ] Still motion: `pan`, `pull` (out) and a focus point from `nl.picture.focus`, beside `push` and `none`
 
-Picture:
+### Should: foreground and background
 
-- [ ] Picture layers above the main row (`tl.layer(source, at=, seconds=)`), in an order, each with position,
-      scale, crop, rotation, opacity and keyframes: picture-in-picture, split screens, a logo, a photo over video
-- [ ] Blend modes for a layer: normal, screen, lighten, darken, multiply, overlay, soft light, difference; worked in
-      16-bit colour, as the grade is, so blends neither band nor shift colour
-- [ ] Double exposure as a recipe (`tl.double_exposure(a, b)`): two shots blended, with the second inside the
-      first's subject when a foreground mask is given
-- [ ] The critic checks layers: one left outside the frame, a blend that crushes or clips the picture, a layer
-      over a title or the safe area; OTIO export carries layers as tracks
+- [ ] Masks without a model: luma and colour keys (a green screen), shapes with soft edges, keyframed, a mask from
+      a still image
+- [ ] Subject masks from a model, run through ONNX Runtime with the best engine on each machine (its own CPU
+      engine everywhere, OpenVINO on Intel, Core ML on a Mac, CUDA on NVIDIA, MIGraphX on AMD GPUs), at low
+      resolution with edges refined at full size, threads per physical core, INT8 only where it passes the
+      test set. Automatic matting candidates: BiRefNet (MIT), MODNet (Apache-2.0); SAM 2.1 (Apache-2.0) when the
+      person points at the subject. Downloaded only with the person's go; each export's licence checked against
+      its source weights
+- [ ] A benchmark before choosing: three models on each engine, on the test set: edge quality, flicker between
+      frames, seconds per frame
+- [ ] Engines measured against each other: one mask fixture on CPU, Core ML and CUDA, with the per-pixel
+      difference held within a tolerance in the tests, as the compute rule asks
+- [ ] What masks are for: a title behind the subject, a background blurred, replaced or graded apart, a selective
+      grade
+- [ ] Masks cached and recorded in the manifest: model, version, engine, precision and the model's licence, which
+      also goes in the credits
 
-### Foreground and background (asked for 2026-12-29)
+### Should: Blender
 
-Part of VFX step 3 ("masks") moves into 0.1.4; following an object, stabilisation and reframing stay later.
-
-- [ ] Masks without a model first: luma and colour keys (a green screen), shapes (rectangle, ellipse, a drawn
-      outline) with soft edges, keyframed, and a mask from a still image
-- [ ] Subject masks from a model: the person or object in front, cut out frame by frame, steady at the edges.
-      Runs on the CPU, faster with compute (MLX, CUDA). Downloaded only with the person's go, as `nl.models` does.
-      Only models that may be used commercially (candidates to check when building: SAM 2, Apache-2.0; BiRefNet,
-      MIT; MODNet, Apache-2.0; not RMBG-2.0, which is non-commercial)
-- [ ] What masks are for: a title behind the subject, a background blurred, replaced or graded apart from the
-      subject, a double exposure inside a silhouette, a selective grade
-- [ ] Masks are cached and recorded in the manifest (model, version, settings), so a rebuild gives the same film
-
-### Blender in the film (asked for 2026-12-29)
-
-niveuler already renders effects in Blender (`nl.light`, the effects layer: light added with a screen blend); 0.1.4
-uses it to build scenes. Blender stays optional: without it these plans say so before anything runs. Renders use
-Eevee, one at a time, with the heat watched; results are cached and recorded in the manifest (Blender version,
-scene recipe), so a rebuild gives the same film.
-
-- [ ] Photos with depth (2.5D): a depth map for a still, a gently displaced surface, and a slow camera move, so a
-      flat photo or painting gains depth as the camera drifts; the move is kept small enough that nothing tears.
-      The depth model is an optional download with the person's go, and only one that may be used commercially
-      (to check when building: Depth Anything V2 Small is Apache-2.0, its larger sizes are not)
-- [ ] A gallery walk: photos hung as framed objects on gallery walls, lit by spotlights, and a camera walking
-      past them, made from a folder or a list of shots (`tl.gallery(...)`); real light and shadow, no zooms
-- [ ] 3D titles: extruded words lit with the scene, placed in it; behind the subject when a foreground mask is
-      given; the title rules (safe area, legibility, scripts and fonts) apply as to flat titles
+- [ ] A shared scene base: `nl.scene(recipe)` returns a plan with the camera path, lights, objects, the Blender
+      version and a cache key; recorded in the manifest; Eevee, one render at a time, heat watched
+- [ ] The gallery walk on it (`tl.gallery(...)`): photos hung as framed objects under spotlights and a camera
+      walking past, from a folder or a list of shots
+- [ ] Blender tested: a minimum version pinned, the recipe JSON tested without Blender in CI, and a manual or
+      nightly job that renders the recipes
 - [ ] The 0.1.4 demo notebook uses Blender, which Moonlight did not
 
-### Compute, step 1
+### Could
 
-Step 1 of "After 0.1.3: compute, then VFX" below:
-
-- [ ] `niveuler doctor` reports Apple Silicon (Metal/MLX), NVIDIA (CUDA), AMD or Intel GPUs, the CPU cores and the
-      memory
-- [ ] Drafts encode on the hardware (VideoToolbox, NVENC); final masters keep the software encoder unless chosen
-- [ ] Plans state the time and memory a job will take before it runs, and job sizes follow the memory there is
+- [ ] OTIO import (from Later), so a cut can go to Resolve and back; the base for "Bridges to other editors"
+- [ ] Compute step 1: `niveuler doctor` reports Apple Silicon, NVIDIA, AMD or Intel GPUs, cores and memory; drafts
+      encode on the hardware (VideoToolbox, NVENC); masters keep the software encoder
 
 ### Every example runs for a newcomer
-
-Found by the 0.1.3 newcomer run (QA 4.8):
 
 - [ ] An example clip with speech, so `nl.subtitle` can be seen working
 - [ ] An example graded pair and a short finished film, so the README's `drift` and `review` lines run as written
 - [ ] A missing input file is a clear `FileNotFoundError`, not FFmpeg's bare message
 - [ ] The "Sound for every room" example says how to deliver at the cinema theme's 24 fps
+- [ ] `niveuler doctor` says, feature by feature, which 0.1.4 features this machine can run and what is missing
+- [ ] The documentation site published (GitHub Pages) before 0.1.4 adds more, so the README can get shorter
+
+### Open to others
+
+- [ ] Good-first issues opened for layers, blend modes and Blender recipes, so contributors can join
 
 ### Name and notebook
 
-- [ ] 0.1.4's name, chosen by the maintainer, and a demo notebook on its theme; Moonlight rebuilt with 0.1.4
+- [ ] 0.1.4's name and a demo notebook on its theme; Moonlight rebuilt with 0.1.4
 
-Order of work: foundations first (layers and masks build on one codec table, themed plans and notes as data), then
-layers, then masks, compute step 1 alongside.
+### Moved to 0.1.5 by the review
 
-Not in 0.1.4: models on MLX and CUDA beyond the subject masks (compute step 2), following objects, stabilisation,
-reframing, Blender scenes beyond depth, the gallery and 3D titles, and text to speech (`niveuler[voice]`, specified under Later; it can be moved in).
+Photos with depth (2.5D: a model, masks and Blender at once, the riskiest mix), 3D titles (on the scene base),
+double exposure (needs masks and blends both working), the overlay, soft light, difference, lighten and darken
+blends, the critic's crush and clip check for layers, and plans that state time and memory (once profiling has
+real numbers). Not planned before 0.1.5 either: models on MLX and CUDA beyond masks, following objects,
+stabilisation, reframing, and text to speech (`niveuler[voice]`, under Later).
 
 ## Later
 
 - [ ] Follow a changing tempo: beats per section, not one tempo per song (D50 notes the change; it does not yet follow it)
-- [ ] Cut by transcript words (Descript's idea, local)
-- [ ] OpenTimelineIO import, and FCPXML export
+- [ ] FCPXML export (OTIO import moved to 0.1.4)
 - [ ] Resolve adapter: conform, render and read back through Resolve's scripting (today it is only detected)
 - [ ] Source plugins, off by default: yt-dlp and others into `incoming/` only, with source and licence recorded (today yt-dlp is only detected)
 - [ ] Dates from file names, for screenshots and chat images
