@@ -118,3 +118,17 @@ room's time (its RT60), different in every channel so the space sounds wide, gro
 convolved with the sound by FFT. In surround, each speaker's room is fed half by its own channel and half by all of
 them, so a sound on the left still rings mostly on the left. The LFE gets no room. The tests measure each room's
 decay time and check it is within 20% of what the room promises.
+
+## Hear what a cleanup took away
+
+A gate or a voice setting can eat breaths, the tail of a drone or the edge of a consonant without anyone noticing.
+`tl.removed("dialogue")` gives what the track's effects took away, to listen to and to read:
+
+```python
+r = tl.removed("dialogue")
+print(r)                                   # "... took away 12.3% of the sound's energy; most of it at 1.15-1.40 s"
+r.plan("removed.wav").apply()              # listen: this is everything the effects changed
+```
+
+Overall level changes (a compressor's make-up gain) are taken out first and reported on their own, so what is
+left is what was really removed or reshaped. `nl.dsp.removed(audio, effects)` does the same for any audio.

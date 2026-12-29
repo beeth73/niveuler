@@ -861,6 +861,14 @@ class Timeline(Result):
         out += [m for m in made if m.startswith(("sound at", "and "))]
         return out
 
+    def removed(self, track: str = "dialogue"):
+        """What the effects on one of the cut's sound tracks take away (0.1.4): a `dsp.Removed` to listen to
+        (`tl.removed("dialogue").plan("removed.wav").apply()`), with the share of the sound that went and where,
+        so a gate that ate the breaths or a voice setting that reshaped a drone is heard, not trusted."""
+        from . import _render
+        self._sound_track(track)
+        return _render.build_bus(self).removed(track)
+
     def _not_filmed(self, extra=()) -> list[str]:
         """What in this cut was made, not filmed: made sounds, picture layers, and the lines the person adds."""
         from .sfx import GENERATED

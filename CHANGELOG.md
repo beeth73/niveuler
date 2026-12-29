@@ -88,6 +88,11 @@ Work towards 0.1.4; its scope is in docs/project/ROADMAP.md.
 - The critic is told the cut's own dissolves: `critique.review(film, dissolves={middle: seconds})`, which
   `tl.check` passes, so nothing is guessed, a scene change inside a dissolve is part of it, and the slow grey decode
   is skipped.
+- Cleanups show what they took away: `nl.dsp.removed(audio, effects)` and `tl.removed("dialogue")` give the
+  sound before minus after (level changes taken out first and reported apart), the share of energy that went and
+  the spans where more than half of it went, written with `.plan("removed.wav")` as 32-bit float. Tested on a
+  drone, harmonium, breaths, consonants and applause: the noise gate leaves held music alone, while "voice
+  clarity" reshapes a drone all through, and now says so.
 - CI has a fast tier: lint, types and the tests not marked slow on one runner; the full matrix waits for it, so a
   red run shows within minutes.
 - `scripts/check.sh` runs what CI runs (lint, types, the suite with coverage, the strict docs build) before a

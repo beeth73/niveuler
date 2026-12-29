@@ -500,6 +500,20 @@ class Mix:
         self.tracks[name] = t
         return t
 
+    def removed(self, track: str):
+        """What `track`'s effects take away (0.1.4): its sound before them minus after, to listen to (a
+        `dsp.Removed`, written with `.plan(path)`), with how much went and where."""
+        from . import dsp
+        if track not in self.tracks:
+            raise ValueError(f"no track called {track!r}; tracks are {', '.join(self.tracks) or 'none yet'}")
+        x = self._buffers.get(track)
+        if x is None:
+            x = np.zeros((self.n, self.layout.n), np.float32)
+        fx = list(self.tracks[track].effects)
+        if not fx:
+            return dsp.Removed(np.zeros_like(x), self.sr, 0.0, [], f"{track} (no effects)")
+        return dsp.removed(x, fx, self.sr, what=f"the {track} track's effects")
+
     def bus_effects(self, name: str, effects) -> tuple:
         """Effects on bus `name` (a reverb shared by every effects track, a compressor on the dialogue), run after
         its tracks are summed and before it joins the mix. `[]` removes them."""

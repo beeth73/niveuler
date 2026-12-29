@@ -204,7 +204,7 @@ largest release so far, so the tiers matter: a slip drops "could" items, never q
       timeline and manifest
 - [x] Notes ranked, short, with measurable reasons ("camera motion is still 40% of its
       peak", never "the feeling has not landed"), each naming the tradition its rule comes from
-- [ ] Cleanups show what they took away (a "removed" stem to listen to) and are tested on drones, harmonium,
+- [x] Cleanups show what they took away (a "removed" stem to listen to) and are tested on drones, harmonium,
       breaths, consonants and applause
 - [x] Dynamics kept: a quiet film or a live hall is not pushed to a platform loudness unless asked; the critic
       notes what a loudness target would do to attacks and soft passages
