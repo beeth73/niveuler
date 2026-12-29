@@ -44,6 +44,37 @@ strict = nl.critique.Rules(min_shot_s=1.0, max_freeze_s=4.0)
 print(nl.critique.review("checked.mp4", strict).ok)
 ```
 
+## Loudness steps at a cut
+
+The critic also listens across every cut: when the sound steps up or down by more than `Rules.max_jump_lu`
+(6 LU) between the three seconds before a cut and the three after, it says so. A song coming in at another level
+is the usual cause; `tl.song(..., match=True)` matches the two sides.
+
+## Accepting what is meant
+
+A *look* item may be exactly what you want: black at the start of a film, or a song that stops before the end
+card. Accept it with a reason, and it leaves the list but is kept, with the reason, in `tl.silenced` and in the
+film's manifest:
+
+```python
+tl.accept("review.black", "the film opens on black for the record as found")
+tl.accept("review.song ends", "the end card holds in silence, on purpose")
+tl.accept("layer.safe", "the logo sits at the edge on purpose")    # a note's kind, or a whole family: "layer."
+```
+
+A reason is required, acceptances are saved with the timeline, and an agent's cut can never accept the notes
+about disclosure: whether a film says what in it was made is the person's choice.
+
+## The same film twice
+
+`nl.critique.same(a, b)` says whether two renders are the same film. On one machine the same cut renders byte
+for byte. On two machines, with other FFmpeg builds, it must match frame for frame within a PSNR threshold, with
+loudness and true peak within a fraction of a decibel. Sound files are compared by their sound alone.
+
+```python
+print(nl.critique.same("cut-on-mac.mp4", "cut-on-linux.mp4"))
+```
+
 ## A film strip
 
 `nl.strip(film)` shows a film as a row of frames, to see its shape at a glance:

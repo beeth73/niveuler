@@ -165,7 +165,11 @@ A 60-second explainer cut with niveuler, and every gap it shows fixed in the lib
 - [x] `nl.help(open=True)`: the guide shipped inside the package, one offline HTML file with inline CSS and JS,
       every feature with what it does, an example and its options, generated from the code (text help is done)
 
-## 0.1.4 (planned, scope agreed 2026-12-29): one large release
+## 0.1.4 *Indo-Gothic* (built 2026-12-30, release pending): one large release
+
+Where it stands: every Must item below is built and tested. The Should and Could items, and the judging plan,
+are open; what happens to them is the maintainer's decision before release, since no version carries another's
+work.
 
 Its name is *Indo-Gothic*, after its theme, kept from the planning on purpose so nothing was tuned to flatter one
 demo: the Indo-Gothic architecture of Bombay. The notebook led only

@@ -111,6 +111,28 @@ nl.subtitle("talk.mp4", burn=True).apply()               # transcribed on this m
 nl.light("IMG_0412.RW2", "glint").apply()                # real light from Blender, laid on top
 ```
 
+## Edit like an editor
+
+A cut can be changed the way an editor changes one, and every change is a note you can read back:
+
+```python
+tl.remove(4); tl.move(2, 6); tl.trim(3, head=0.5); tl.nudge(5, frames=2)   # each edit is in tl.edits
+tl.song("thumri.wav", at=62.0, crossfade=6, on="harmony")   # a second song, crossfaded on the first one's harmony
+tl.snap("phrase", follow="voice")                           # cuts on the music's phrases, never inside a sung line
+tl.end(on="cadence")                                        # the picture ends where the music resolves
+tl.layer("logo.png", 1.0, 5.0, x=([0, 4], [0.2, 0.8]))      # pictures over the cut, with keyframes
+tl.disclose()                                               # an end card saying what in the film was made
+tl.accept("review.black", "the film opens on black")        # a note that is meant, kept with its reason
+```
+
+Titles can be 3D letters or words carved in stone, and photographs can be drawn in ink, all rendered in
+[Blender](https://github.com/beeth73/niveuler/blob/main/docs/howto/scenes.md). Old records are
+[cleaned](https://github.com/beeth73/niveuler/blob/main/docs/howto/old-records.md), with everything taken off
+kept to listen to. Hindustani music cuts on its [tala](https://github.com/beeth73/niveuler/blob/main/docs/howto/tala.md).
+A cut [goes to DaVinci Resolve and comes back](https://github.com/beeth73/niveuler/blob/main/docs/howto/resolve.md)
+as OpenTimelineIO, or leaves as a CMX3600 EDL. [Editing a cut](https://github.com/beeth73/niveuler/blob/main/docs/howto/editing.md)
+has the rest.
+
 ## Sound for every room
 
 The same timeline can be mixed in 5.1 for a television, with an AC-3 track, a room round the audience in the rear speakers, and a fold-down that stays clear in stereo. `nl.spatial.binaural` turns that mix into one for headphones, and narration, sound effects and J and L cuts go on their own tracks:
@@ -124,17 +146,32 @@ print(nl.critique.review("film-5.1.mp4"))                # surround checks too: 
 
 The [surround guide](https://github.com/beeth73/niveuler/blob/main/docs/howto/surround.md), [narration](https://github.com/beeth73/niveuler/blob/main/docs/howto/narration.md) and [exporting for any screen](https://github.com/beeth73/niveuler/blob/main/docs/howto/export.md) go further.
 
-## A whole film, step by step: Moonlight
+## A whole film, step by step: Indo-Gothic
 
-<a href="https://github.com/beeth73/niveuler/blob/main/docs/notebooks/moonlight.ipynb"><img alt="The title page of Moonlight in English, Marathi and Japanese, over Harpignies' Moonrise" src="https://raw.githubusercontent.com/beeth73/niveuler/main/docs/notebooks/moonlight.png" width="640"></a>
+<a href="https://github.com/beeth73/niveuler/blob/main/docs/notebooks/indo-gothic.ipynb"><img alt="Indo-Gothic Bombay, with इंडो-गॉथिक मुंबई beneath it, cut into sandstone in Blender" src="https://raw.githubusercontent.com/beeth73/niveuler/main/docs/notebooks/indo-gothic.png" width="640"></a>
 
-*Moonlight* is the name of 0.1.3, and its film. Eleven moonlit paintings from The Met's Open Access collection, cut to a public-domain recording of the *Adagio sostenuto* from Beethoven's *Moonlight* Sonata. [The notebook](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/moonlight.ipynb) does all of it, with a note before every step. It fetches the paintings, the recording and three Google Fonts, linking every file and printing the commands to fetch them by hand. It cuts on the harmony, because the movement has no beat, with a slow dissolve at every cut, push-ins, gallery labels and credits, and a title page in three scripts: *Moonlight*, चंद्रप्रकाश and 月光. Then it renders the film, checks it, and delivers the same cut to YouTube, a reel, a 4:5 post and the web, in 5.1 with a hall round the audience, and for headphones. Each release from now on has a name, and a notebook made on its theme. [moonlight.html](https://raw.githubusercontent.com/beeth73/niveuler/main/docs/notebooks/moonlight.html) is the same notebook as one offline page, with the film playable at the top: download it and open it in a browser.
+*Indo-Gothic* is the name of 0.1.4, and its film: the Gothic Revival buildings of Bombay, then and now, among
+them Victoria Terminus, Crawford Market, the Town Hall, the Royal Opera House and the Grand Hotel. As the
+buildings blend Gothic with Indian craft, the soundtrack blends Hindustani with European music: Imdad Khan's
+sitar (1904), Gauhar Jaan's thumri (1905) and Caruso's *Celeste Aida* (1902). Each record is cleaned, its first
+seconds left as found.
+
+[The notebook](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/indo-gothic.ipynb) carves the title
+into stone in Blender, in English and Marathi. It draws photographs in ink before the photographs come through,
+cuts the first part on the sitar's phrases and the rest on each singer's lines, and lays in street sounds, a mill
+whistle and a train. Caruso's start is chosen so that his last note ends the film on a cadence. The end card says
+what was made. The critic checks the film before it is delivered. [indo-gothic.html](https://raw.githubusercontent.com/beeth73/niveuler/main/docs/notebooks/indo-gothic.html)
+is the same notebook as one offline page, with the film at the top.
 
 ```bash
 pip install niveuler jupyterlab
-curl -LO https://raw.githubusercontent.com/beeth73/niveuler/main/docs/notebooks/moonlight.ipynb
-jupyter lab moonlight.ipynb
+curl -LO https://raw.githubusercontent.com/beeth73/niveuler/main/docs/notebooks/indo-gothic.ipynb
+jupyter lab indo-gothic.ipynb
 ```
+
+Every release has a name and a film on its theme. [*Moonlight*](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/moonlight.ipynb)
+(0.1.3) cuts eleven moonlit paintings from The Met to Beethoven's *Adagio sostenuto*, on the harmony, with a title
+page in three scripts, and delivers it to every screen.
 
 ## How it works
 
@@ -196,6 +233,7 @@ published as a site, its pages read on GitHub too:
 | Library reference | Every module, class and function, made from the docstrings (in the built site; `nl.help` and `help()` in Python) |
 | [Glossary](https://github.com/beeth73/niveuler/blob/main/docs/glossary.md) | The editing and sound terms used here |
 | [What's new](https://github.com/beeth73/niveuler/blob/main/CHANGELOG.md) | Every notable change |
+| [Indo-Gothic notebook](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/indo-gothic.ipynb) | A whole film of Bombay's Gothic buildings, with Blender and three cleaned records from 1902 to 1905 |
 | [Moonlight notebook](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/moonlight.ipynb) | A whole film from The Met's paintings and Beethoven, step by step |
 | [About the project](https://github.com/beeth73/niveuler/blob/main/docs/project/index.md) | The design, [public API](https://github.com/beeth73/niveuler/blob/main/docs/project/API.md), [decisions](https://github.com/beeth73/niveuler/blob/main/docs/project/DECISIONS.md), [quality criteria](https://github.com/beeth73/niveuler/blob/main/docs/project/QA.md), trials, critique and [roadmap](https://github.com/beeth73/niveuler/blob/main/docs/project/ROADMAP.md) |
 
