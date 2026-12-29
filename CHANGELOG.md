@@ -13,6 +13,9 @@ Work towards 0.1.4; its scope is in docs/project/ROADMAP.md.
   `nl.notes.without` match kinds, a saved cut keeps them, and cuts saved by 0.1.3 load as plain notes. The mixer's
   notes have kinds, and niveuler's own code matches kinds, not wording (the 0.1.3 code review).
 - `Mix.render(ceiling_why=...)`: the reason for a lower ceiling goes into the limiter's note when it is written.
+- Every plan keeps the theme in force when it was made, and `apply()` runs under it: a plan made for broadcast and
+  applied after the theme changed to YouTube still renders at broadcast's -23 LUFS. `export` no longer needs its own
+  wrapper for this (the 0.1.3 code review).
 
 ## [0.1.3] *Moonlight* - 2026-12-29
 

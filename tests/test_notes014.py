@@ -61,3 +61,25 @@ def test_a_saved_cut_keeps_its_notes_kinds(tmp_path):
     tl._kept = list(tl.notes)
     back = nl.Timeline.load(tl.to_dict())
     assert [kind_of(n) for n in back.notes] == ["mix.room", "note"] and back.notes == ["the room was left out", "plain"]
+
+
+# Plans carry their theme (0.1.4)
+def test_a_plan_applied_later_renders_as_planned(tmp_path):
+    lib = nl.scan(nl.example("folder"))
+    tl = lib.nl.timeline(song=nl.example("song"), seconds=2)
+    with nl.theme("broadcast", video_codec="h264"):         # -23 LUFS, planned here
+        p = tl.plan(tmp_path / "cut.mp4")
+    nl.set_theme("youtube")                                 # -14 LUFS by the time it is applied
+    try:
+        p.apply()
+    finally:
+        nl.set_theme()
+    lufs = nl.audio.loudness(nl.audio.read(tmp_path / "cut.mp4"))["integrated_lufs"]
+    assert abs(lufs - (-23.0)) < 1.0, lufs
+
+
+def test_every_plan_keeps_the_theme_it_was_made_under():
+    from niveuler.plan import Plan
+    with nl.theme("broadcast"):
+        p = Plan("x")
+    assert p.theme.loudness == -23                      # the broadcast loudness, whatever is set now

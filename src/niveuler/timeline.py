@@ -218,15 +218,6 @@ def _check_song_start(music) -> None:
                          f"{dur:.1f} s long: choose a start before {dur:.1f} s")
 
 
-def _under(t, run):
-    """A plan step that runs with theme `t` in force (Timeline.export)."""
-    def go():
-        from .theme import theme
-        with theme(t):
-            return run()
-    return go
-
-
 class Timeline(Result):
     """An edit as data: shots, an optional song and titles, with the frame size and rate."""
 
@@ -1243,8 +1234,6 @@ class Timeline(Result):
             cut = self.copy(size=tuple(t.frame) if "frame" in changes else None,
                             fps=t.fps if "fps" in changes else None) if resize else self
             plan = cut.plan(output, overwrite=overwrite, draft=draft)
-        for step in plan.steps:                     # run with the same settings, whenever apply() is called
-            step.run = _under(t, step.run)
         if cut is not self and plan.steps:          # the render is the copy's: hand its mix and notes back
             last, run = plan.steps[-1], plan.steps[-1].run
 

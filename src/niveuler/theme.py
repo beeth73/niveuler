@@ -352,7 +352,7 @@ def set_theme(theme: Theme | str | None = None, *, recipe: str | None = None, **
 
 
 @contextlib.contextmanager
-def theme(preset: str | None = None, *, recipe: str | None = None, **changes):
+def theme(preset: Theme | str | None = None, *, recipe: str | None = None, **changes):
     """Change the house style inside a `with` block only (a preset or recipe name too)."""
     global _current
     before = _current

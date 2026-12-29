@@ -24,6 +24,7 @@ import shutil
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from . import cache
 from .result import Result
@@ -136,7 +137,10 @@ class Step:
 @dataclass(repr=False)
 class Plan(Result):
     """What an action would do: its steps, outputs, estimated size and time, and any problems.
-    Nothing has happened yet; call `apply()` to do it."""
+    Nothing has happened yet; call `apply()` to do it.
+
+    A plan keeps the theme in force when it was made (0.1.4), and `apply()` runs under it, so a plan applied later,
+    after the theme changed, still makes what it described."""
     action: str
     steps: list[Step] = field(default_factory=list)
     overwrite: bool = False
@@ -145,7 +149,13 @@ class Plan(Result):
     command: list | None = field(default=None, repr=False)  # the FFmpeg command, for actions that run one
     notes: list[str] = field(default_factory=list)          # what the result will differ from what was asked
     refusals: list[str] = field(default_factory=list)       # reasons known when planning (problems() adds them)
+    theme: Any = field(default=None, repr=False)            # the theme in force when planned; apply() runs under it
     kind = "plan"
+
+    def __post_init__(self):
+        if self.theme is None:
+            from .theme import get
+            self.theme = get()
 
     @property
     def outputs(self) -> list[Path]:
@@ -178,9 +188,11 @@ class Plan(Result):
             raise PlanRefused(probs)
         for o in self.outputs:
             o.parent.mkdir(parents=True, exist_ok=True)
-        for s in self.steps:
-            if s.run:
-                s.run()
+        from .theme import theme as using
+        with using(self.theme):                              # as planned, whatever the theme is now (0.1.4)
+            for s in self.steps:
+                if s.run:
+                    s.run()
         missing = [str(o) for o in self.outputs if not o.exists()]
         if missing:
             raise RuntimeError(f"plan ran but did not produce: {', '.join(missing)}")
