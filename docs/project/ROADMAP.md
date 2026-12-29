@@ -216,7 +216,7 @@ largest release so far, so the tiers matter: a slip drops "could" items, never q
 - [x] An `edit_cut` agent tool (a saved timeline and changes give a new timeline, the diff and a fresh review) and a
       tool that renders a draft through a plan, so an agent can propose, look, critique and revise
 - [ ] A shot cache with fingerprints, after measuring a render: a changed shot re-renders in seconds
-- [ ] Cut by transcript words: `tl.cut_words(transcript, keep=..., protect_pauses=True)`; breaths and pauses in the
+- [x] Cut by transcript words: `tl.cut_words(transcript, keep=..., protect_pauses=True)`; breaths and pauses in the
       word table; a removed pause over a threshold is named in a note
 - [ ] Timecode and frame rates: source timecode, reel and camera read by `nl.scan`; `src_in=`/`src_out=` in
       timecode; 23.976, 24, 25, 29.97 drop-frame and 30 kept apart, refused when mixed without a stated conform

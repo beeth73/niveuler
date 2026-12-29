@@ -222,3 +222,30 @@ def test_an_agent_proposes_edits_and_renders_a_draft(monkeypatch, tmp_path):
     draft = tools.call("render_draft", {"timeline": out["timeline"]})
     assert draft.get("kind") != "error", draft
     assert draft["draft"].startswith(str(tmp_path)) and draft["review"]["cuts"] is not None
+
+
+def _words(path, rows):
+    import pandas as pd
+
+    from niveuler.speech import Transcript
+    return Transcript(str(path), "x", "en", "test", True, pd.DataFrame(rows, columns=["start_s", "end_s", "text"]))
+
+
+def test_cut_words_keeps_breath_and_names_removed_pauses():
+    clip = nl.example("clip")                            # 6 s with sound; the words are made up, the times are real
+    t = _words(clip, [(0.2, 0.5, "so"), (0.55, 0.9, "this"), (0.95, 1.3, "is"), (2.6, 2.9, "um"),
+                      (3.0, 3.4, "the"), (3.45, 3.9, "hills"), (4.0, 4.5, "today")])
+    p = t.pauses(0.5)
+    assert list(p.after) == [2] and p.seconds[0] == pytest.approx(1.3)
+    tl = nl.Timeline(size=(320, 180), fps=25).cut_words(t, keep=[(0, 2), (4, 6)])
+    a, b = tl.shots
+    assert a.start == pytest.approx(0.1) and a.seconds == pytest.approx(1.6)   # half the 0.2 s before; 0.4 s after
+    assert b.start == pytest.approx(3.0 - 0.05) and b.voice                                # half the 0.1 s gap
+    assert of(tl.notes, "edit.pause_removed") and "1.3 s after \"is\"" in tl.notes[-1]
+    tight = nl.Timeline(size=(320, 180), fps=25).cut_words(t, keep=[(0, 2)], protect_pauses=False)
+    assert tight.shots[0].start == pytest.approx(0.15) and tight.shots[0].seconds == pytest.approx(1.2)
+    for bad in ([], [(2, 1)], [(0, 9)], [(3, 4), (0, 1)], [(0, 2), (2, 3)], [("a", 1)]):
+        with pytest.raises(ValueError):
+            nl.Timeline(size=(320, 180)).cut_words(t, keep=bad)
+    with pytest.raises(ValueError, match="word transcript"):
+        nl.Timeline(size=(320, 180)).cut_words(type(t)(str(clip), "x", "en", "m", False, t.segments), keep=[(0, 1)])

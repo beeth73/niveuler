@@ -617,6 +617,24 @@ class Timeline(Result):
         _edit.insert(self, source, before=before, **add)
         return self
 
+    def cut_words(self, transcript, keep, *, protect_pauses: bool = True, max_pause: float = 0.4,
+                  long_pause: float = 0.7, sound: bool = True) -> Timeline:
+        """Cut speech by its words (0.1.4): each run of kept words becomes a shot of the transcribed clip, its
+        sound the voice, added to the end of the cut. `transcript` is `nl.speech.transcribe(clip, words=True)`;
+        `keep` lists the runs as (first, last) word numbers, counted from 0 and inclusive.
+
+        `protect_pauses` lets each cut fall inside the silence around the kept words, up to `max_pause` seconds of
+        it, so the speech keeps its breath instead of being clipped to the word. A pause the edit removes that was
+        longer than `long_pause` is named in a note, since a removed hesitation changes how someone sounds.
+
+            >>> t = nl.speech.transcribe("interview.mp4", words=True)
+            >>> t.segments.head(12)                                   # word numbers, times and words
+            >>> tl.cut_words(t, keep=[(0, 11), (30, 52)])"""
+        from . import _edit
+        _edit.cut_words(self, transcript, keep, protect_pauses=protect_pauses, max_pause=max_pause,
+                        long_pause=long_pause, sound=sound)
+        return self
+
     def diff(self, other: Timeline):
         """What changed from this cut to `other`, shot by shot: removed, added, moved, trimmed, replaced, split,
         and titles and the song. `print(old.diff(tl))` reads like an editor's notes; `.table` and `to_dict()` are for

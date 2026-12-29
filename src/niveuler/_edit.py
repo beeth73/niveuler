@@ -271,6 +271,59 @@ def insert(tl, source, *, before: int | None = None, **add) -> None:
     commit(tl, new, origins, f"inserted {name(made)} as shot {j + 1}", "edit.insert", shot=j + 1, id=made.id)
 
 
+def cut_words(tl, transcript, keep, *, protect_pauses: bool, max_pause: float, long_pause: float,
+              sound: bool) -> None:
+    from .timeline import _num
+    words = getattr(transcript, "segments", None)
+    if words is None or not getattr(transcript, "words", False):
+        raise ValueError("cut_words needs a word transcript: nl.speech.transcribe(clip, words=True)")
+    words = words.reset_index(drop=True)
+    n = len(words)
+    if not isinstance(keep, (list, tuple)) or not keep or len(keep) > 500:
+        raise ValueError("keep lists runs of words as (first, last) word numbers, 1 to 500 of them")
+    runs: list[tuple[int, int]] = []
+    for r in keep:
+        if not (isinstance(r, (list, tuple)) and len(r) == 2 and all(isinstance(x, int) and not isinstance(x, bool)
+                                                                       for x in r)):
+            raise ValueError(f"each kept run is (first, last) word numbers, not {r!r}")
+        a, b = r
+        if not 0 <= a <= b < n:
+            raise ValueError(f"the run {r!r} is outside the transcript's words (0 to {n - 1})")
+        if runs and a <= runs[-1][1]:
+            raise ValueError("the kept runs must be in order and must not overlap")
+        runs.append((a, b))
+    max_pause = _num("max_pause", max_pause, 0.0, 5.0)
+    long_pause = _num("long_pause", long_pause, 0.0, 30.0)
+    start, end = words.start_s.astype(float), words.end_s.astype(float)
+    pad = 0.05
+    shots = []
+    for a, b in runs:
+        if protect_pauses:
+            before = start[a] - (end[a - 1] if a > 0 else 0.0)
+            after = (start[b + 1] if b + 1 < n else end[b] + max_pause) - end[b]
+            lo = start[a] - min(max_pause, max(pad, before / 2))
+            hi = end[b] + min(max_pause, max(pad, after / 2))
+        else:
+            lo, hi = start[a] - pad, end[b] + pad
+        shots.append((max(0.0, lo), hi))
+    first = len(tl.shots)
+    for lo, hi in shots:
+        tl.add(transcript.path, start=lo, seconds=hi - lo, sound=sound, voice=sound)
+    said = []
+    gaps = transcript.pauses(long_pause)
+    for (_, b), (a2, _) in zip(runs, runs[1:]):
+        gone = gaps[(gaps.after >= b) & (gaps.after < a2)]
+        said += [f"{g.seconds:.1f} s after \"{g.word[:30]}\"" for g in gone.itertuples()]
+    kept = sum(b - a + 1 for a, b in runs)
+    tl.edits.append(Note(f"cut {Path(transcript.path).name} by its words: {kept} of {n} words kept in {len(runs)} "
+                         f"shot(s) from shot {first + 1}", "edit.cut_words", runs=[list(r) for r in runs],
+                         shots=[first + 1, len(tl.shots)]))
+    if said:
+        tl._note(Note(f"cut_words removed {len(said)} pause(s) longer than {long_pause:g} s: {'; '.join(said[:10])}"
+                      f"{' and more' if len(said) > 10 else ''}; keep a run across one to give the speech its "
+                      f"breath back", "edit.pause_removed", count=len(said)))
+
+
 # ---------------------------------------------------------------- diff
 
 class Diff(Result):

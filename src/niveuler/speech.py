@@ -54,6 +54,19 @@ class Transcript(Result):
     def text(self) -> str:
         return " ".join(s.strip() for s in self.segments.text if s.strip())
 
+    def pauses(self, min_s: float = 0.25) -> pd.DataFrame:
+        """The silences between words (or segments) of at least `min_s` seconds: start_s, end_s, seconds, and the
+        word before (`after`, its row number) and its text (0.1.4). Breaths and hesitations are where an editor
+        cuts speech, and the pauses an edit removes are what makes it sound rushed."""
+        s = self.segments.reset_index(drop=True)
+        rows = []
+        for i in range(len(s) - 1):
+            gap = float(s.start_s[i + 1]) - float(s.end_s[i])
+            if gap >= min_s:
+                rows.append({"start_s": float(s.end_s[i]), "end_s": float(s.start_s[i + 1]), "seconds": round(gap, 3),
+                             "after": i, "word": str(s.text[i]).strip()})
+        return pd.DataFrame(rows, columns=["start_s", "end_s", "seconds", "after", "word"])
+
     def _fields(self) -> dict:
         return {"path": self.path, "file_id": self.file_id, "language": self.language, "model": self.model,
                 "words": self.words, "cached": self.cached, "segments": self.segments, "notes": self.notes}

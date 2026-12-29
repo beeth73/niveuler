@@ -29,6 +29,10 @@ Work towards 0.1.4; its scope is in docs/project/ROADMAP.md.
 - Two agent tools: `edit_cut` (a timeline and a list of changes give the new timeline, what changed and a fresh
   review) and `render_draft` (a small draft in niveuler's own drafts folder, and the review of the film itself).
   An agent can now propose, look, critique and revise.
+- Cut speech by its words: `tl.cut_words(transcript, keep=[(first, last), ...])` makes each kept run of a word
+  transcript a shot, its sound the voice. With `protect_pauses` (the default) each cut falls inside the pause around
+  the words, up to `max_pause`, so speech keeps its breath. A removed pause over `long_pause` is named in a note.
+  `Transcript.pauses()` lists the silences between words.
 - `scripts/check.sh` runs what CI runs (lint, types, the suite with coverage, the strict docs build) before a
   push; `--fast` runs the quick tier.
 - The critic's dissolve finder reads its thresholds from `Rules`: `dissolve_min_s`, `dissolve_max_s`,

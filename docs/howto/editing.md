@@ -58,3 +58,20 @@ tl.trim(2, tail=0.3).save_version(cuts)                   # trip_v002, its paren
 print(nl.Timeline.versions(cuts))                         # every version and where it came from
 print(nl.Timeline.version(cuts, "trip", 1).diff(tl))      # what changed since the first
 ```
+
+## Cut speech by its words
+
+For an interview or a talk, cut on the transcript, not the waveform. `nl.speech.transcribe(clip, words=True)`
+gives one row per word, numbered from 0. `tl.cut_words` keeps the runs you name, each as a shot whose sound is
+the voice:
+
+```{code-block} python
+t = nl.speech.transcribe("interview.mp4", words=True)    # local whisper.cpp; nothing leaves the machine
+print(t.segments.head(20))                                # word numbers, times and words
+print(t.pauses(0.5))                                      # the silences between words, half a second or more
+tl.cut_words(t, keep=[(0, 11), (30, 52)])
+```
+
+Each cut falls inside the pause around the kept words, up to `max_pause` (0.4 s), so the speech keeps its breath.
+A pause you removed that was longer than `long_pause` (0.7 s) is named in a note, because a removed hesitation
+changes how someone sounds.
