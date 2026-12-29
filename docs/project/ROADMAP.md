@@ -185,6 +185,43 @@ because the rest builds on them. Nothing a user sees changes:
 - [ ] Fewer decodes in `review`, one probe per source, a peak correction that re-limits instead of remixing, and
       the small shared helpers
 
+### Layers: sound and picture (asked for 2026-12-29)
+
+Today a cut is one row of shots with titles over it, and four fixed sound tracks with one song (`nl.sound.Mix`
+already takes any number of tracks underneath). 0.1.4 opens both up.
+
+Sound:
+
+- [ ] Any number of named sound tracks on a timeline (`tl.track("ambience", gain_db=..., pan=...)`), each with its
+      volume, pan, effects, mute, solo and volume automation; `tl.sound(..., track=)`; sounds overlap freely
+- [ ] More than one song: in sequence or overlapping, with a crossfade (the crossfade helper from Later moves here)
+- [ ] Stems and the 5.1/7.1 and binaural deliveries follow the new tracks
+
+Picture:
+
+- [ ] Picture layers above the main row (`tl.layer(source, at=, seconds=)`), in an order, each with position,
+      scale, crop, rotation, opacity and keyframes: picture-in-picture, split screens, a logo, a photo over video
+- [ ] Blend modes for a layer: normal, screen, lighten, darken, multiply, overlay, soft light, difference; worked in
+      16-bit colour, as the grade is, so blends neither band nor shift colour
+- [ ] Double exposure as a recipe (`tl.double_exposure(a, b)`): two shots blended, with the second inside the
+      first's subject when a foreground mask is given
+- [ ] The critic checks layers: one left outside the frame, a blend that crushes or clips the picture, a layer
+      over a title or the safe area; OTIO export carries layers as tracks
+
+### Foreground and background (asked for 2026-12-29)
+
+Part of VFX step 3 ("masks") moves into 0.1.4; following an object, stabilisation and reframing stay later.
+
+- [ ] Masks without a model first: luma and colour keys (a green screen), shapes (rectangle, ellipse, a drawn
+      outline) with soft edges, keyframed, and a mask from a still image
+- [ ] Subject masks from a model: the person or object in front, cut out frame by frame, steady at the edges.
+      Runs on the CPU, faster with compute (MLX, CUDA). Downloaded only with the person's go, as `nl.models` does.
+      Only models that may be used commercially (candidates to check when building: SAM 2, Apache-2.0; BiRefNet,
+      MIT; MODNet, Apache-2.0; not RMBG-2.0, which is non-commercial)
+- [ ] What masks are for: a title behind the subject, a background blurred, replaced or graded apart from the
+      subject, a double exposure inside a silhouette, a selective grade
+- [ ] Masks are cached and recorded in the manifest (model, version, settings), so a rebuild gives the same film
+
 ### Compute, step 1
 
 Step 1 of "After 0.1.3: compute, then VFX" below:
@@ -207,8 +244,11 @@ Found by the 0.1.3 newcomer run (QA 4.8):
 
 - [ ] 0.1.4's name, chosen by the maintainer, and a demo notebook on its theme; Moonlight rebuilt with 0.1.4
 
-Not in 0.1.4: models on MLX and CUDA (compute step 2), masks and tracking, CGI through Blender, and text to speech
-(`niveuler[voice]`, specified under Later; it can be moved in if wanted).
+Order of work: foundations first (layers and masks build on one codec table, themed plans and notes as data), then
+layers, then masks, compute step 1 alongside.
+
+Not in 0.1.4: models on MLX and CUDA beyond the subject masks (compute step 2), following objects, stabilisation,
+reframing, CGI through Blender, and text to speech (`niveuler[voice]`, specified under Later; it can be moved in).
 
 ## Later
 
@@ -218,7 +258,6 @@ Not in 0.1.4: models on MLX and CUDA (compute step 2), masks and tracking, CGI t
 - [ ] Resolve adapter: conform, render and read back through Resolve's scripting (today it is only detected)
 - [ ] Source plugins, off by default: yt-dlp and others into `incoming/` only, with source and licence recorded (today yt-dlp is only detected)
 - [ ] Dates from file names, for screenshots and chat images
-- [ ] A crossfade helper in the mix bus
 - [ ] VFX recipes: named, versioned effects recorded in the manifest, so every effect can be rebuilt
 - [ ] Bridges to other editors (`video-use` and similar): import their edit, then verify, critique and protect
 - [ ] Stabilisation (needs an FFmpeg with vidstab); grouping by place
@@ -286,7 +325,7 @@ differ, the tests say exactly where.
        - Plans state the time and memory a job will take before it runs ("about 4 minutes and 9 GB"), and job
          sizes follow the memory there is: one heavy job at a time, with heat watched.
 2. [ ] Models on MLX and CUDA: transcription, Foley and sound-effect models, face and shot scoring.
-3. [ ] Masks and tracking: cutting out a subject (a SAM-style model on MLX or CUDA) for titles behind people,
+3. [ ] Masks and tracking (subject masks, keys and shapes move into 0.1.4): cutting out a subject (a SAM-style model on MLX or CUDA) for titles behind people,
        selective grades and cut-out shots; stabilisation and reframing on the same footing.
 4. [ ] CGI through Blender: text and objects composited into real footage, rendered on whatever GPU there is,
        built on the Blender light effects and on the VFX recipes above.
