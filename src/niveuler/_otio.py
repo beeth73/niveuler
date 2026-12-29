@@ -7,7 +7,11 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
+import os
+import re
+from pathlib import Path, PurePosixPath, PureWindowsPath
+from urllib.parse import unquote, urlparse
+from urllib.request import url2pathname
 
 from . import text
 from .notes import Note
@@ -155,9 +159,35 @@ def _rate_of(items) -> float | None:
     return None
 
 
+def _media_path(url: str, base: Path | None = None, *, nt: bool = os.name == "nt", convert=url2pathname) -> str | None:
+    """The path a `target_url` names (a file: URL or a bare path), by the platform's own rule: cutting the path out
+    of the URL gave "\\C:\\..." on Windows, which was then joined onto the .otio file's folder (CI on Windows,
+    0.1.4). None for what is not a file here: http and others are never fetched. `nt` and `convert` let any system
+    check Windows' rule."""
+    u = urlparse(url)
+    if u.scheme == "file":
+        host, path = ("" if u.netloc.lower() == "localhost" else u.netloc), u.path
+        if nt:
+            if re.fullmatch(r"[A-Za-z][:|]", host):      # file://C:/x, a slash short: the "host" is the drive
+                host, path = "", f"/{host}{path}"
+            path = re.sub(r"^/([A-Za-z])(?:%3[Aa]|\|)", r"/\1:", path)     # an escaped drive colon is still one
+        elif host:
+            return None                                  # another computer's share is no path on this system
+        try:
+            f = convert(f"//{host}{path}" if host else path)     # a host here is a Windows share (\\host\share)
+        except OSError:                                  # Windows' rule refuses a second colon
+            return None
+    elif u.scheme == "":
+        f = unquote(url)
+    else:
+        return None
+    f = os.path.expanduser(f)
+    absolute = (PureWindowsPath if nt else PurePosixPath)(f).is_absolute()    # asked before Path changes slashes
+    return str(Path(f) if absolute or base is None else base / f)
+
+
 def _url(item) -> str | None:
     """The file a clip plays: its active media reference, or the older single `media_reference`."""
-    from urllib.parse import unquote, urlparse
     refs = item.get("media_references")
     ref = refs.get(item.get("active_media_reference_key") or "DEFAULT_MEDIA") if isinstance(refs, dict) else None
     if not isinstance(ref, dict):
@@ -167,10 +197,7 @@ def _url(item) -> str | None:
     url = ref.get("target_url")
     if not isinstance(url, str) or not url:
         return None
-    u = urlparse(url)
-    if u.scheme in ("", "file"):
-        return unquote(u.path if u.scheme else url)
-    return None                                   # http and others: never fetched
+    return _media_path(url)
 
 
 def read(cls, path, *, size=None, fps=None, from_agent: bool = False):
