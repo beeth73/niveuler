@@ -21,6 +21,7 @@ at the theme's loudness, so the finished cut has one measured level, never a gue
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -49,6 +50,12 @@ class Shot:
     lut: str | None = None      # a .cube LUT for this shot alone, e.g. a camera's log to Rec.709 (0.1.3)
     lead: float = 0.0           # seconds its sound starts before its picture: a J cut (0.1.3)
     tail: float = 0.0           # seconds its sound runs on under the next shot: an L cut (0.1.3)
+    id: str = ""                # stable through edits, so tl.diff can say what moved (0.1.4); made when empty
+
+    def __post_init__(self):
+        if not self.id:
+            import secrets
+            self.id = secrets.token_hex(4)
 
 
 def _check_pan(pan) -> None:
@@ -252,6 +259,7 @@ class Timeline(Result):
         self.voices: list[Voice] = []           # narration (0.1.3)
         self.captions: list[tuple[float, float, str]] = []   # (start, end, words) from narration, drawn low (0.1.3)
         self.ambience: dict | None = None       # a room in the rear speakers: {level_db, room, tracks} (0.1.3)
+        self.edits: list = []                   # what each edit verb did, as notes, oldest first (0.1.4)
 
     # ------------------------------------------------------------ building
 
@@ -520,6 +528,71 @@ class Timeline(Result):
             return None
         return max(0.0, left), (f"the song ends {left:.1f} s into the {self.duration:.1f} s cut (it starts at "
                                 f"{self.music.start:g} s of {song_len:.1f} s); start it earlier or shorten the cut")
+
+    # ------------------------------------------------------------ editing (0.1.4; see _edit)
+
+    def remove(self, *shots: int) -> Timeline:
+        """Take shots out of the cut (1 for the first). Titles on them, and sounds, narration and volume keyframes
+        that sat on their picture, go with them, each named in a note; the shots after close up.
+
+            >>> tl.remove(4)                       # drop shot 4
+            >>> tl.remove(2, 7)"""
+        from . import _edit
+        _edit.remove(self, shots)
+        return self
+
+    def move(self, shot: int, to: int) -> Timeline:
+        """Move a shot to another place in the order; everything on it goes with it. `tl.move(9, to=2)`."""
+        from . import _edit
+        _edit.move(self, shot, to)
+        return self
+
+    def swap(self, a: int, b: int) -> Timeline:
+        """Swap two shots, each taking what sits on it along. `tl.swap(3, 8)`."""
+        from . import _edit
+        _edit.swap(self, a, b)
+        return self
+
+    def trim(self, shot: int, *, head: float = 0.0, tail: float = 0.0, seconds: float | None = None) -> Timeline:
+        """Tighten or open up a shot. `head` takes seconds off its start (negative opens it earlier, as far as the
+        clip has picture), `tail` off its end (negative lets it run on), or `seconds` sets its length. A clip never
+        runs past its own end. What sat on trimmed picture goes, with a note; the rest of the cut closes up or
+        moves along.
+
+            >>> tl.trim(7, tail=0.5)               # half a second off the end of shot 7
+            >>> tl.trim(3, head=-0.4)              # shot 3 starts 0.4 s earlier in its clip"""
+        from . import _edit
+        _edit.trim(self, shot, head=head, tail=tail, seconds=seconds)
+        return self
+
+    def split(self, shot: int, at: float) -> Timeline:
+        """Cut a shot in two, `at` seconds into it; titles on it stay on the first part. `tl.split(5, at=1.2)`."""
+        from . import _edit
+        _edit.split(self, shot, at)
+        return self
+
+    def replace(self, shot: int, source, *, start: float = 0.0, seconds: float | None = None, **add) -> Timeline:
+        """Put another picture in a shot's place, the same length unless told, keeping what sits on it (titles,
+        sounds, dissolves). Any `add` option (sound, voice, lut, lead, tail) applies to the new shot.
+
+            >>> tl.replace(8, "cliff.mp4", start=12.0)"""
+        from . import _edit
+        _edit.replace(self, shot, source, start=start, seconds=seconds, **add)
+        return self
+
+    def insert(self, source, *, before: int | None = None, **add) -> Timeline:
+        """Add a shot before shot `before` (at the end when not given); the shots after it move along.
+        Takes `add`'s options. `tl.insert("wave.jpg", before=3, seconds=2)`."""
+        from . import _edit
+        _edit.insert(self, source, before=before, **add)
+        return self
+
+    def diff(self, other: Timeline):
+        """What changed from this cut to `other`, shot by shot: removed, added, moved, trimmed, replaced, split,
+        and titles and the song. `print(old.diff(tl))` reads like an editor's notes; `.table` and `to_dict()` are for
+        code and agents. Keep a copy before editing to compare: `old = tl.copy()`."""
+        from . import _edit
+        return _edit.Diff(self, other)
 
     def _note(self, words: str) -> None:
         """A note from building the timeline: shown now and kept in every later plan."""
@@ -849,6 +922,7 @@ class Timeline(Result):
         return {"size": list(self.size), "fps": self.fps, "snapped": self.snapped,
                 "shots": [asdict(s) for s in self.shots], "titles": [asdict(t) for t in self.titles],
                 "song": asdict(self.music) if self.music else None, "duration_s": round(self.duration, 3), "notes": [notes_mod.save(n) for n in self.notes],
+                "edits": [notes_mod.save(n) for n in self.edits],
                 "dissolves": {str(k): v for k, v in sorted(self.dissolves.items())},
                 "sound_effects": {k: list(v) for k, v in self.sound_effects.items()},
                 "sounds": [asdict(c) for c in self.cues],
@@ -944,6 +1018,8 @@ class Timeline(Result):
             s.still, s.sound, s.voice = bool(s.still), bool(s.sound), bool(s.voice)
             s.lead = _num(f"shot {i} lead", s.lead, 0.0, 30.0)
             s.tail = _num(f"shot {i} tail", s.tail, 0.0, 30.0)
+            if not isinstance(s.id, str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", s.id):
+                raise ValueError(f"shot {i}: id must be 1 to 64 letters, digits, dots, dashes or underscores")
             if s.lut is not None:
                 from . import grade
                 if not isinstance(s.lut, str):
@@ -954,6 +1030,8 @@ class Timeline(Result):
                     if not ok:
                         raise PermissionError(f"an agent may not use the LUT {s.lut}: {why}")
                 grade.read_cube(s.lut)
+        if len({s.id for s in shots}) < len(shots):
+            raise ValueError("two shots share an id; each shot's id must be its own")
         titles = [fields(Title, t, "title") for t in d.get("titles", [])]
         for i, t in enumerate(titles, 1):
             if not isinstance(t.words, str) or len(t.words) > MAX_WORDS:
@@ -987,6 +1065,10 @@ class Timeline(Result):
             raise ValueError("notes must be a list")   # found by fuzzing (0.1.1)
         tl.notes = [notes_mod.load(n) for n in notes[:100]]
         tl._kept = list(tl.notes)
+        edits = d.get("edits", [])
+        if not isinstance(edits, list):
+            raise ValueError("edits must be a list")
+        tl.edits = [notes_mod.load(n) for n in edits[:1000]]
         dis = d.get("dissolves", {})
         if not isinstance(dis, dict):
             raise ValueError("dissolves must be an object")

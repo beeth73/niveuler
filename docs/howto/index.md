@@ -7,6 +7,7 @@ Each guide takes one job from start to finish. They assume the [tutorial](../tut
 :maxdepth: 1
 
 own-media
+editing
 destinations
 export
 narration

@@ -208,9 +208,9 @@ largest release so far, so the tiers matter: a slip drops "could" items, never q
 
 ### Must: editing
 
-- [ ] Edit verbs: `remove`, `move`, `trim`, `split`, `replace`, `swap`, `insert`; each leaves a note, and song timing,
+- [x] Edit verbs: `remove`, `move`, `trim`, `split`, `replace`, `swap`, `insert`; each leaves a note, and song timing,
       titles, cues and dissolves follow or are reported
-- [ ] `tl.diff(other)` as a table and as notes an editor can paste into an email
+- [x] `tl.diff(other)` as a table and as notes an editor can paste into an email
 - [ ] Versions with lineage: `tl.save()` names versions (`trip_v013_2026-12-29`), records the parent, and gives the
       change list between any two
 - [ ] An `edit_cut` agent tool (a saved timeline and changes give a new timeline, the diff and a fresh review) and a
@@ -233,9 +233,12 @@ largest release so far, so the tiers matter: a slip drops "could" items, never q
 The deeper fixes the 0.1.3 code review left (listed under "Engineering left by the 0.1.3 code review" below):
 
 - [ ] `Timeline.load` goes through the builders; every path an agent gives is checked in one pass, one exception
-- [ ] A plan carries the theme it was made under
+- [x] A plan carries the theme it was made under
 - [ ] One codec table for films and sound files alike
-- [ ] Notes as data (a kind and its words), not strings matched by wording
+- [ ] `timeline.py` split by job (building, loading, review, export, OTIO) before OTIO import adds to it; the
+      edit verbs already live in `_edit.py`
+- [ ] The full test suite before every push, and a fast tier in CI, so a red CI is never missed again
+- [x] Notes as data (a kind and its words), not strings matched by wording
 - [ ] The critic's dissolve thresholds in `Rules`, or the critic told where the cut's own dissolves are
 - [ ] Fewer decodes in `review`, one probe per source, a peak correction that re-limits, the small shared helpers
 

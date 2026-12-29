@@ -16,6 +16,13 @@ Work towards 0.1.4; its scope is in docs/project/ROADMAP.md.
 - Every plan keeps the theme in force when it was made, and `apply()` runs under it: a plan made for broadcast and
   applied after the theme changed to YouTube still renders at broadcast's -23 LUFS. `export` no longer needs its own
   wrapper for this (the 0.1.3 code review).
+- A cut can be changed once it is made: `tl.remove`, `move`, `swap`, `trim` (head, tail or length; a clip never runs
+  past its own picture), `split`, `replace` and `insert`. Titles pinned to a shot follow it. Sound effects,
+  narration, captions, volume keyframes and loose titles stay on the picture they sat on, and dissolves stay between
+  the same two shots. Whatever sat on removed picture is dropped with a note, and a snapped cut that is no longer on
+  the beat says so. `tl.diff(other)` says what changed, shot by shot, as lines an editor can paste and as a table.
+  Shots keep an `id` through every edit, so a moved shot reads as moved. `tl.edits` keeps the history, and saved
+  timelines keep both. A how-to guide, "Change a cut".
 
 ## [0.1.3] *Moonlight* - 2026-12-29
 

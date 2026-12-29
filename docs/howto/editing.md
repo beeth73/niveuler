@@ -1,0 +1,44 @@
+# Change a cut
+
+A first cut is only a draft. These verbs change it the way an editor would, and everything on the cut follows:
+- a title pinned to a shot goes where the shot goes;
+- sound effects, narration and volume keyframes stay on the picture they sat on;
+- a dissolve stays between the same two shots.
+
+Whatever sat on picture you take out is dropped, and a note names it.
+
+```python
+import niveuler as nl
+
+lib = nl.scan(nl.example("folder"))
+tl = lib.nl.timeline(song=nl.example("song"), seconds=2)
+tl.title("Hello", shot=2)
+before = tl.copy()                       # keep the draft to compare with
+
+tl.trim(1, tail=0.4)                     # 0.4 s off the end of shot 1
+tl.move(3, to=1)                         # shot 3 opens the film
+tl.split(2, at=0.8)                      # shot 2 in two, 0.8 s in
+
+print(before.diff(tl))                   # what changed, shot by shot
+print(tl.notes)                          # what an edit had to drop, and a song no longer on its beats
+```
+
+Shots are counted from 1, as titles count them. Each verb returns the timeline, so edits chain:
+
+| Verb | What it does |
+|---|---|
+| `tl.remove(4)` or `tl.remove(2, 7)` | takes shots out; the rest close up |
+| `tl.move(9, to=2)` | moves a shot to another place |
+| `tl.swap(3, 8)` | swaps two shots |
+| `tl.trim(7, head=0.3, tail=0.5)` | tightens a shot; a negative head or tail opens it, as far as the clip has picture |
+| `tl.trim(1, seconds=3)` | sets a shot's length |
+| `tl.split(5, at=1.2)` | cuts a shot in two |
+| `tl.replace(8, "cliff.mp4", start=12)` | puts another picture in a shot's place, the same length |
+| `tl.insert("wave.jpg", before=3, seconds=2)` | adds a shot |
+
+After an edit, a cut that was snapped to the song's beats is no longer on them. The note says so, and
+`tl.snap()` puts the cuts back.
+
+`tl.diff(other)` matches shots by an id each keeps through every edit. So a moved shot reads as moved, not
+as one removed and another added. `.table` is the same as a DataFrame, and `to_dict()` is for agents. Every
+edit is also kept in `tl.edits`, which a saved timeline keeps too.
