@@ -14,7 +14,7 @@
     nl.title("clip.mp4", "माझं वर्ष").apply()         # a title in any language, house style
     nl.set_theme(title_color="#fff3dc")             # the house style, set once
 """
-__version__ = "0.1.3"  # set first: modules read it while the package loads
+__version__ = "0.1.4"  # set first: modules read it while the package loads
 
 from . import (
     accessor,
@@ -36,6 +36,7 @@ from . import (
     picture,
     plan,
     quick,
+    scene,
     scoring,
     sfx,
     sound,
@@ -69,4 +70,4 @@ def help(topic=None, *, open: bool = False):  # noqa: A001 - nl.help, as the roa
     from ._help import text
     return text(topic)
 
-__all__ = ["help", "scan", "look", "strip", "Manifest", "title", "subtitle", "light", "example", "set_theme", "recipes", "size", "sizes", "exports", "theme", "Theme", "examples", "quick", "Timeline", "timeline", "terminal", "plan", "tools", "integrations", "speech", "audio", "sound", "sfx", "effects", "fonts", "layouts", "spatial", "dsp", "grade", "text", "models", "mcp", "config", "catalog", "picture", "critique", "manifest", "scoring", "notes", "timecode", "__version__"]
+__all__ = ["help", "scan", "look", "strip", "Manifest", "title", "subtitle", "light", "example", "set_theme", "recipes", "size", "sizes", "exports", "theme", "Theme", "examples", "quick", "Timeline", "timeline", "terminal", "plan", "tools", "integrations", "speech", "audio", "sound", "sfx", "effects", "fonts", "layouts", "scene", "spatial", "dsp", "grade", "text", "models", "mcp", "config", "catalog", "picture", "critique", "manifest", "scoring", "notes", "timecode", "__version__"]

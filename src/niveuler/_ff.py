@@ -223,3 +223,17 @@ def h264() -> list[str]:
             return ["-c:v", name, *opts]
     raise RuntimeError("this FFmpeg has no H.264 or MPEG-4 encoder for .mp4; install an FFmpeg build with libx264, "
                        "or write a .mov master instead")
+
+
+def ebur128(log: str, *, silence_as_none: bool = True) -> dict:
+    """The summary FFmpeg's ebur128 filter writes at the end of `log`: {"I", "LRA", "Peak"} as floats, or None
+    where missing (0.1.4: one parser where there were four). With `silence_as_none`, -70 or below (the gate's
+    floor, which a silent file reports) and -inf read as None."""
+    import re
+    summary = log[log.rfind("Summary:"):] if "Summary:" in log else ""
+    out: dict = {}
+    for label in ("I", "LRA", "Peak"):
+        m = re.search(rf"{label}:\s+(-?\d+(?:\.\d+)?|-inf)", summary)
+        v = None if m is None or m.group(1) == "-inf" else float(m.group(1))
+        out[label] = None if v is None or (silence_as_none and v <= -70) else v
+    return out

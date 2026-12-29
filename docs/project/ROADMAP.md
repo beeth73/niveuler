@@ -165,45 +165,46 @@ A 60-second explainer cut with niveuler, and every gap it shows fixed in the lib
 - [x] `nl.help(open=True)`: the guide shipped inside the package, one offline HTML file with inline CSS and JS,
       every feature with what it does, an example and its options, generated from the code (text help is done)
 
-## 0.1.4 (planned, scope agreed 2026-12-29): one large release
+## 0.1.4 *Indo-Gothic* (released 2026-12-30): one large release
 
-Its name and demo notebook are still to be chosen, and the theme is kept from the planning on purpose, so nothing
-is tuned to flatter one demo; once it is known, the notebook may lead only to fixes logged as found by it. As with
+Where it stands: every Must item is built and tested, and a missing input file is now a clear
+`FileNotFoundError`. Everything else that was planned moved to the next version on 2026-12-30, by the
+maintainer's choice; it is listed there. 0.1.4 was judged by its tests, a three-reviewer code review and its film,
+not by the theme-blind test set planned for it, which moved with the rest.
+
+Its name is *Indo-Gothic*, after its theme, kept from the planning on purpose so nothing was tuned to flatter one
+demo: the Indo-Gothic architecture of Bombay. The notebook led only
+to fixes logged as found by it (CHANGELOG, Fixed). As with
 0.1.3, one release with no versions in between, and nothing released without the maintainer's go.
 
-The plan was read before building by an outside engineering reviewer, a creative, and six craft traditions (anime
-and manga, European auteur cinema, NYFA and Los Angeles, Broadway, Marathi cinema, Marathi sangeet natak). What each
-asked for is in [CRAFT_REVIEWS](CRAFT_REVIEWS.md). The maintainer chose to take all of it into 0.1.4. It is the
+The plan was read before building by AI personas: an outside engineering reviewer, a creative, and six voices for
+craft traditions (anime and manga, European auteur cinema, NYFA and Los Angeles, Broadway, Marathi cinema, Marathi
+sangeet natak). They are fictional, written for inspiration; none is a real person or speaks for a real
+organisation, and no organisation named took part or endorses niveuler. What each asked for is in
+[CRAFT_REVIEWS](CRAFT_REVIEWS.md). The maintainer chose to take all of it into 0.1.4. It is the
 largest release so far, so the tiers matter: a slip drops "could" items, never quality, and nothing ships half done.
 
 ### How 0.1.4 is judged
 
-- [ ] A fixed test set that knows nothing about the theme: 40 to 60 public-domain or openly licensed clips, photos
-      and sounds chosen for difficulty (backlit faces, hair against sky, crowds, animals, water, night, shaky
-      portrait phone video, text in frame, wind on a voice), and from more than one tradition: a sung voice with
-      harmonium and tabla, an unaccompanied alaap, a live hall with applause, an archival transfer, Devanagari in
-      the frame, a stage performance, drawn animation; sources and licences recorded
-- [ ] Pass criteria for each feature written before it is built, measured on the whole set before and after
-- [ ] Reference frames for each visual feature at fixed times, compared by SSIM within a stated tolerance
-- [ ] Reviewers who have not seen the theme, from the craft traditions above, check each feature on the test set
-- [ ] Must, should and could
+- [x] Must, should and could
 
 ### Must: trust
 
-- [ ] Same inputs, same film: the same material and choices give the same film frame for frame, on any machine
+- [x] Same inputs, same film: the same material and choices give the same film frame for frame, on any machine
       within stated tolerances; variety comes only from a seed the person sees, printed in the notes and manifest
-- [ ] Nothing changes that was not asked for: no automatic grade, stabilisation, sky, depth move, trim of "dead air"
+- [x] Nothing changes that was not asked for: no automatic grade, stabilisation, sky, depth move, trim of "dead air"
       or time-stretch; every change is in a plan, and the manifest marks edits that alter what was filmed
-- [ ] What is not real is disclosed in the film: `tl.disclose()` adds an end card listing generated sound, altered
+- [x] What is not real is disclosed in the film: `tl.disclose()` adds an end card listing generated sound, altered
       pictures and restoration, as well as the manifest
-- [ ] Frame-accurate: times given and nudged in frames, or in seconds+koma at a sheet's rate (`tl.nudge(cut,
+- [x] Frame-accurate: times given and nudged in frames, or in seconds+koma at a sheet's rate (`tl.nudge(cut,
       frames=-2)`), stored as frames, never drifting a frame from float seconds
-- [ ] The critic objects and never forbids: any note silenced with a reason (`tl.accept(note, "why")`), kept in the
-      timeline and manifest; notes ranked, short, with measurable reasons ("camera motion is still 40% of its
+- [x] The critic objects and never forbids: any note silenced with a reason (`tl.accept(note, "why")`), kept in the
+      timeline and manifest
+- [x] Notes ranked, short, with measurable reasons ("camera motion is still 40% of its
       peak", never "the feeling has not landed"), each naming the tradition its rule comes from
-- [ ] Cleanups show what they took away (a "removed" stem to listen to) and are tested on drones, harmonium,
+- [x] Cleanups show what they took away (a "removed" stem to listen to) and are tested on drones, harmonium,
       breaths, consonants and applause
-- [ ] Dynamics kept: a quiet film or a live hall is not pushed to a platform loudness unless asked; the critic
+- [x] Dynamics kept: a quiet film or a live hall is not pushed to a platform loudness unless asked; the critic
       notes what a loudness target would do to attacks and soft passages
 
 ### Must: editing
@@ -215,7 +216,9 @@ largest release so far, so the tiers matter: a slip drops "could" items, never q
       change list between any two
 - [x] An `edit_cut` agent tool (a saved timeline and changes give a new timeline, the diff and a fresh review) and a
       tool that renders a draft through a plan, so an agent can propose, look, critique and revise
-- [ ] A shot cache with fingerprints, after measuring a render: a changed shot re-renders in seconds
+- [x] A shot cache with fingerprints, after measuring a render: a changed shot re-renders in seconds
+      (done as: the lossless pieces of a cut over 24 shots are cached; a shorter cut is one graph and renders
+      whole; the finished film's encode and check are never cached; numbers in docs/howto/export.md)
 - [x] Cut by transcript words: `tl.cut_words(transcript, keep=..., protect_pauses=True)`; breaths and pauses in the
       word table; a removed pause over a threshold is named in a note
 - [x] Timecode and frame rates: source timecode, reel and camera read by `nl.scan`; `src_in=`/`src_out=` in
@@ -227,9 +230,10 @@ largest release so far, so the tiers matter: a slip drops "could" items, never q
 
 - [x] OTIO import: a cut from Resolve, Premiere or Avid comes in as a timeline, and anything niveuler cannot carry
       is a loud, blocking note, never dropped silently
-- [ ] Export carries everything it can (layers, J and L cuts, speed, markers), and refuses or warns for the rest
+- [x] Export carries everything it can (layers, J and L cuts, speed, markers), and refuses or warns for the rest
+      (a niveuler cut has no speed changes, so there is none to carry)
 - [x] CMX3600 EDL (`tl.to_edl`)
-- [ ] Handles: extra frames either side of each shot for an online conform or media consolidation
+- [x] Handles: extra frames either side of each shot for an online conform or media consolidation
 
 ### Must: foundations
 
@@ -241,39 +245,77 @@ The deeper fixes the 0.1.3 code review left (listed under "Engineering left by t
 - [x] `timeline.py` split by job: loading in `_load.py`, review in `_review.py`, export in `_export.py`, OTIO in
       `_otio.py`, the edit verbs in `_edit.py`; `Timeline` keeps every method as a thin, documented door
 - [x] `scripts/check.sh` runs what CI runs before every push (`--fast` for the quick tier)
-- [ ] A fast tier in CI, so a red CI is never missed again
+- [x] A fast tier in CI, so a red CI is never missed again
 - [x] Notes as data (a kind and its words), not strings matched by wording
 - [x] The critic's dissolve thresholds in `Rules`
-- [ ] The critic told where the cut's own dissolves are, so it need not guess them
+- [x] The critic told where the cut's own dissolves are, so it need not guess them
 - [x] Fewer decodes in `review`, one probe per source, a peak correction that re-limits
-- [ ] The small shared helpers (keyframe checks, the ebur128 parser, title positions); binaural with one forward
+- [x] The small shared helpers (keyframe checks, the ebur128 parser, title positions); binaural with one forward
       FFT per block; shared frames for smart fit and `repeats`; stems scaled when written
+      (done, except the shared frames for smart fit and `repeats`, which sample different times: moved to 0.1.5)
 
 ### Must: layers
 
-- [ ] Any number of named sound tracks (`tl.track("ambience", ...)`), each with volume, pan, effects, mute, solo
+- [x] Any number of named sound tracks (`tl.track("ambience", ...)`), each with volume, pan, effects, mute, solo
       and automation; an `audience` track kind that cleanup and ducking leave alone
-- [ ] More than one song, in sequence or overlapping, with a crossfade on a harmony change or a cycle's end
-- [ ] Picture layers (`tl.layer(...)`) with position, scale, crop, rotation, opacity and keyframes
-- [ ] Blend modes normal, screen, add, multiply, lighten, darken, overlay, soft light, difference, in 16-bit colour
-- [ ] The rule "effects only add light" becomes "nothing changes what was filmed without a manifest entry", so
+- [x] More than one song, in sequence or overlapping, with a crossfade on a harmony change (on a cycle's end comes with cycles, below)
+- [x] Picture layers (`tl.layer(...)`) with position, scale, crop, rotation, opacity and keyframes
+- [x] Blend modes normal, screen, add, multiply, lighten, darken, overlay, soft light, difference, in 16-bit colour
+- [x] The rule "effects only add light" becomes "nothing changes what was filmed without a manifest entry", so
       passes that take light away (a vignette, a shadow level) are allowed and recorded
-- [ ] The critic notes a layer outside the frame, over a title or the safe area, and a blend that crushes or clips;
+- [x] The critic notes a layer outside the frame, over a title or the safe area, and a blend that crushes or clips;
       OTIO export carries layers as tracks
 
 ### Must: time that follows the music and the performer
 
-- [ ] A changing tempo followed (from Later): beats per section, laya that speeds up, rubato
-- [ ] A tempo map that follows the voice (`analyze(..., follow="voice")`), so a cut never lands inside a taan or a
+- [x] A changing tempo followed (from Later): beats per section, laya that speeds up, rubato
+- [x] A tempo map that follows the voice (`analyze(..., follow="voice")`), so a cut never lands inside a taan or a
       sung line, only on its landing
-- [ ] Cycles, not only beats: `analyze(..., system="hindustani")` gives one row per avartan with sam, khali, matra
+- [x] Cycles, not only beats: `analyze(..., system="hindustani")` gives one row per avartan with sam, khali, matra
       count and laya, with its confidence; below a threshold it asks ("16 matras at 0.92: teentaal?"), and it never
       names a raga or tala it is unsure of; `snap="sam"`, `snap="khali"`
-- [ ] Alaap and other music with no pulse cut on held notes after a resolution (`snap="nyas"`), never at even
+- [x] Alaap and other music with no pulse cut on held notes after a resolution (`snap="nyas"`), never at even
       intervals because no beat was found
-- [ ] Tihais found, and the third landing treated as the strongest cut; no title or dissolve across one unless asked
-- [ ] Endings: `tl.end(on="cadence")` on a resolving chord, or on the sam and the return to the tonic, with the tail
+- [x] Tihais found, and the third landing treated as the strongest cut; no title or dissolve across one unless asked
+- [x] Endings: `tl.end(on="cadence")` on a resolving chord, or on the sam and the return to the tonic, with the tail
       over black
+
+### Should: pictures with depth and Blender
+
+- [x] A shared Blender scene base: each recipe (`nl.scene.title`, `nl.scene.drawing`) prints camera, light,
+      objects and the Blender it needs, with a cache key; Eevee, one render at a time; checked without Blender in
+      CI, a minimum version pinned. (Still to come: a general `nl.scene(recipe)` and a nightly render job.)
+- [x] 3D titles on the scene base, lit with the scene (behind the subject waits for masks)
+- [x] Photographs drawn in ink, then turned real (`nl.scene.drawing`: outlines, one line, a silhouette), traced
+      with no model
+- [x] The 0.1.4 demo notebook uses Blender, which Moonlight did not: stone titles and three drawings
+
+### Every example runs for a newcomer
+
+- [x] A missing input file is a clear `FileNotFoundError`
+
+### Name and notebook
+
+- [x] 0.1.4's name and a demo notebook on its theme: *Indo-Gothic*, the Gothic Revival buildings of Bombay
+
+Not planned for 0.1.4: following objects, stabilisation, reframing, models on MLX and CUDA beyond masks and depth,
+and text to speech (`niveuler[voice]`, under Later).
+
+## Next version: moved from 0.1.4
+
+These 62 items were planned for 0.1.4 and moved here on 2026-12-30, by the maintainer's choice, when 0.1.4 was
+released with its Must items done. The next version's own plan decides which of them it keeps.
+
+### How a release is judged
+
+- [ ] A fixed test set that knows nothing about the theme: 40 to 60 public-domain or openly licensed clips, photos
+      and sounds chosen for difficulty (backlit faces, hair against sky, crowds, animals, water, night, shaky
+      portrait phone video, text in frame, wind on a voice), and from more than one tradition: a sung voice with
+      harmonium and tabla, an unaccompanied alaap, a live hall with applause, an archival transfer, Devanagari in
+      the frame, a stage performance, drawn animation; sources and licences recorded
+- [ ] Pass criteria for each feature written before it is built, measured on the whole set before and after
+- [ ] Reference frames for each visual feature at fixed times, compared by SSIM within a stated tolerance
+- [ ] Reviewers who have not seen the theme, from the craft traditions above, check each feature on the test set
 
 ### Should: the craft of a cut
 
@@ -382,13 +424,8 @@ The deeper fixes the 0.1.3 code review left (listed under "Engineering left by t
       focus point work the same way; artworks get no motion by default
 - [ ] Compositing passes: diffusion on highlights, a para gradient, a shadow level; flare only when tied to a light
       in the picture and moving with the camera; never laid across a whole film by a recipe
-- [ ] A shared Blender scene base: `nl.scene(recipe)` returns a plan with camera, lights, objects, the Blender
-      version and a cache key; Eevee, one render at a time, heat watched; recipes tested without Blender in CI, a
-      minimum version pinned, and a manual or nightly job that renders them
-- [ ] 3D titles on the scene base, lit with the scene, behind the subject when masked
 - [ ] Photos with depth (2.5D) on the scene base, from a depth model (Depth Anything V2 Small, Apache-2.0, to
       check), small moves that never tear
-- [ ] The 0.1.4 demo notebook uses Blender, which Moonlight did not
 
 ### Could
 
@@ -401,7 +438,6 @@ The deeper fixes the 0.1.3 code review left (listed under "Engineering left by t
 
 - [ ] Example clips with speech and with Hindustani music, a graded pair and a short finished film, so every
       README and tutorial line runs as written
-- [ ] A missing input file is a clear `FileNotFoundError`
 - [ ] The "Sound for every room" example says how to deliver at the cinema theme's 24 fps
 - [ ] `niveuler doctor` says, feature by feature, which features this machine can run and what is missing
 - [ ] The documentation site published (GitHub Pages), so the README can get shorter
@@ -409,13 +445,6 @@ The deeper fixes the 0.1.3 code review left (listed under "Engineering left by t
 ### Open to others
 
 - [ ] Good-first issues for layers, blend modes, Blender recipes and test-set clips
-
-### Name and notebook
-
-- [ ] 0.1.4's name and a demo notebook on its theme; Moonlight rebuilt with 0.1.4
-
-Not planned for 0.1.4: following objects, stabilisation, reframing, models on MLX and CUDA beyond masks and depth,
-and text to speech (`niveuler[voice]`, under Later).
 
 ## Later
 

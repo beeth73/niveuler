@@ -197,4 +197,23 @@ def test_unshaped_complex_scripts_are_refused_not_drawn_wrongly(monkeypatch):
         text._line_image("नमस्ते", 60, "#fff", False, None, None)
     with pytest.raises(text.NeedsShaping):
         text._line_image("مرحبا", 60, "#fff", False, None, None)
-    assert text._line_image("Hello 日本", 60, "#fff", False, None, None).width > 0   # these need no shaping
+    assert text._line_image("Hello Ωμέγα", 60, "#fff", False, None, None).width > 0   # these need no shaping
+    # (Greek, not Japanese: CI's Linux has no CJK face, and this is about shaping, not coverage)
+
+
+@needs_shaping
+@pytest.mark.parametrize("word", ["थि", "E\u0302\u0302\u0302\u0302"])
+def test_marks_above_the_ascent_are_drawn_whole(word):
+    # the i-matra's loop and the chandra rise past many Devanagari faces' ascent, as stacked marks do in any face:
+    # the canvas was cut at the ascent, so they were sliced flat (गॉथिक read almost as गॉथेक) on every title and
+    # on the carved stone. Every pixel of ink the face draws is kept.
+    from PIL import Image, ImageDraw
+    face = nl.fonts.cover(word)
+    if face is None:
+        pytest.skip("no font here covers it")
+    f = text._font(face, 100)
+    whole = Image.new("L", (600, 600), 0)
+    ImageDraw.Draw(whole).text((150, 250), word, font=f, fill=255, direction="ltr")
+    im, _ = text._draw_run(word, face, 100, "#ffffff", None)
+    a = np.asarray(im)[..., 3].astype(float)
+    assert a.sum() == pytest.approx(np.asarray(whole, float).sum(), rel=0.01)

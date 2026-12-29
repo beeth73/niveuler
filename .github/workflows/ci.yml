@@ -6,7 +6,35 @@ on:
 permissions:
   contents: read
 jobs:
+  fast:
+    # The fast tier (0.1.4): lint, types and every test not marked slow, on one runner, in a few minutes. The full
+    # matrix waits for it, so a mistake shows red within minutes instead of after the slowest runner, and a red CI
+    # is never missed again (the 0.1.4 review: a lint error once sat unnoticed behind a long run).
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NIVEULER_REQUIRE_FFMPEG: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg libfribidi0 fonts-noto-core
+      - name: Install
+        env:
+          PIP_CONSTRAINT: constraints/build.txt
+        run: python -m pip install -c constraints/ci.txt -e ".[dev]"
+      - name: Lint
+        run: python -m ruff check src tests
+      - name: Types
+        run: python -m mypy
+      - name: Fast tests
+        run: python -m pytest -q -ra -n auto -m "not slow"
   test:
+    needs: fast
     strategy:
       fail-fast: false
       matrix:

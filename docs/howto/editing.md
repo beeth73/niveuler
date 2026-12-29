@@ -99,3 +99,52 @@ print(timecode.of(1800, "29.97"))                  # 00:01:00;02
 A shot placed by timecode must be at the cut's frame rate, since a frame-accurate shot cannot be resampled. A
 clip at another rate added by seconds plays with frames repeated or dropped, and a note says so once.
 `tl.conform = "resample"` says that is wanted. 50 fps in a 25 fps cut is every other frame, so it gets no note.
+
+## Nudge a cut by frames
+
+`tl.nudge(cut, frames=n)` moves a cut by whole frames as a roll: the shot before it grows by what the shot after it
+gives up, so nothing else moves and the film keeps its length. Animators can count in koma on a timesheet instead:
+`koma="0+6"` is six koma at 24 a second (`sheet=` sets another rate). Both shots end on exact frames of the film's
+rate, so a cut never sits between frames or drifts by one; `tl.cut_frames()` lists every cut as a frame number.
+
+```{code-block} python
+tl.nudge(3, frames=-2)        # cut 3, two frames earlier
+tl.nudge(3, koma="0+6")       # six koma later
+tl.cut_frames()               # [48, 96, 142, ...]
+```
+
+## Accept a note
+
+The critic objects and never forbids. When a note is a choice, accept it with a reason and it leaves `tl.notes` for
+`tl.silenced`, reason and all; both are saved with the timeline and written into the manifest.
+
+```{code-block} python
+tl.accept("layer.safe", "the logo sits in the corner on purpose")   # every note of a kind
+tl.accept(tl.notes[0], "the repeat is the joke")                   # one note
+tl.accept("review.black", "the black is the film")                 # an issue tl.check finds
+```
+
+Notes come ranked: `nl.notes.ranked(tl.notes)` puts first what was lost or is wrong unless meant, then what is
+worth a look, then what is only on the record. `nl.notes.tradition(note)` says the practice each rule comes from
+(a broadcast standard, an editing habit, an animation timesheet), so you can weigh it rather than obey it.
+
+## Say what was made
+
+`tl.disclose()` ends the film with a card, "Made, not filmed", listing every made sound with its model and prompt,
+the picture layers, and any lines you add for what niveuler cannot know. The manifest carries the same lines. Call it
+last: a render notes when the cut has changed since, or when a cut with made material has no card at all.
+
+```{code-block} python
+tl.disclose("the narration is a synthesised voice", "photos restored from prints", seconds=4)
+```
+
+## The same film, every time
+
+niveuler's own processing uses fixed seeds, so the same material and choices render to the same file, byte for byte,
+on one machine. Another machine may have another FFmpeg or encoder, so its file differs in bytes but not in what
+you see and hear. `nl.critique.same(a, b)` checks that: every frame within 40 dB PSNR, loudness within 0.2 LU,
+true peak within 0.5 dB.
+
+`tl.altered()` lists every way the cut changes what was filmed: a grade, a crop, a push-in, sound effects, pauses
+taken out, layers, made sounds. None of these happens unless you, your theme or your recipe asked for it, and the
+manifest lists them all.

@@ -20,6 +20,7 @@ import os
 import re
 from dataclasses import dataclass, field
 
+import numpy as np
 import pandas as pd
 
 from . import _ff
@@ -37,6 +38,7 @@ class Rules:
     max_freeze_s: float = 8.0      # holds on stills are normal; a longer freeze is suspicious
     target_lufs: float | None = None       # None: the theme's loudness (-14 unless changed; a preset sets its own)
     lufs_tolerance: float = 1.0
+    max_jump_lu: float = 6.0       # a bigger step in loudness at a cut is heard as a fault, not a choice (0.1.4)
     max_true_peak_db: float | None = None  # None: the theme's ceiling (-1 dB unless changed)
     dissolves: bool = True         # find slow dissolves too, which the scene score misses between dark pictures (0.1.3)
     # How slow dissolves are told apart (0.1.4: these were fixed numbers inside the finder). They were set on one
@@ -67,6 +69,7 @@ class Review(Result):
     loudness: dict
     issues: pd.DataFrame = field(default_factory=lambda: pd.DataFrame(columns=COLS))
     channels: pd.DataFrame | None = None   # surround sound only: each speaker's level, peak and seconds of sound (0.1.3)
+    accepted: list = field(default_factory=list)   # issues accepted with a reason (tl.accept("review.<kind>"), 0.1.4)
 
     kind = "review"
 
@@ -75,6 +78,8 @@ class Review(Result):
              "issues": self.issues, "cuts": self.cuts}
         if self.channels is not None:
             d["channels"] = self.channels
+        if self.accepted:
+            d["accepted"] = self.accepted
         return d
 
     @property
@@ -112,13 +117,15 @@ class Review(Result):
         for r in self.issues.itertuples():
             end = f"-{r.end_s:.2f}" if pd.notna(r.end_s) and r.end_s != r.start_s else ""
             lines.append(f"  {r.start_s:7.2f}{end} s  {r.severity:7s} {r.kind}: {r.detail}")
+        for a in self.accepted:
+            lines.append(f"  {a['at_s']:7.2f} s  accepted {a['kind'][7:]}: {a['words'][:80]} (because {a['why']})")
         return "\n".join(lines)
 
 
 _NUM = r"(-?\d+(?:\.\d+)?)"
 # "look": may be intended (a dip to black), check it by eye. "problem": wrong whatever the intent.
-SEVERITY = {"black": "look", "flash": "problem", "freeze": "problem", "loudness": "problem", "peak": "problem",
-            "colour": "look",
+SEVERITY = {"layer": "look", "black": "look", "flash": "problem", "freeze": "problem", "loudness": "problem", "peak": "problem",
+            "colour": "look", "jump": "look",
             # surround sound (0.1.3, D70)
             "silent channel": "look", "phase": "problem", "fold-down": "problem", "lfe": "look",
             "fold-down clip": "problem", "fold-down peak": "look"}
@@ -173,12 +180,32 @@ def _parse(log: str) -> dict:
     ends = [float(x) for x in re.findall(rf"freeze_end: {_NUM}", log)]
     freezes = list(zip(starts, ends + [None] * (len(starts) - len(ends))))
     cuts = sorted({round(float(t), 3) for t in re.findall(rf"\[Parsed_showinfo[^\]]*\].*?pts_time:{_NUM}", log)})
-    summary = log[log.rfind("Summary:"):] if "Summary:" in log else ""
-    def grab(label):
-        m = re.search(rf"{label}:\s+{_NUM}", summary)
-        return float(m.group(1)) if m else None
-    loud = {"integrated_lufs": grab("I"), "range_lu": grab("LRA"), "true_peak_db": grab("Peak")}
-    return {"blacks": blacks, "freezes": freezes, "cuts": cuts, "loudness": loud}
+    s = _ff.ebur128(log, silence_as_none=False)
+    loud = {"integrated_lufs": s["I"], "range_lu": s["LRA"], "true_peak_db": s["Peak"]}
+    short = [(float(a), float(b)) for a, b in re.findall(rf"\bt:\s*{_NUM}\s.*?\bS:\s*{_NUM}", log)]   # every 0.1 s
+    return {"blacks": blacks, "freezes": freezes, "cuts": cuts, "loudness": loud, "short": short}
+
+
+def _jumps(short: list, cuts: list[float], most: float) -> list:
+    """Cuts where the sound steps by more than `most` LU (0.1.4): the 3 s loudness just before a cut against just
+    after it, leaving out the half second around the cut and any side that is near silence. A record that came in
+    9 LU louder than the one before jumped out of the film (Indo-Gothic, round 1); an editor would have matched it
+    or meant it."""
+    if not short:
+        return []
+    ts, ss = np.array([a for a, _ in short]), np.array([b for _, b in short])
+    rows = []
+    for c in cuts:
+        # S is the loudness of the 3 s up to t: before the cut read at c - 0.5, after it at c + 3.5
+        before, after = ss[np.abs(ts - (c - 0.5)) < 0.06], ss[np.abs(ts - (c + 3.5)) < 0.06]
+        if not len(before) or not len(after) or min(before[0], after[0]) < -50:
+            continue
+        step = float(after[0] - before[0])
+        if abs(step) > most:
+            rows.append((c - 3.0, c + 3.0, "jump", f"the sound steps {'up' if step > 0 else 'down'} {abs(step):.1f} LU "
+                                                 f"at the cut at {c:.2f} s (more than {most:.0f}): match the two sides "
+                                                 f"(a further song: match=True), or accept it if it is meant"))
+    return rows
 
 
 def _gradual(raw_bytes: bytes, cuts: list[float], rules: Rules | None = None) -> list[float]:
@@ -245,8 +272,12 @@ def _gradual(raw_bytes: bytes, cuts: list[float], rules: Rules | None = None) ->
     return sorted(found)
 
 
-def review(path: str | os.PathLike, rules: Rules = Rules()) -> Review:
-    """Decode a film once and report what a careful viewer would object to."""
+def review(path: str | os.PathLike, rules: Rules = Rules(), *, dissolves: dict[float, float] | None = None) -> Review:
+    """Decode a film once and report what a careful viewer would object to.
+
+    `dissolves` (0.1.4): the film's own dissolves, {middle in seconds: length in seconds}, when the caller knows
+    them (a niveuler timeline does). Then nothing is guessed: those are the dissolves, any scene change the detector
+    finds inside one is part of it, and the slow grey decode that finds dissolves is skipped."""
     from ._probe import av_fields
 
     # a black run ending this close to the end is the fade out: blackdetect stops on the last frame's start, and
@@ -259,7 +290,8 @@ def review(path: str | os.PathLike, rules: Rules = Rules()) -> Review:
     dur = info["dur_s"]
     from ._probe import AUDIO
     sound_only = info.get("vcodec") is None or os.path.splitext(path)[1].lower() in AUDIO   # cover art is no picture
-    grey: list | None = [] if rules.dissolves and not sound_only else None
+    told = dissolves is not None
+    grey: list | None = [] if rules.dissolves and not sound_only and not told else None
     p = _parse(_run_ffmpeg(path, rules, has_audio=info["acodec"] is not None, has_video=not sound_only, frames=grey))
     # The scene score misses cuts between black and a dark shot (little luma change), so the
     # edges of every black run count as cuts too. Edges within 0.1 s of a found cut are merged.
@@ -274,7 +306,10 @@ def review(path: str | os.PathLike, rules: Rules = Rules()) -> Review:
     for t in edges_in:
         if 0.05 < t < (dur or float("inf")) - END and all(abs(t - c) > 0.1 for c in cuts):
             cuts.append(round(t, 3))
-    if rules.dissolves and not sound_only:
+    if told:                       # the cut's own dissolves, as told: one cut at each middle, nothing inside it
+        known = {round(float(m), 3): float(d) for m, d in (dissolves or {}).items()}
+        cuts = [c for c in cuts if all(abs(c - m) > max(0.1, d / 2) for m, d in known.items())] + list(known)
+    elif rules.dissolves and not sound_only:
         cuts += [t for t in _gradual(grey[0] if grey else b"", cuts, rules) if 0.3 < t < (dur or float("inf")) - 0.3]
     p["cuts"] = sorted(cuts)
     rows = []
@@ -295,6 +330,7 @@ def review(path: str | os.PathLike, rules: Rules = Rules()) -> Review:
         fe_ = fe if fe is not None else dur
         if not overlaps_black(fs, fe_ if fe_ is not None else fs):
             rows.append((fs, fe_, "freeze", f"picture frozen for over {rules.max_freeze_s:.0f} s"))
+    rows += _jumps(p["short"], p["cuts"], rules.max_jump_lu)
     L = p["loudness"]
     from .theme import get as _theme
     target = rules.target_lufs if rules.target_lufs is not None else _theme().loudness   # None: level left alone
@@ -320,3 +356,126 @@ def review(path: str | os.PathLike, rules: Rules = Rules()) -> Review:
     issues.insert(2, "severity", issues.kind.map(SEVERITY))
     issues = issues[COLS].sort_values("start_s", kind="stable")
     return Review(path, dur, p["cuts"], L, issues.reset_index(drop=True), table)
+
+
+SAME_PSNR_DB = 40.0     # every frame at least this close (PSNR, at 320 px wide): the same picture to the eye
+SAME_LUFS = 0.2         # integrated loudness within this
+SAME_PEAK_DB = 0.5      # true peak within this
+
+
+class Same(Result):
+    """Whether two renders are the same film (0.1.4): byte for byte, or within the stated tolerances."""
+
+    kind = "same_film"
+
+    def __init__(self, a: str, b: str, identical: bool, frames: tuple[int, int], worst_psnr: float | None,
+                 worst_at_s: float | None, loudness: tuple, peak: tuple):
+        self.a, self.b, self.identical, self.frames = a, b, identical, frames
+        self.worst_psnr, self.worst_at_s, self.loudness, self.peak = worst_psnr, worst_at_s, loudness, peak
+
+    @property
+    def ok(self) -> bool:
+        if self.identical:
+            return True
+        la, lb = self.loudness
+        pa, pb = self.peak
+        sound = (la is None and lb is None) or (la is not None and lb is not None and abs(la - lb) <= SAME_LUFS
+                                               and abs((pa or 0) - (pb or 0)) <= SAME_PEAK_DB)
+        picture = self.frames == (0, 0) or (self.worst_psnr or 0) >= SAME_PSNR_DB   # sound alone has no picture to match
+        return self.frames[0] == self.frames[1] and picture and sound
+
+    def _fields(self) -> dict:
+        return {"ok": self.ok, "identical": self.identical, "frames": list(self.frames),
+                "worst_psnr_db": self.worst_psnr, "worst_at_s": self.worst_at_s, "loudness": list(self.loudness),
+                "true_peak_db": list(self.peak)}
+
+    def __str__(self) -> str:
+        if self.identical:
+            return f"the same film: {os.path.basename(self.a)} and {os.path.basename(self.b)} are byte for byte equal"
+        head = "the same film, within tolerances" if self.ok else "NOT the same film"
+        lines = [f"{head}: {self.frames[0]} and {self.frames[1]} frames"]
+        if self.worst_psnr is not None:
+            lines.append(f"  worst frame match {self.worst_psnr:.1f} dB PSNR at {self.worst_at_s:.2f} s "
+                         f"(the same at {SAME_PSNR_DB:.0f} dB or more)")
+        la, lb = self.loudness
+        if la is not None and lb is not None:
+            lines.append(f"  loudness {la:.1f} and {lb:.1f} LUFS (within {SAME_LUFS} LU), true peak "
+                         f"{self.peak[0]:.1f} and {self.peak[1]:.1f} dB (within {SAME_PEAK_DB} dB)")
+        return "\n".join(lines)
+
+
+def same(a, b) -> Same:
+    """Whether two renders are the same film (0.1.4): the same cut rendered twice on one machine is byte for byte
+    equal; on two machines (other FFmpeg builds, other encoders) it must match frame for frame within
+    `SAME_PSNR_DB`, with loudness within `SAME_LUFS` and true peak within `SAME_PEAK_DB`.
+
+        >>> nl.critique.same("cut-on-mac.mp4", "cut-on-linux.mp4")"""
+    import hashlib
+    from pathlib import Path
+
+    import numpy as np
+
+    from . import _ff
+    pa, pb = Path(a), Path(b)
+
+    def digest(p: Path) -> str:
+        h = hashlib.sha256()
+        with open(p, "rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                h.update(chunk)
+        return h.hexdigest()
+    if digest(pa) == digest(pb):
+        return Same(str(pa), str(pb), True, (0, 0), None, None, (None, None), (None, None))
+    w, h = 320, None
+    info = _ff.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+                    "-of", "csv=p=0", str(pa)], capture_output=True, text=True, timeout=60)
+    try:
+        sw, sh = (int(v) for v in info.stdout.strip().split(",")[:2])
+        h = max(2, round(w * sh / sw / 2) * 2)
+    except ValueError:
+        h = 180
+
+    def frames(p: Path):
+        import subprocess
+        watched = _ff.popen(["ffmpeg", "-v", "error", "-nostdin", "-i", str(p), "-vf", f"scale={w}:{h}:flags=area",
+                             "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], timeout=3600,
+                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        proc = watched.p
+        size = w * h * 3
+        try:
+            assert proc.stdout is not None
+            while True:
+                buf = proc.stdout.read(size)
+                if len(buf) < size:
+                    break
+                yield np.frombuffer(buf, np.uint8).astype(np.float32)
+        finally:
+            if proc.stdout is not None:
+                proc.stdout.close()
+            proc.wait()
+            watched.finish()
+    na = nb = 0
+    worst, worst_i = None, None
+    fa, fb = frames(pa), frames(pb)
+    for x in fa:
+        na += 1
+        y = next(fb, None)
+        if y is None:
+            continue
+        nb += 1
+        mse = float(((x - y) ** 2).mean())
+        psnr = 99.0 if mse == 0 else 10 * np.log10(255 ** 2 / mse)
+        if worst is None or psnr < worst:
+            worst, worst_i = psnr, na - 1
+    nb += sum(1 for _ in fb)
+    rate = _ff.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=avg_frame_rate",
+                    "-of", "csv=p=0", str(pa)], capture_output=True, text=True, timeout=60).stdout.strip()
+    try:
+        num, den = (float(v) for v in rate.split("/"))
+        fps = num / den
+    except (ValueError, ZeroDivisionError):
+        fps = 25.0
+    la, lb = (review(p).loudness for p in (pa, pb))
+    return Same(str(pa), str(pb), False, (na, nb), None if worst is None else round(worst, 2),
+                None if worst_i is None else round(worst_i / fps, 3),
+                (la.get("integrated_lufs"), lb.get("integrated_lufs")), (la.get("true_peak_db"), lb.get("true_peak_db")))

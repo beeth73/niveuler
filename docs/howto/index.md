@@ -14,9 +14,13 @@ narration
 cinematic
 surround
 mixing
+old-records
+layers
+scenes
 sound-effects
 subtitles
 fonts
 resolve
+tala
 models
 ```

@@ -14,9 +14,7 @@ Everything is converted into it on the way in and tagged on the way out (critiqu
 """
 from __future__ import annotations
 
-import hashlib
 import io
-from pathlib import Path
 
 from PIL import Image, ImageCms
 
@@ -82,28 +80,6 @@ def to_srgb(im: Image.Image) -> Image.Image:
     if out is None:  # only when inPlace=True, which is not used here
         return base
     out.info.pop("icc_profile", None)
-    return out
-
-
-def srgb_still(path: Path, cache_dir: Path) -> Path:
-    """A path FFmpeg can read with correct colours: the still itself if it is sRGB or untagged, else an sRGB
-    PNG copy in the cache (FFmpeg's image decoders ignore ICC profiles)."""
-    path = Path(path)
-    try:
-        with Image.open(path) as im:
-            if is_srgb(im):
-                return path
-            from PIL import ImageOps
-            fixed = to_srgb(ImageOps.exif_transpose(im))
-    except Exception:
-        return path                          # Pillow cannot read it (RAW, HEIC without a plugin): FFmpeg decides
-    h = hashlib.sha256(f"{path.resolve()}|{path.stat().st_mtime_ns}|{path.stat().st_size}".encode()).hexdigest()[:24]
-    out = Path(cache_dir) / "srgb" / f"{h}.png"
-    if not out.exists():
-        out.parent.mkdir(parents=True, exist_ok=True)
-        tmp = out.with_suffix(".part.png")
-        fixed.save(tmp)
-        tmp.replace(out)
     return out
 
 

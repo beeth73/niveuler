@@ -44,7 +44,13 @@ loudness -35.8 LUFS, range 0.0 LU, true peak -31.4 dB
 
 ## Whole films
 
-Two notebooks make a finished film from start to end, with a note before every step:
+Three notebooks make a finished film from start to end, with a note before every step:
+
+- [*Indo-Gothic*](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/indo-gothic.ipynb), the film of 0.1.4:
+  Bombay's Indo-Gothic buildings in the nineteenth century and today, cut to Imdad Khan's sitar and Caruso's tenor,
+  both recorded in 1904, the second record coming in across the first on a chord. Titles in stone and three of the
+  buildings drawn in ink before they appear, all rendered in Blender; the old station fading into the station now;
+  labels in English and Marathi; and the cut handed to an editor as OpenTimelineIO with handles.
 
 - [*Moonlight*](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/moonlight.ipynb), the film of 0.1.3:
   eleven paintings from The Met cut to Beethoven on the harmony changes, a title page in English, Marathi and

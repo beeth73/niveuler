@@ -214,8 +214,11 @@ def allowed_for_agents(path) -> tuple[bool, str]:
     system ignores it (review finding 2)."""
     p = Path(path).expanduser().resolve()
     from . import cache
-    if _inside(p, (cache.root() / "examples").expanduser().resolve()):
-        return True, ""      # niveuler's own drawn example media: nobody's private files (0.1.2; refused before)
+    made = [(cache.root() / d).expanduser().resolve() for d in ("examples", "cards")]
+    scenes = (cache.root() / "scenes").expanduser().resolve()
+    if any(_inside(p, d) for d in made) or (_inside(p, scenes) and p.suffix == ".mov"):   # clips, not photo copies
+        return True, ""      # what niveuler drew itself: examples, end cards, Blender scenes (audit, 0.1.4: a cut
+        #                      with an end card could not be reloaded by an agent); nobody's private files
     if any(part.startswith(".") and part not in (".", "..") for part in p.parts):
         return False, f"{p} is inside a hidden folder"
     if _inside(p, Path.home() / "Library"):

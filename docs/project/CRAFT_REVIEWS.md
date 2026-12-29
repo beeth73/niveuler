@@ -1,9 +1,15 @@
 # Craft reviews for 0.1.4 (2026-12-29)
 
 Before 0.1.4 was built, its plan was read by eight reviewers: an outside engineering reviewer, a creative, and six
-voices from craft traditions. Each tradition spoke as a composite of its practice, never as any real person. This
-page keeps what they asked for, so the roadmap's choices can be traced back to them. The 0.1.4 demo theme was kept
-from all of them.
+voices from craft traditions. This page keeps what they asked for, so the roadmap's choices can be traced back to
+them. The 0.1.4 demo theme was kept from all of them.
+
+**These reviewers were not real.** Every one of them, the engineering reviewer and the creative included, was an AI
+persona: a fictional voice written to stand for a tradition of practice, so the plan could be tested against points
+of view its author lacks. None is a real person, and none speaks for a real organisation, school, company or
+production. Names such as NYFA (the New York Film Academy) and Broadway label a tradition only. No such organisation
+took part, was consulted, or endorses niveuler. What the personas asked for is inspiration for the plan, not
+anyone's statement.
 
 ## Where all six traditions agreed
 

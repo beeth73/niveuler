@@ -39,7 +39,7 @@ class Shot:
     at_s: float                # where the shot starts on the film's timeline
     in_s: float = 0.0          # start within the source (0 for a still)
     out_s: float | None = None  # end within the source; for a still, the hold length
-    track: str = "picture"     # "picture" or "sound"
+    track: str = "picture"     # "picture", "sound", or "layer" (a picture over the cut, with its settings; 0.1.4)
     recipe: dict = field(default_factory=dict)  # grade, framing, effect: whatever made the shot
     note: str = ""
 
@@ -64,6 +64,8 @@ class Manifest(Result):
     shots: list[Shot] = field(default_factory=list)
     outputs: list[Output] = field(default_factory=list)
     notes: str = ""
+    accepted: list[dict] = field(default_factory=list)    # notes accepted with a reason (tl.accept, 0.1.4)
+    altered: list[str] = field(default_factory=list)      # every way the cut changes what was filmed (0.1.4)
     created_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat(timespec="seconds"))
 
     def add_shot(self, row, *, at_s: float, in_s: float = 0.0, out_s: float | None = None,
@@ -139,7 +141,9 @@ class Manifest(Result):
 
     def _data(self) -> dict:
         return {"kind": "manifest", "format": FORMAT, "name": self.name, "created_at": self.created_at, "notes": self.notes,
-                "shots": [asdict(s) for s in self.shots], "outputs": [asdict(o) for o in self.outputs]}
+                "shots": [asdict(s) for s in self.shots], "outputs": [asdict(o) for o in self.outputs],
+                **({"accepted": self.accepted} if self.accepted else {}),
+                **({"altered": self.altered} if self.altered else {})}
 
     def save(self, path: str | os.PathLike, *, overwrite: bool = False) -> Path:
         """Write the manifest. Never inside a folder of originals; replaces an earlier manifest, any other
@@ -156,7 +160,9 @@ class Manifest(Result):
         if d.get("format") != FORMAT:
             raise ValueError(f"{path}: manifest format {d.get('format')!r}, this niveuler reads {FORMAT}")
         return cls(name=d["name"], created_at=d.get("created_at", ""), notes=d.get("notes", ""),
-                   shots=[Shot(**s) for s in d["shots"]], outputs=[Output(**o) for o in d["outputs"]])
+                   shots=[Shot(**s) for s in d["shots"]], outputs=[Output(**o) for o in d["outputs"]],
+                   accepted=[dict(r) for r in d.get("accepted", []) if isinstance(r, dict)][:500],
+                   altered=[str(a)[:300] for a in d.get("altered", []) if isinstance(a, str)][:200])
 
 
 def diff(a: Manifest, b: Manifest) -> pd.DataFrame:

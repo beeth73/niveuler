@@ -40,7 +40,7 @@ PULSE_MIN = 0.2
 # The same test inside 8 s windows (median over the song) reads higher on everything, so it has its own bar.
 # Measured (D50): non-music windows up to 0.114 (dense random hits); drifting or swung music 0.34 and up.
 PULSE_MIN_LOCAL = 0.25
-FORMAT = 9  # 9: harmony cuts look 0.6 s either side for the attack. 8: harmony changes as phrases when there is no beat (classical, ambient; 0.1.2). 7: pulse judged in windows, tempo changes kept. 6: no beats without a pulse. 5: curve has "busy" (onset density) for pacing. Bump whenever the analysis changes, so old cached maps are recomputed (D21)
+FORMAT = 11  # 11: beat refinement keeps time (its 22-sample blocks were read as whole ms, 0.2% early). 10: a changing tempo followed beat by beat (0.1.4). 9: harmony cuts look 0.6 s either side for the attack. 8: harmony changes as phrases when there is no beat (classical, ambient; 0.1.2). 7: pulse judged in windows, tempo changes kept. 6: no beats without a pulse. 5: curve has "busy" (onset density) for pacing. Bump whenever the analysis changes, so old cached maps are recomputed (D21)
 
 
 # ---------------------------------------------------------------- analysis
@@ -125,14 +125,29 @@ def _windows(oe: np.ndarray, lo: float, hi: float, near: float, secs: float = 8.
     return out
 
 
-def _beats(oe: np.ndarray, period: float, tight: float = 100) -> np.ndarray:
-    """Ellis (2007) dynamic-programming beat tracker. Returns beat frames."""
+def _local_period(wins: list, n: int) -> np.ndarray | None:
+    """Each frame's beat period, from the windows' tempi (centre in s, bpm), held at the ends and interpolated
+    between; None when they agree within 6% (one tempo is then the better grid: windows jitter by a few per cent
+    on a steady song)."""
+    t = np.array([w[0] for w in wins]) * FPS
+    b = np.array([w[1] for w in wins])
+    if b.max() <= b.min() * 1.06:
+        return None
+    return 60 * FPS / np.interp(np.arange(n), t, b)
+
+
+def _beats(oe: np.ndarray, period, tight: float = 100) -> np.ndarray:
+    """Ellis (2007) dynamic-programming beat tracker. Returns beat frames. `period` is one beat period in frames,
+    or one for every frame (0.1.4): a tempo that changes by section or speeds up is followed beat by beat instead of
+    forced onto one grid."""
     n = len(oe)
-    if period <= 0 or n < 2 * period:
+    per = np.broadcast_to(np.asarray(period, np.float64), (n,)) if n else np.zeros(0)
+    if n == 0 or float(np.min(per)) <= 0 or n < 2 * float(per.mean()):
         return np.array([], int)
     score = oe.astype(np.float64).copy()
     back = np.full(n, -1)
     for i in range(n):
+        period = float(per[i])
         lo, hi = max(0, int(i - 2 * period)), int(i - period / 2)
         if hi <= lo:
             continue
@@ -141,7 +156,7 @@ def _beats(oe: np.ndarray, period: float, tight: float = 100) -> np.ndarray:
         j = int(np.argmax(score[prev] + pen))
         score[i] = oe[i] + score[prev[j]] + pen[j]
         back[i] = prev[j]
-    tail = int(2 * period)
+    tail = min(n, int(2 * float(per[-1])))
     i = int(np.argmax(score[-tail:])) + n - tail
     out = []
     while i >= 0:
@@ -164,16 +179,17 @@ def _refine(y: np.ndarray, times: np.ndarray, reach: float = 0.05) -> np.ndarray
     e = np.convolve(e, np.ones(3) / 3, mode="same")
     d = np.diff(e, prepend=e[0])
     out = times.copy()
-    r = int(reach * 1000)
+    per_s = ASR / step                                          # blocks a second: 1002.3, not 1000 (0.1.4)
+    r = int(reach * per_s)
     typical = np.median(np.abs(d)) + 1e-9
     for k, t in enumerate(times):
-        c = int(t * 1000)
+        c = int(t * per_s)
         a, b = max(0, c - r), min(n, c + r + 1)
         if b - a < 3:
             continue
         j = a + int(np.argmax(d[a:b]))
         if d[j] > 8 * typical:  # a clear hit, not noise
-            out[k] = j / 1000.0
+            out[k] = j / per_s
     return out
 
 
@@ -227,6 +243,8 @@ class SongMap(Result):
         self.curve = curve  # DataFrame: t_s, db (RMS in dB), busy (onset density), every 0.5 s
         self.cached = cached
         self.tempi = [list(x) for x in tempi]   # [time s, BPM] in 8 s windows with a clear pulse
+        self.lines: list | None = None          # sung lines (start, end), with follow="voice" (0.1.4)
+        self.voice_confidence: float | None = None
 
     @property
     def tempo_range(self) -> tuple[float, float] | None:
@@ -254,7 +272,9 @@ class SongMap(Result):
     def _fields(self) -> dict:
         return {"path": self.path, "file_id": self.file_id, "duration_s": self.duration_s, "bpm": self.bpm,
                 "beats": self.beats, "bars": self.bars, "phrases": self.phrases, "drops": self.drops,
-                "curve": self.curve, "cached": self.cached, "tempi": self.tempi}
+                "curve": self.curve, "cached": self.cached, "tempi": self.tempi,
+                **({"lines": [list(s) for s in self.lines], "voice_confidence": self.voice_confidence}
+                   if self.lines is not None else {})}
 
     def __str__(self) -> str:
         def at(ts):
@@ -271,7 +291,7 @@ class SongMap(Result):
         changes = ""
         if self.tempo_range:
             lo, hi = self.tempo_range
-            changes = f"\n  tempo changes between {lo:.0f} and {hi:.0f} BPM: beats follow {self.bpm:.0f}, so check cuts by eye"
+            changes = f"\n  tempo changes between {lo:.0f} and {hi:.0f} BPM: the beats follow it (0.1.4)"
         return (f"{Path(self.path).name}: {self.duration_s:.1f} s, {self.bpm:.1f} BPM, {len(self.beats)} beats, "
                 f"{len(self.bars)} bars{cached}{changes}\n"
                 f"  phrase changes: {at(self.phrases)}\n"
@@ -303,8 +323,48 @@ def _harmony_changes(S: np.ndarray, oe: np.ndarray, block_s: float = 0.5, min_ga
     return sorted(set(out))
 
 
-def analyze(path, *, bpm_range: tuple[float, float] = (70, 180)) -> SongMap:
-    """Map a song for editing. Cached by the file's content, so the second call is instant."""
+def analyze(path, *, bpm_range: tuple[float, float] = (70, 180), system: str | None = None,
+            tala: str | None = None, follow: str | None = None) -> SongMap:
+    """Map a song for editing. Cached by the file's content, so the second call is instant.
+
+    `system="hindustani"` (or a `tala=` such as "teentaal") also reads the cycle (0.1.4): the map gains `cycles`,
+    one row per avartan with sam, khali, matras, laya and confidence, plus tihais and held notes (nyas). It is
+    cached apart, so a map asked for without them is the same as before. See niveuler._tala for what it hears.
+
+    `follow="voice"` (0.1.4) makes the map follow a singer: `m.lines` holds each sung line or taan as (start, end),
+    `m.voice_confidence` how sure that is, and beats, bars and phrases lose every point inside a line while bars
+    and phrases gain each line's landing, so whatever snaps to them never cuts a line, only lands with it. See
+    niveuler._follow for what it hears."""
+    if follow not in (None, "voice"):
+        raise ValueError(f"follow is \"voice\" or None, not {follow!r}")
+    m = _analyze(path, bpm_range=bpm_range)
+    if system is not None or tala is not None:
+        from . import _tala
+        m = _tala.attach(m, system=system, tala=tala)
+    if follow == "voice":
+        m = _follow_voice(m)
+    return m
+
+
+def _follow_voice(m: SongMap) -> SongMap:
+    """The map with its grids cleared inside sung lines and the landings added; the lines are cached by content."""
+    from . import _follow, config
+    key = cache.root() / "songs" / f"{m.file_id[:32]}-voice-{_follow.FORMAT}.json"
+    if key.exists():
+        d = json.loads(key.read_text(encoding="utf-8"))
+        spans, conf = [tuple(s) for s in d["lines"]], d["confidence"]
+    else:
+        spans, conf = _follow.lines(m.path)
+        key.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text_atomic(key, json.dumps({"lines": [list(s) for s in spans], "confidence": conf}))
+    m.beats = [b for b in m.beats if not _follow.inside(b, spans)]
+    m.bars = _follow.follow(m.bars, spans) if m.bars else []
+    m.phrases = _follow.follow(m.phrases, spans)
+    m.lines, m.voice_confidence = list(spans), conf
+    return m
+
+
+def _analyze(path, *, bpm_range: tuple[float, float] = (70, 180)) -> SongMap:
     src = Path(path).expanduser().resolve()
     fid = sha256(src)
     cdir = cache.root() / "songs"
@@ -334,7 +394,11 @@ def analyze(path, *, bpm_range: tuple[float, float] = (70, 180)) -> SongMap:
         if not steady:                               # tempo wanders: track at the typical local one
             bpm = float(np.median([b for _, b, _ in strong]))
             period = 60 * FPS / bpm
-    bf = _beats(oe, period)
+    # a tempo that changes (by section, a laya speeding up) is followed: each frame's beat period from the windows
+    # around it, so the tracker bends with the music instead of holding the median (0.1.4)
+    local_period = _local_period(strong, len(oe)) if bpm > 0 and len(strong) >= 2 else None
+    bf = _beats(oe, local_period if local_period is not None else period,
+                tight=60 if local_period is not None else 100)
     beats: list = _refine(y, bf / FPS).round(3).tolist() if len(bf) else []
 
     bars: list = []
@@ -492,13 +556,32 @@ class Mix:
         if effects is not None:
             changes["effects"] = tuple(dsp.chain(effects))
         if automation is not None:
-            ts, dbs = automation
-            if len(ts) != len(dbs) or not len(ts) or any(b < a for a, b in zip(ts, ts[1:])):
+            from . import _keys
+            if not (isinstance(automation, (list, tuple)) and len(automation) == 2):
                 raise ValueError("automation is (times, gains in dB): the same number of each, times in order")
-            changes["automation"] = (tuple(float(v) for v in ts), tuple(float(v) for v in dbs))   # hashable
+            ts, dbs = automation
+            try:
+                ts = _keys.times("automation", list(ts), list(dbs), 1e6, max_keys=10000, noun="gains in dB")
+            except ValueError as e:
+                raise ValueError(f"automation is (times, gains in dB): the same number of each, times in order ({e})") from None
+            changes["automation"] = (tuple(ts), tuple(float(v) for v in dbs))   # hashable
         t = replace(t, **changes)                       # type: ignore[arg-type]
         self.tracks[name] = t
         return t
+
+    def removed(self, track: str):
+        """What `track`'s effects take away (0.1.4): its sound before them minus after, to listen to (a
+        `dsp.Removed`, written with `.plan(path)`), with how much went and where."""
+        from . import dsp
+        if track not in self.tracks:
+            raise ValueError(f"no track called {track!r}; tracks are {', '.join(self.tracks) or 'none yet'}")
+        x = self._buffers.get(track)
+        if x is None:
+            x = np.zeros((self.n, self.layout.n), np.float32)
+        fx = list(self.tracks[track].effects)
+        if not fx:
+            return dsp.Removed(np.zeros_like(x), self.sr, 0.0, [], f"{track} (no effects)")
+        return dsp.removed(x, fx, self.sr, what=f"the {track} track's effects")
 
     def bus_effects(self, name: str, effects) -> tuple:
         """Effects on bus `name` (a reverb shared by every effects track, a compressor on the dialogue), run after
@@ -694,7 +777,23 @@ class Mix:
                 notes.append(Note("the mix is silent; no loudness gain applied", "mix.silent"))
             else:
                 gain = target_lufs - L["integrated_lufs"]
-        pk = 20 * np.log10(max(float(true_peaks(x).max()), 1e-9)) + gain
+        raw_pk = 20 * np.log10(max(float(true_peaks(x).max()), 1e-9))
+        kept = None
+        if target_lufs is not None and gain > 0 and L["integrated_lufs"] is not None:
+            # dynamics kept (0.1.4): a wide-ranging film or a live hall is raised only as far as its own peaks allow,
+            # never limited to reach a platform's level, unless the theme says dynamics="platform"
+            dyn = get().dynamics
+            lra = L.get("range_lu") or 0.0
+            live = "audience" in self._buffers and "audience" in self._playing()
+            wide = lra >= 15 and self.duration_s >= 20      # a range measured on a few seconds is mostly fades
+            if dyn == "keep" or (dyn == "auto" and (wide or live)):
+                room = ceiling_db - raw_pk       # may be below 0: lowered to fit, never limited
+                if room < gain - 0.5:
+                    why = ('dynamics="keep"' if dyn == "keep" else
+                           f"its loudness range is {lra:.0f} LU" if wide else "it is a live hall")
+                    kept = (why, gain, gain - room, lra)
+                    gain = room
+        pk = raw_pk + gain
         if pk > ceiling_db:
             most = get().max_limit_db
             over = pk - ceiling_db
@@ -722,14 +821,22 @@ class Mix:
         got = L["integrated_lufs"]
         # measured after the limiter, which takes loudness away with the peaks (review finding 11)
         goal = None if target_lufs is None else float(target_lufs)
-        if goal is not None and got is not None and got < goal - 0.5:
+        if kept is not None and got is not None and goal is not None:
+            why, wanted, attacks_db, lra = kept
+            notes.append(Note(f"kept the dynamics ({why}): {got:.1f} LUFS, not {goal:.0f}. Reaching {goal:.0f} LUFS "
+                              f"would have raised the soft passages {wanted:.1f} dB and limited the attacks by "
+                              f'{attacks_db:.1f} dB; set dynamics="platform" in the theme to push it',
+                              "mix.dynamics", lufs=round(got, 2), target=goal, attacks_db=round(attacks_db, 2),
+                              range_lu=round(lra, 1)))
+        elif goal is not None and got is not None and got < goal - 0.5:
             notes = without(notes, "mix.held")                  # the fold-down's note stays
             notes.append(Note(f"{got:.1f} LUFS, {goal - got:.1f} dB below the target of {goal:.0f} LUFS: "
                               f"the peaks allow no more (QA 3.1 expects within 1 dB, or this note)", "mix.quiet",
                               lufs=round(got, 2), target=goal))
-        k = np.float32(10 ** (gain / 20))
-        stems = {b: st * k for b, st in stems.items()}  # at the mix's gain; the limiter acts on the sum alone
-        return MixResult(x, self.sr, L, gain, notes, pd.DataFrame(self.events), layout=out.name, stems=stems)
+        # the stems keep the mix's gain but are scaled only when read or written (0.1.4): no second copy of every
+        # stem is held; the limiter acts on the sum alone
+        return MixResult(x, self.sr, L, gain, notes, pd.DataFrame(self.events), layout=out.name, stems=stems,
+                         stem_gain_db=gain)
 
 
 def _max_filter(r: np.ndarray, width: int) -> np.ndarray:
@@ -814,10 +921,17 @@ class MixResult(Result):
     kind = "mix"
 
     def __init__(self, audio_: np.ndarray, sr: int, loudness: dict, gain_db: float, notes: list[str],
-                 events: pd.DataFrame, layout: str = "stereo", stems: dict[str, np.ndarray] | None = None):
+                 events: pd.DataFrame, layout: str = "stereo", stems: dict[str, np.ndarray] | None = None,
+                 stem_gain_db: float = 0.0):
         self.audio, self.sr, self.loudness, self.gain_db, self.notes, self.events = audio_, sr, loudness, gain_db, notes, events
         self.layout = layout
-        self.stems = stems or {}
+        self._stems, self._stem_k = stems or {}, np.float32(10 ** (stem_gain_db / 20))
+
+    @property
+    def stems(self) -> dict[str, np.ndarray]:
+        """Each bus as the mix heard it, at the mix's loudness gain (scaled on reading: only the unscaled stems are
+        kept)."""
+        return {b: st * self._stem_k for b, st in self._stems.items()} if self._stem_k != 1 else dict(self._stems)
 
     def write_plan(self, path, *, bits: int = 24, overwrite: bool = False, codec: str | None = None):
         """A plan to write the mix in its layout, the format chosen by the name (audio.write_plan): .wav, .aif,
@@ -848,11 +962,11 @@ class MixResult(Result):
         from pathlib import Path
 
         from .plan import Plan
-        if not self.stems:
+        if not self._stems:
             raise ValueError("this mix has no stems: place clips on tracks first")
         folder = Path(folder).expanduser()
-        plans = [audio.write_plan(st, folder / f"{_safe(b)}{suffix}", sr=self.sr, bits=bits, overwrite=overwrite)
-                 for b, st in self.stems.items()]
+        plans = [audio.write_plan(st * self._stem_k, folder / f"{_safe(b)}{suffix}", sr=self.sr, bits=bits,
+                                  overwrite=overwrite) for b, st in self._stems.items()]
         return Plan(f"write {len(plans)} stems", overwrite=overwrite, steps=[s for p in plans for s in p.steps])
 
     def _fields(self) -> dict:

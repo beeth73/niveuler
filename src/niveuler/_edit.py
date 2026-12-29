@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import difflib
 from dataclasses import replace as _replace
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -97,6 +98,22 @@ def commit(tl, new_shots: list, origins: list, words: str, kind: str, **data) ->
             continue
         cues.append(_replace(c, at=at))
 
+    layers = []
+    for x in tl.layers:                                 # a layer stays on the picture it began on
+        at = remap(x.at)
+        if at is None:
+            dropped.append(f"the layer {Path(x.source).name} at {x.at:.2f} s began on removed picture")
+            continue
+        layers.append(_replace(x, at=at))
+
+    songs = []
+    for s in tl.songs:                                  # further songs come in on the picture they came in on
+        at = remap(s.at)
+        if at is None or at <= 0:
+            dropped.append(f"the song {Path(s.source).name} came in at {s.at:.2f} s, on removed picture")
+            continue
+        songs.append(_replace(s, at=at))
+
     voices, captions = [], []
     for v in tl.voices:
         at = remap(v.at)
@@ -132,6 +149,8 @@ def commit(tl, new_shots: list, origins: list, words: str, kind: str, **data) ->
     moved_cuts = [round(t, 6) for t in tl.cuts()] != [round(t, 6) for t in _starts(new_shots)[1:]]
     tl.shots, tl.titles, tl.cues, tl.voices, tl.captions = new_shots, titles, cues, voices, captions
     tl.levels, tl.dissolves, tl.mixed = levels, dissolves, None
+    tl.songs = sorted(songs, key=lambda s: s.at)
+    tl.layers = layers
     tl.edits.append(Note(words, kind, **data))
     del tl.edits[:-1000]
     for d in dropped:
@@ -244,9 +263,18 @@ def _made(tl, source, **add) -> Any:
     before = list(tl.shots)
     try:
         tl.add(source, **add)
-        return tl.shots[-1]
+        return next(s for s in tl.shots if all(s is not b for b in before))
     finally:
         tl.shots[:] = before
+
+
+def before_the_end(tl) -> int:
+    """Where a shot added at "the end" goes: before the ending's black and the disclosure card, which stay last
+    (a shot added after tl.end() or tl.disclose() came after them; found in review)."""
+    j = len(tl.shots)
+    while j and tl.shots[j - 1].id in ("ending", "disclosure"):
+        j -= 1
+    return j
 
 
 def replace(tl, shot, source, *, start: float = 0.0, seconds: float | None = None, **add) -> None:
@@ -264,8 +292,12 @@ def replace(tl, shot, source, *, start: float = 0.0, seconds: float | None = Non
 
 
 def insert(tl, source, *, before: int | None = None, **add) -> None:
-    j = len(tl.shots) if before is None else shot_number(tl, before, "before")
-    made = _made(tl, source, **add)
+    j = before_the_end(tl) if before is None else shot_number(tl, before, "before")
+    put(tl, _made(tl, source, **add), j)
+
+
+def put(tl, made, j: int) -> None:
+    """Put a made shot in the cut as shot j + 1; the shots after it move along."""
     new = tl.shots[:j] + [made] + tl.shots[j:]
     origins = [(k, 0.0) for k in range(j)] + [None] + [(k, 0.0) for k in range(j, len(tl.shots))]
     commit(tl, new, origins, f"inserted {name(made)} as shot {j + 1}", "edit.insert", shot=j + 1, id=made.id)
@@ -408,3 +440,89 @@ class Diff(Result):
     def _fields(self) -> dict:
         return {"shots": list(self.shots), "seconds": [round(x, 6) for x in self.seconds],
                 "changes": self.table.to_dict(orient="records")}
+
+
+KOMA = __import__("re").compile(r"(-)?(\d+)\+(\d+)")
+
+
+def _koma(koma, sheet: int) -> Fraction:
+    """Seconds+koma ("1+12": a second and twelve koma) or a koma count, as exact seconds at the sheet's rate."""
+    if isinstance(koma, bool):
+        raise ValueError("koma is a count of koma, or seconds+koma such as \"1+12\"")
+    if isinstance(koma, int):
+        return Fraction(koma, sheet)
+    m = KOMA.fullmatch(str(koma).strip()) if isinstance(koma, str) else None
+    if not m:
+        raise ValueError(f"koma is a count of koma, or seconds+koma such as \"1+12\", not {koma!r}")
+    sec, k = int(m.group(2)), int(m.group(3))
+    if k >= sheet:
+        raise ValueError(f"{koma}: a second holds {sheet} koma at this sheet's rate, so the koma run 0 to {sheet - 1}")
+    return Fraction(sec * sheet + k, sheet) * (-1 if m.group(1) else 1)
+
+
+def cut_frames(tl) -> list[int]:
+    """Each cut as a whole frame of the film at its exact rate (cut 1 first)."""
+    from . import timecode
+    fps = timecode.rate(tl.fps).fps
+    out, t = [], Fraction(0)
+    for s in tl.shots[:-1]:
+        t += Fraction(s.seconds).limit_denominator(10 ** 6)
+        out.append(round(t * fps))
+    return out
+
+
+def nudge(tl, cut: int, *, frames: int | None = None, koma=None, sheet: int = 24) -> None:
+    """Move cut `cut` by whole frames (or by seconds+koma at a sheet's rate), as a roll: the shot before it grows
+    by what the shot after it gives up, so nothing else moves and the film keeps its length. The left shot's new
+    length is a whole number of frames of the film's rate; the right one takes exactly what is left of the two."""
+    from . import timecode
+    n = len(tl.shots)
+    if isinstance(cut, bool) or not isinstance(cut, int) or not 1 <= cut < n:
+        raise ValueError(f"there is no cut {cut!r}: cuts are 1 to {n - 1}" if n > 1 else "a cut needs two shots")
+    if (frames is None) == (koma is None):
+        raise ValueError("give frames= or koma=, one of them")
+    if isinstance(sheet, bool) or not isinstance(sheet, int) or not 1 <= sheet <= 120:
+        raise ValueError("sheet is the timesheet's koma a second, 24 for most animation")
+    fps = timecode.rate(tl.fps).fps
+    said = ""
+    if koma is not None:
+        exact = _koma(koma, sheet) * fps
+        frames = round(exact)
+        said = f"{koma} koma at {sheet} a second"
+        if exact != frames:
+            tl._note(Note(f"{said} is {float(exact):.2f} frames at {float(fps):g} fps; the cut moves {frames}, the "
+                          f"nearest whole frame", "edit.koma_rounded", koma=str(koma), frames=frames))
+    if isinstance(frames, bool) or not isinstance(frames, int):
+        raise ValueError(f"frames is a whole number, not {frames!r}")
+    if frames == 0:
+        return
+    cuts = cut_frames(tl)
+    a = cuts[cut - 2] if cut >= 2 else 0
+    c = cuts[cut - 1] + frames
+    b = cuts[cut] if cut < n - 1 else round(Fraction(tl.duration).limit_denominator(10 ** 6) * fps)
+    if c - a < 2 or b - c < 2:
+        raise ValueError(f"moving cut {cut} by {frames} frames leaves shot {cut if c - a < 2 else cut + 1} under two "
+                         f"frames")
+    left, right = tl.shots[cut - 1], tl.shots[cut]
+    # the cut lands on frame c of the film: the left shot starts where the shots before it really end, which after a
+    # snap is seldom a whole frame (taking it as frame a left the cut between frames; found in review)
+    start = sum((Fraction(s.seconds).limit_denominator(10 ** 6) for s in tl.shots[:cut - 1]), Fraction(0))
+    new_left = float(Fraction(c) / fps - start)
+    # what is left of the two real lengths, not of rounded frames, or the film changes length (audit, 0.1.4)
+    new_right = left.seconds + right.seconds - new_left
+    give = new_left - left.seconds                     # what the right-hand shot gives up off its head
+    if not right.still and right.start + give < -EPS:
+        raise ValueError(f"shot {cut + 1} starts {right.start:.2f} s into {name(right)}: the cut can move at most "
+                         f"{int(right.start * fps)} frames earlier")
+    if not left.still and give > tl._room(left) + EPS:
+        raise ValueError(f"{name(left)} has {tl._room(left):.2f} s after shot {cut}: the cut can move at most "
+                         f"{int(tl._room(left) * fps)} frames later")
+    new = list(tl.shots)
+    new[cut - 1] = _replace(left, seconds=new_left)
+    new[cut] = _replace(right, seconds=new_right, start=right.start if right.still else max(0.0, right.start + give))
+    origins: list = [(k, 0.0) for k in range(n)]
+    origins[cut] = (cut, 0.0 if right.still else give)
+    if cut in tl.dissolves:                            # a dissolve stays centred on the cut, inside both shots
+        tl.dissolves[cut] = round(min(tl.dissolves[cut], 0.4 * new_left, 0.4 * new_right), 3)
+    commit(tl, new, origins, f"nudged cut {cut} by {frames:+d} frame(s){f' ({said})' if said else ''}",
+           "edit.nudge", cut=cut, frames=frames, koma=None if koma is None else str(koma))

@@ -14,8 +14,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from . import _codec, _color, _ff, audio, grade, text
-from .notes import of, without
+from . import _codec, _color, _ff, _shotcache, audio, grade, text
+from .notes import Note, of, without
 from .plan import Plan, Step
 from .theme import get
 
@@ -63,14 +63,15 @@ def _fitted_still(source, W: int, H: int, fit: str, trim: bool = False) -> Path:
     try:
         with Image.open(src) as f:
             from PIL import ImageOps
+            upright = f.getexif().get(274, 1) in (0, 1)   # no EXIF turn to make
             im: Image.Image = _color.to_srgb(ImageOps.exif_transpose(f))
             box = _border_box(im) if trim else None
             if box:
                 im = im.crop(box)
             w, h_ = im.size
             r = (max if fit == "cover" else min)(W / w, H / h_)
-            if r >= 1 and not box:
-                return Path(src)                   # already no bigger than the frame
+            if r >= 1 and not box and upright:
+                return Path(src)                   # already no bigger than the frame, and the right way up
             r = min(r, 1.0)
             im = im.convert("RGBA" if "A" in im.getbands() else "RGB").resize(
                 (max(1, round(w * r)), max(1, round(h_ * r))), Image.Resampling.LANCZOS)
@@ -183,7 +184,6 @@ def build_bus(tl):
                   source=v.source, track="dialogue")
         spans += [(v.at + a, v.at + b) for a, b in speaking(x, mix.sr)]
     if tl.music:
-        x = audio.read(tl.music.source, start=tl.music.start, dur=tl.duration)
         curve = None
         if spans:   # the song eases down under each voice and back up after it
             merged: list = []
@@ -198,10 +198,39 @@ def build_bus(tl):
                 ts += [max(ts[-1], a - r), max(ts[-1], a), b, b + r]
                 dbs += [0.0, th.duck_db, th.duck_db, 0.0]
             curve = (ts, dbs)
-        mix.place(x, 0.0, gain_db=tl.music.gain_db, fade_out=min(th.song_fade, tl.duration / 4), curve=curve,
-                  label=Path(tl.music.source).name, track="music")
+        # the main song, then each further song (0.1.4): each plays until the next has crossfaded in
+        songs = [tl.music, *[s for s in tl.songs if s.at < tl.duration]]
+        for s in tl.songs:
+            if s.at >= tl.duration:
+                tl.notes.append(f"the song {Path(s.source).name} comes in at {s.at:.2f} s, after the cut ends; left out")
+        first_lufs = None
+        for i, s in enumerate(songs):
+            nxt = songs[i + 1] if i + 1 < len(songs) else None
+            begin = 0.0 if i == 0 else s.at
+            end = min(tl.duration, nxt.at + nxt.fade) if nxt else tl.duration
+            x = audio.read(s.source, start=s.start, dur=max(0.01, end - begin))
+            if len(x) / audio.SR < end - begin - 0.05:
+                tl.notes.append(f"the song {Path(s.source).name} runs out {end - begin - len(x) / audio.SR:.1f} s "
+                                f"before {'the next song' if nxt else 'the end of the cut'}")
+            gain = s.gain_db
+            if len(x) > audio.SR:                   # each further song at the first one's loudness (Gene, 0.1.4)
+                lufs = audio.loudness(x)["integrated_lufs"]
+                if i == 0:
+                    first_lufs = lufs
+                elif getattr(s, "match", True) and lufs is not None and first_lufs is not None:
+                    lift = max(-12.0, min(12.0, first_lufs - lufs))
+                    gain += lift
+                    if abs(lift) >= 0.5:
+                        tl.notes.append(f"the song {Path(s.source).name} {'brought up' if lift > 0 else 'taken down'} "
+                                        f"{abs(lift):.1f} dB to the first song's loudness ({first_lufs:.1f} LUFS); "
+                                        f"song(..., match=False) leaves it as recorded")
+            out = nxt.fade if nxt else min(th.song_fade, tl.duration / 4)
+            own = None if curve is None else ([c - begin for c in curve[0]], curve[1])
+            mix.place(x, begin, gain_db=gain, fade_in=s.fade if i else 0.0, fade_out=out, curve=own,
+                      label=Path(s.source).name, track="music")
     for c in tl.cues:                                        # sound effects on the cut (0.1.3)
-        pan = c.pan if c.pan is None or isinstance(c.pan, (int, float, str)) else (c.pan[0], c.pan[1])
+        pan = c.pan if c.pan is not None else tl.tracks.get(c.track, {}).get("pan")   # the track's place (0.1.4)
+        pan = pan if pan is None or isinstance(pan, (int, float, str)) else (pan[0], pan[1])
         from ._probe import av_fields
         own = av_fields(Path(c.source)).get("channels") or 2
         x = audio.read(c.source, sr=mix.sr, dur=None if c.seconds is None else c.offset + c.seconds,
@@ -213,7 +242,7 @@ def build_bus(tl):
                             f"end of the cut and is cut off; move it earlier, shorten it (seconds=) or lengthen the cut")
         try:
             mix.place(x, c.at - c.offset, gain_db=c.gain_db, fade_out=0.05, label=Path(c.source).stem,
-                      source=c.credit or c.source, licence=c.licence, track="effects", pan=pan)
+                      source=c.credit or c.source, licence=c.licence, track=c.track, pan=pan)
         except ValueError:
             tl.notes.append(f"the sound {Path(c.source).name} at {c.at:.2f} s falls outside the cut; left out")
     fx = {k: list(v) for k, v in (("dialogue", get().dialogue_effects), ("music", get().music_effects)) if v}
@@ -224,6 +253,8 @@ def build_bus(tl):
     for track, (ts, gs) in tl.levels.items():                # volume automation on the cut's tracks (0.1.3)
         if track in mix.tracks:
             mix.track(track, automation=(ts, gs))
+    for track, s in tl.tracks.items():                       # each track's volume, mute, solo and bus (0.1.4)
+        mix.track(track, gain_db=s.get("gain_db"), mute=s.get("mute"), solo=s.get("solo"), bus=s.get("bus"))
     if tl.ambience:                                          # a room in the rear speakers (0.1.3)
         a = tl.ambience
         if not mix.room(a["level_db"], room=a["room"], tracks=a["tracks"]):
@@ -256,6 +287,9 @@ def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
     out = Path(output).expanduser().resolve()
     if out.suffix.lower() in audio.OUT_FORMATS:          # the cut's sound alone: a mix to hand on (0.1.3)
         return _sound_only(tl, out, overwrite)
+    if out.suffix.lower() in (".otio", ".edl"):          # an editor's timeline, not a film (found making the Indo-Gothic film)
+        raise ValueError(f"an editor's timeline is written by tl.to_{out.suffix[1:].lower()}({out.name!r}), "
+                         "pointing at the original files; plan() and export() write films")
     if out.suffix.lower() not in (".mov", ".mp4", ".m4v", ".mkv", ".webm", ".gif", ".webp"):   # refused when planning (0.1.1)
         raise ValueError(f"a cut is written to .mp4, .mov (ProRes master), .mkv (lossless), .webm, .gif or .webp, or "
                          f"its sound alone to {', '.join(audio.OUT_FORMATS)}; not "
@@ -319,10 +353,13 @@ def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
             else:
                 shape = f"scale={W}:{H}:force_original_aspect_ratio=decrease:{_color.to709()},pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:black"
             if s.still and get().still_motion == "push":
-                # a slow push-in: the fitted frame grows 6% over the shot and is cropped back to W x H. The whole
-                # picture is resampled every frame, so it moves smoothly, without zoompan's whole-pixel steps
-                z = f"(1+0.06*t/{length:.4f})"
-                shape += (f",scale=w='trunc({W}*{z}/2)*2':h='trunc({H}*{z}/2)*2':eval=frame,crop={W}:{H}")
+                # a slow push-in: the frame grows 6% over the shot, resampled every frame from a corner-to-corner
+                # map, so it moves by fractions of a pixel. Scaled to whole even sizes and cropped, it stepped 2
+                # pixels every few frames: a judder on fine engraving, and a step beside a cut read as a flash
+                # (Indo-Gothic film, 0.1.4)
+                e = f"(1-1/(1+0.06*in/{max(1.0, length * float(fr)):.4f}))/2"
+                shape += (f",perspective=x0='W*{e}':y0='H*{e}':x1='W-W*{e}':y1='H*{e}':x2='W*{e}':y2='H-H*{e}':"
+                          f"x3='W-W*{e}':y3='H-H*{e}':interpolation=cubic:eval=frame")
             if s.lut:                                   # the shot's own LUT first, on the source as it is (0.1.3)
                 shape = f"{grade.lut_filter(grade.shot_lut(s.lut))},{shape}"
             hold = ""
@@ -347,20 +384,38 @@ def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
 
     # long cuts are rendered in pieces (split only at hard cuts) so only a few inputs are open at once:
     # 40 shots in one graph peaked at 3.6 GB, in the kept pieces of 12 at 1.7 GB (T11). Pieces are lossless: still one lossy encode.
+    # A piece ends where a shot of its own says it may (after at least a third of PIECE shots, at most PIECE), so an
+    # inserted or removed shot moves only the pieces round it and the rest come from the shot cache (0.1.4)
     pieces, lo = [], 0
-    size = n if n <= ONE_GRAPH else PIECE
+    least = max(1, PIECE // 3)
+    may_end = [_shotcache.boundary(Path(s.source).name, s.start, s.seconds, s.still, least) for s in tl.shots] \
+        if n > ONE_GRAPH else []
     while lo < n:
-        hi = min(n, lo + size)
+        if n <= ONE_GRAPH:
+            hi = n
+        else:
+            hi = lo + 1
+            while hi < n and hi - lo < PIECE and not (hi - lo >= least and may_end[hi - 1] and not tl.dissolves.get(hi)):
+                hi += 1
         while hi < n and hi > lo + 1 and tl.dissolves.get(hi):    # never split inside a dissolve
             hi -= 1
         pieces.append((lo, hi))
         lo = hi
+    use_cache = len(pieces) > 1 and get().shot_cache and not draft
     if len(pieces) == 1:
         inputs, graph = picture(0, n)
     else:
         inputs = ["-f", "concat", "-safe", "0", "-i", "@PIECES@"]
         graph = [f"[0:v]setpts=PTS-STARTPTS,{tb}[base]"]
     last, k = "base", (n if len(pieces) == 1 else 1)
+    from . import _layers
+    for j, lay in enumerate(tl.layers):               # picture layers, bottom first, graded with the picture (0.1.4)
+        if lay.at >= tl.duration:
+            continue
+        lins, lg, last = _layers.graph(lay, j, k, last, (W, H), R, float(fr), tl.duration)
+        inputs += lins
+        graph += lg
+        k += 1
     look, shape_bars = tl._grading()
     bar_notes = []
     if shape_bars:
@@ -379,7 +434,7 @@ def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
             steps += [grade.lut_filter(look.cube_file()), "scale=out_color_matrix=bt709:out_range=tv,format=yuv444p"]
         if shape_bars:
             steps.append(grade.letterbox_filter((W, H), shape_bars))
-        graph.append(f"[base]{','.join(steps)},{_color.TAG_FRAMES}[graded]")
+        graph.append(f"[{last}]{','.join(steps)},{_color.TAG_FRAMES}[graded]")
         last = "graded"
     cards = []
     titles, title_notes = tl._fitted_titles()
@@ -420,25 +475,58 @@ def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
     tl.notes = list(getattr(tl, "_kept", [])) + ([ends[1]] if ends else []) + [f"shot {j} shows the same picture as shot {i} ({Path(tl.shots[j - 1].source).name} and "
                   f"{Path(tl.shots[i - 1].source).name})" for i, j in tl.repeats()] + title_notes
     tl.notes += bar_notes
-    tl.notes = list(dict.fromkeys(tl.notes))   # a note kept while building and found again here is said once
+    tl.notes += _layers.notes(tl.layers, tl.size, tl.duration) + _layers.placement_notes(tl, tl.size)
+    if tl.disclosure is not None and not any(s.id == "disclosure" for s in tl.shots):
+        # the card itself taken out (remove, or an agent's cut without it) while its lines still matched (review)
+        tl.notes.append(Note("the end card from tl.disclose() is no longer in the cut, though this cut has made "
+                             "material to declare: call tl.disclose() again", "disclose.missing"))
+    elif tl.disclosure is not None and tl._not_filmed(tl.disclosure["extra"]) != tl.disclosure["lines"]:
+        tl.notes.append(Note("the cut has changed since tl.disclose(): its end card no longer lists everything "
+                             "made; call tl.disclose() again", "disclose.stale"))
+    elif tl.disclosure is None and tl._not_filmed():
+        tl.notes.append(Note("this cut has made sounds or picture layers and no end card saying so: "
+                             "tl.disclose() adds one", "disclose.missing"))
+    tl.notes[:] = list(dict.fromkeys(tl.notes))   # a note kept while building and found again here is said once;
+    # in place, so what tl.accept held back a line above stays in tl.silenced (audit, 0.1.4: it had vanished)
     plan = Plan(f"render a {tl.duration:.1f} s cut of {n} shots to {out.name}", overwrite=overwrite)
 
     def run():
         with tempfile.TemporaryDirectory(prefix="niveuler-cut-") as tmp:
             ins = list(inputs)
             if len(pieces) > 1:
-                files = []
+                files, reused = [], []
                 for q, (a, b) in enumerate(pieces):
                     pin, pg = picture(a, b)
-                    seg = Path(tmp) / f"piece{q:03d}.mkv"
                     dur = starts[b] - starts[a] if b < n else tl.duration - starts[a]
-                    r = _ff.run(["ffmpeg", "-v", "error", "-nostdin", "-y", *pin, "-filter_complex", ";".join(pg),
-                                 "-map", "[base]", "-c:v", "ffv1", "-level", "3", "-slices", "24", "-threads", "0", "-pix_fmt", "yuv444p",
-                                 "-r", R, "-t", f"{dur:.4f}", "-an", str(seg)], capture_output=True, text=True,
-                                timeout=time_limit(dur))
-                    if r.returncode != 0:
-                        raise RuntimeError(f"FFmpeg could not render shots {a + 1} to {b}: {r.stderr.strip()[-400:]}")
+                    settings = ["-map", "[base]", "-c:v", "ffv1", "-level", "3", "-slices", "24", "-threads", "0",
+                                "-pix_fmt", "yuv444p", "-r", R, "-t", f"{dur:.4f}", "-an"]
+                    key = _shotcache.fingerprint(pin, pg, settings) if use_cache else ""
+                    kept = _shotcache.find(key) if use_cache else None
+                    if kept is not None:                 # rendered before from the very same command (0.1.4)
+                        files.append(kept)
+                        reused.append((a, b))
+                        continue
+                    if use_cache:
+                        seg, final = _shotcache.slot(key)
+                    else:
+                        seg = Path(tmp) / f"piece{q:03d}.mkv"
+                    try:
+                        r = _ff.run(["ffmpeg", "-v", "error", "-nostdin", "-y", *pin, "-filter_complex", ";".join(pg),
+                                     *settings, str(seg)], capture_output=True, text=True, timeout=time_limit(dur))
+                        if r.returncode != 0:
+                            raise RuntimeError(f"FFmpeg could not render shots {a + 1} to {b}: {r.stderr.strip()[-400:]}")
+                        if use_cache:
+                            seg = _shotcache.keep(seg, final)
+                    except BaseException:
+                        if use_cache:
+                            seg.unlink(missing_ok=True)
+                        raise
                     files.append(seg)
+                if reused:
+                    shots = sum(b - a for a, b in reused)
+                    tl.notes.append(Note(f"{shots} of {n} shots came from the shot cache ({len(reused)} of "
+                                         f"{len(pieces)} pieces); nl.set_theme(shot_cache=False) renders every one "
+                                         f"again", "render.shot_cache", shots=shots, of=n, pieces=len(reused)))
                 lst = Path(tmp) / "pieces.txt"
                 lst.write_text(_ff.concat_list(files), encoding="utf-8")
                 ins[ins.index("@PIECES@")] = str(lst)
@@ -483,12 +571,14 @@ def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
                     part.unlink(missing_ok=True)
                     raise
             part.replace(out)
+            if use_cache and len(pieces) > 1:
+                _shotcache.trim(keep=files)          # only now: the film no longer reads its pieces
         if draft:
             tl.notes.append(f"a draft at {W}x{H}, encoded fast and not checked: render without draft=True for the "
                             f"film itself")
             return
         plan.check = tl.check(out)   # the finished file, judged like any film
-        said = bool(of(tl.notes, "mix.quiet"))                  # the mixer already explained a quiet film
+        said = bool(of(tl.notes, "mix.quiet", "mix.dynamics"))  # the mixer already explained a quiet film
         for r in plan.check.problems.itertuples():
             if r.kind == "loudness" and said:
                 continue
@@ -598,9 +688,7 @@ def _aac_true_peak(path: Path) -> float | None:
     """The finished file's true peak in dBTP, measured on its decoded sound as the critic measures it."""
     r = _ff.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(path), "-map", "0:a:0", "-af", "ebur128=peak=true",
                  "-f", "null", "-"], capture_output=True, text=True)
-    import re
-    m = re.findall(r"Peak:\s+(-?[\d.]+|-inf)", r.stderr[r.stderr.rfind("Summary:"):])
-    return None if not m or m[-1] == "-inf" else float(m[-1])
+    return _ff.ebur128(r.stderr, silence_as_none=False)["Peak"]
 
 
 def _hold_aac_peaks(tl, part: Path, wav: Path, *, venc_copy: list[str], remix=None, mixed_at: float | None = None,

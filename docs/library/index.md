@@ -36,6 +36,7 @@ scoring
 theme
 grade
 effects
+scene
 text
 fonts
 terminal

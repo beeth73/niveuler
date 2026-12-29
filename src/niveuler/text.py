@@ -19,6 +19,7 @@ installed font raises MissingFont naming the script, instead of drawing empty bo
 """
 from __future__ import annotations
 
+import functools
 import hashlib
 import os
 import unicodedata
@@ -33,7 +34,7 @@ from . import _color, _ff, cache, config, fonts
 if TYPE_CHECKING:
     import pandas as pd
 from .plan import Plan, Step
-from .theme import pick
+from .theme import get, pick
 
 RTL = {"ARABIC", "HEBREW", "SYRIAC", "THAANA", "NKO", "ADLAM"}
 CAN_SHAPE = features.check("raqm") and os.environ.get("NIVEULER_NO_SHAPING") != "1"  # the variable simulates a machine without FriBiDi
@@ -82,7 +83,8 @@ def _missing(seg: str) -> MissingFont:
 
 
 def _draw_run(seg: str, face: fonts.Face, size: int, color, language: str | None) -> tuple[Image.Image, int]:
-    """One stretch in one face, cropped to its advance and the face's ascent + descent, and its ascent
+    """One stretch in one face, cropped to its advance and the face's ascent + descent (or its ink, if that is
+    larger), and its ascent
     (pixels from the top to the baseline), so stretches in different faces can share one baseline."""
     f = _font(face, size)
     kw: dict[str, Any] = {}
@@ -92,16 +94,20 @@ def _draw_run(seg: str, face: fonts.Face, size: int, color, language: str | None
             kw["language"] = language
     adv = f.getlength(seg, **kw)
     asc, desc = f.getmetrics()
-    w, h = max(1, int(np.ceil(adv)) + 2), asc + desc
+    # marks may reach past the face's ascent and descent (Devanagari's i-matra loop and chandra, stacked Vietnamese
+    # or Thai marks): the canvas grows to the ink, or they were sliced off flat at the ascent line
+    x0, y0, x1, y1 = f.getbbox(seg, **kw) if seg.strip() else (0, 0, 0, 0)
+    left, top = max(0, -x0), max(0, -y0)
+    w, h = max(1, int(np.ceil(adv)) + 2, x1 + 2) + left, max(asc + desc, y1) + top
     im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     if face.color:
-        d.text((0, 0), seg, font=f, embedded_color=True, **kw)
+        d.text((left, top), seg, font=f, embedded_color=True, **kw)
         k = size / f.size
         im = im.resize((max(1, round(w * k)), max(1, round(h * k))), Image.Resampling.LANCZOS)
-        return im, round(asc * k)
-    d.text((0, 0), seg, font=f, fill=_rgba(color), **kw)
-    return im, asc
+        return im, round((asc + top) * k)
+    d.text((left, top), seg, font=f, fill=_rgba(color), **kw)
+    return im, asc + top
 
 
 NEEDS_SHAPING = {"DEVANAGARI", "BENGALI", "GURMUKHI", "GUJARATI", "ORIYA", "TAMIL", "TELUGU", "KANNADA",
@@ -514,3 +520,23 @@ def burn_plan(video, subtitles, output, *, size: int | None = None, language: st
     plan.steps.append(Step(f"draw {len(cues)} cues ({size} px, outlined), encode once to {out.suffix}", [str(out)],
                            est_seconds=info["dur"] * 0.6, run=run))
     return plan
+
+
+def title_box(words: str, frame: tuple[int, int], options) -> tuple[int, int, int, int] | None:
+    """Where a title's ink falls in the frame, (x0, y0, x1, y1), or None for an empty card (0.1.4: the critic asked
+    this by drawing the card again for every layer it checked; now each title is drawn once and remembered, per theme,
+    since safe_area, position, font and more move the ink; audit, 0.1.4)."""
+    key = tuple(sorted(dict(options).items(), key=lambda kv: kv[0]))
+    try:
+        hash(key)
+    except TypeError:                                       # an option given as a list: drawn, not remembered
+        return _title_box.__wrapped__(words, tuple(frame), key, None)
+    return _title_box(words, tuple(frame), key, repr(get()))   # the whole theme: no field can be missed
+
+
+@functools.lru_cache(maxsize=256)
+def _title_box(words, frame, options, _theme):
+    import numpy as np
+    a = np.asarray(card(words, frame=frame, **dict(options)))[..., 3]
+    ys, xs = np.nonzero(a > 32)
+    return None if not len(xs) else (int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1)

@@ -45,9 +45,9 @@ def test_relative_and_posix_urls(tmp_path):
 
 
 @pytest.mark.skipif(config.os.name == "nt", reason="Windows reads another computer's share as a path")
-def test_another_computers_share_is_not_taken_for_a_local_file():
+def test_another_computers_share_is_not_taken_for_a_local_file(tmp_path):
     clip = {"media_reference": {"OTIO_SCHEMA": "ExternalReference.1", "target_url": "file://server/share/x.jpg"}}
-    assert _otio._url(clip) is None                           # was /share/x.jpg, a different file
+    assert _otio._url(clip, tmp_path) is None                 # was /share/x.jpg, a different file
 
 
 def test_text_is_written_byte_for_byte_where_text_mode_would_change_the_line_endings(tmp_path, monkeypatch):

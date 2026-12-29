@@ -98,6 +98,26 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
     if music is not None:
         music.start = _num("song start", music.start, 0.0, MAX_AT)
         music.gain_db = _num("song gain_db", music.gain_db, -60.0, 24.0)
+    raw_songs = d.get("songs", [])
+    if not isinstance(raw_songs, list) or len(raw_songs) > 100:
+        raise ValueError("songs must be a list of at most 100")
+    if raw_songs and music is None:
+        raise ValueError("further songs need a first song")
+    more = []
+    for i, raw in enumerate(raw_songs, 1):
+        s = fields(Song, raw, "song")
+        if not isinstance(s.source, str):
+            raise ValueError(f"song {i + 1}: source must be a path")
+        s.start = _num(f"song {i + 1} start", s.start, 0.0, MAX_AT)
+        s.gain_db = _num(f"song {i + 1} gain_db", s.gain_db, -60.0, 24.0)
+        s.at = _num(f"song {i + 1} at", s.at, 0.0, MAX_AT, lo_open=True)
+        s.fade = _num(f"song {i + 1} fade", s.fade, 0.0, 30.0)
+        if not isinstance(s.match, bool):
+            raise ValueError(f"song {i + 1}: match must be true or false")
+        more.append(s)
+    if music is not None:
+        music.at, music.fade = 0.0, 0.0
+    tl.songs = sorted(more, key=lambda s: s.at)
     if music is not None and Path(music.source).is_file():
         _check_song_start(music)
     tl.shots, tl.titles, tl.music = shots, titles, music
@@ -105,6 +125,31 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
     notes = d.get("notes", [])
     if not isinstance(notes, list):
         raise ValueError("notes must be a list")   # found by fuzzing (0.1.1)
+    dis = d.get("disclosure")
+    if dis is not None:
+        if not isinstance(dis, dict) or set(dis) != {"lines", "extra", "seconds"} or \
+                not all(isinstance(v, list) and all(isinstance(s, str) and len(s) <= 200 for s in v) and len(v) <= 20
+                        for v in (dis["lines"], dis["extra"])):
+            raise ValueError("disclosure is {\"lines\", \"extra\", \"seconds\"} as tl.disclose() wrote it")
+        tl.disclosure = {"lines": list(dis["lines"]), "extra": list(dis["extra"]),
+                         "seconds": _num("disclosure seconds", dis["seconds"], 1.0, 30.0)}
+    end = d.get("ending")
+    if end is not None:
+        if not isinstance(end, dict) or set(end) != {"on", "at", "tail", "score"} or end["on"] not in ("cadence", "tonic"):
+            raise ValueError("ending is {\"on\", \"at\", \"tail\", \"score\"} as tl.end() wrote it")
+        tl.ending = {"on": end["on"], "at": _num("ending at", end["at"], 0.0, 1e6),
+                     "tail": _num("ending tail", end["tail"], 0.0, 30.0), "score": _num("ending score", end["score"], -10, 10)}
+    acc = d.get("accepted", [])
+    if not isinstance(acc, list) or len(acc) > 500:
+        raise ValueError("accepted must be a list of at most 500")
+    for r in acc:
+        if not isinstance(r, dict) or set(r) - {"match", "by", "why"} or r.get("by") not in ("kind", "words") or \
+                not isinstance(r.get("match"), str) or not isinstance(r.get("why"), str) or not r["why"].strip():
+            raise ValueError("each accepted note is {\"match\", \"by\": \"kind\" or \"words\", \"why\"}")
+        if from_agent and _silences_disclosure(r):
+            raise ValueError("an agent cannot accept the notes about disclosure: whether a film says what in it was "
+                             "made is the person's choice, made with tl.accept in their own code")
+    tl.accepted = [{"match": r["match"][:2000], "by": r["by"], "why": r["why"][:500]} for r in acc]
     tl.notes = [notes_mod.load(n) for n in notes[:100]]
     tl._kept = list(tl.notes)
     edits = d.get("edits", [])
@@ -127,6 +172,18 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
     if not isinstance(dis, dict):
         raise ValueError("dissolves must be an object")
     tl.dissolves = {int(k): _num(f"dissolve {k}", v, 0.0, 10.0, lo_open=True) for k, v in dis.items()}
+    from . import _layers
+    raw_layers = d.get("layers", [])
+    if not isinstance(raw_layers, list) or len(raw_layers) > _layers.MAX_LAYERS:
+        raise ValueError(f"layers must be a list of at most {_layers.MAX_LAYERS}")
+    tl.layers = [_layers.check(fields(_layers.Layer, raw, "layer"), f"layer {i}") for i, raw in enumerate(raw_layers, 1)]
+    trk = d.get("tracks", {})
+    if not isinstance(trk, dict) or len(trk) > 64 or not all(isinstance(v, dict) for v in trk.values()):
+        raise ValueError("tracks must be an object of track names to their settings")
+    for name, s in trk.items():
+        if set(s) - {"gain_db", "mute", "solo", "pan", "bus"}:
+            raise ValueError(f"track {name!r} has unknown setting(s) {sorted(set(s) - {'gain_db', 'mute', 'solo', 'pan', 'bus'})}")
+        tl.track(name, **s)
     fx = d.get("sound_effects", {})
     if not isinstance(fx, dict) or not all(isinstance(v, list) for v in fx.values()):
         raise ValueError("sound_effects must be an object of track names to lists of setting names")
@@ -158,6 +215,7 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
         raise ValueError(f"sounds must be a list of at most {MAX_SHOTS}")
     for i, raw in enumerate(cues, 1):
         c = check_cue(fields(Cue, raw, "sound"), f"sound {i}")
+        tl._sound_track(c.track)
         tl.cues.append(c)
     voices = d.get("narration", [])
     if not isinstance(voices, list) or len(voices) > 100:
@@ -203,6 +261,17 @@ def _agent_paths(d: dict) -> list[tuple[str, str]]:
         out.append(("the song", song.get("source")))
     if isinstance(grade, dict):
         out.append(("the grade's LUT", grade.get("lut")))
+    out += [(f"song {i}", s.get("source")) for i, s in enumerate(rows("songs"), 2)]
+    out += [(f"layer {i}", x.get("source")) for i, x in enumerate(rows("layers"), 1)]
     out += [(f"sound {i}", c.get("source")) for i, c in enumerate(rows("sounds"), 1)]
     out += [(f"narration {i}", v.get("source")) for i, v in enumerate(rows("narration"), 1)]
     return [(what, str(p)) for what, p in out if isinstance(p, str)]
+
+
+def _silences_disclosure(rule: dict) -> bool:
+    """Whether an acceptance would hold back a note about disclosure (audit, 0.1.4: an agent's JSON could)."""
+    m = rule["match"]
+    if rule["by"] == "kind":
+        return m.startswith("disclose") or (m.endswith(".") and "disclose.".startswith(m))
+    low = m.lower()
+    return "disclos" in low or "not filmed" in low or "made, not" in low

@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from . import _ff, audio, layouts
+from .result import Result
 
 
 @dataclass(frozen=True)
@@ -233,6 +234,22 @@ def _convolve(x: np.ndarray, ir: np.ndarray) -> np.ndarray:
     return out[:n]
 
 
+def _convolve_sum(x: np.ndarray, irs: np.ndarray) -> np.ndarray:
+    """out[:, e] = sum over channels c of x[:, c] convolved with irs[:, c, e], cut to the length of `x` (0.1.4).
+    Each block of `x` is transformed once for every output (binaural: once for both ears, not once per ear)."""
+    n, m = len(x), len(irs)
+    size = 1 << int(np.ceil(np.log2(max((1 << 16) + m - 1, 4 * m))))
+    block = size - m + 1
+    out = np.zeros((n + m - 1, irs.shape[2]), np.float32)
+    H = np.fft.rfft(irs, size, axis=0)                          # (bins, channels, outputs)
+    for i in range(0, n, block):
+        seg = x[i:i + block]
+        X = np.fft.rfft(seg, size, axis=0)                     # one forward transform per block
+        y = np.fft.irfft(np.einsum("fc,fce->fe", X, H), size, axis=0)[: len(seg) + m - 1]
+        out[i:i + len(y)] += y.astype(np.float32)
+    return out[:n]
+
+
 def _reverb(x: np.ndarray, r: dict, sr: int, lay: layouts.Layout) -> np.ndarray:
     lfe = lay.index("LFE")
     feed = x
@@ -279,3 +296,71 @@ def apply(x: np.ndarray, effects, sr: int = audio.SR) -> np.ndarray:
         if e is not None and e.room is not None:
             y = _reverb(y, e.room, sr, lay)
     return y
+
+
+class Removed(Result):
+    """What a cleanup took away (0.1.4): the sound before minus the sound after, to listen to, with how much of the
+    energy went and where. For a gate this is exactly what was cut; for an EQ it also carries the filter's phase
+    shift, so it is what changed, which is what to listen for. Write it with `.plan("removed.wav")`."""
+
+    kind = "removed"
+
+    def __init__(self, audio_: np.ndarray, sr: int, share: float, spans: list[tuple[float, float]], what: str,
+                 gain_db: float = 0.0):
+        self.audio, self.sr, self.share, self.spans, self.what = audio_, sr, share, spans, what
+        self.gain_db = gain_db                     # the overall level change, taken out before subtracting
+
+    def plan(self, path, *, overwrite: bool = False):
+        """A plan writing the removed sound as a 32-bit file, so nothing in it is clipped."""
+        return audio.write_plan(self.audio, path, sr=self.sr, bits=32, overwrite=overwrite)
+
+    def _fields(self) -> dict:
+        return {"what": self.what, "share": round(self.share, 4), "spans": [list(s) for s in self.spans],
+                "gain_db": round(self.gain_db, 2), "seconds": len(self.audio) / self.sr}
+
+    def __str__(self) -> str:
+        where = ", ".join(f"{a:.2f}-{b:.2f} s" for a, b in self.spans[:6]) + (" ..." if len(self.spans) > 6 else "")
+        level = f" (and changed its level by {self.gain_db:+.1f} dB)" if abs(self.gain_db) >= 0.1 else ""
+        if self.share < 0.001:                     # spans of a share this small would only point at silence
+            return f"{self.what} took away almost nothing ({self.share:.2%} of the sound's energy){level}"
+        return (f"{self.what} took away {self.share:.1%} of the sound's energy{level}"
+                + (f"; most of it at {where}" if self.spans else "; nowhere more than half of it"))
+
+
+def removed(x: np.ndarray, effects, sr: int = audio.SR, *, what: str = "") -> Removed:
+    """What `effects` take away from `x` (0.1.4): before minus after, how much of the energy that is, and the
+    spans (in 50 ms blocks) where more than half of the sound went, so a gate that ate the breaths or the tail of
+    a drone, or a de-esser that took the consonants, is heard and seen instead of trusted."""
+    x = np.asarray(x, np.float32)
+    if x.ndim == 1:
+        x = x[:, None]
+    y = apply(x, effects, sr)
+    # a compressor's make-up gain or an EQ's overall lift is a level change, not something taken away: the sound
+    # after is first scaled to match the sound before as closely as it can, and the change is reported apart
+    yy = float((y.astype(np.float64) ** 2).sum())
+    g = float((x.astype(np.float64) * y).sum()) / yy if yy > 0 else 1.0
+    g = g if g > 1e-6 else 1.0
+    gone = (x - g * y).astype(np.float32)
+    total = float((x.astype(np.float64) ** 2).sum())
+    share = float((gone.astype(np.float64) ** 2).sum()) / total if total > 0 else 0.0
+    b = max(1, int(0.05 * sr))
+    n = len(x) // b
+    spans: list[tuple[float, float]] = []
+    if n:
+        ex = (x[:n * b].astype(np.float64) ** 2).reshape(n, b, -1).sum((1, 2))
+        eg = (gone[:n * b].astype(np.float64) ** 2).reshape(n, b, -1).sum((1, 2))
+        loud = ex > max(float(np.max(ex)), 1e-20) * 1e-6               # blocks with sound in them (not digital silence)
+        hit = loud & (eg > 0.5 * ex)
+        i = 0
+        while i < n:
+            if hit[i]:
+                j = i
+                while j + 1 < n and hit[j + 1]:
+                    j += 1
+                spans.append((round(i * b / sr, 3), round((j + 1) * b / sr, 3)))
+                i = j + 1
+            else:
+                i += 1
+    names = what or ", ".join(e if isinstance(e, str) else getattr(e, "name", "an effect")
+                              for e in (effects if isinstance(effects, (list, tuple)) else [effects]))
+    return Removed(gone, sr, share, spans, names, gain_db=float(-20 * np.log10(g)))

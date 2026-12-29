@@ -60,6 +60,20 @@ def repeats(tl, threshold: float = 0.035) -> list[tuple[int, int]]:
     return out
 
 
+def _held(tl, iss):
+    """Issues the person accepted (tl.accept("review.flash", why)) leave the list, kept apart with why (0.1.4).
+    Both reviews use it: the timeline's before rendering and the film's after (the first had ignored it)."""
+    from . import notes as notes_mod
+    held, keep = [], []
+    for row in iss.itertuples(index=False):
+        kind = notes_mod.review_kind(row.kind)
+        why = next((a["why"] for a in tl.accepted if notes_mod.accepts(a, notes_mod.Note(row.detail, kind))), None)
+        keep.append(why is None)
+        if why is not None:
+            held.append({"kind": kind, "words": row.detail, "at_s": float(row.start_s), "why": why})
+    return iss.loc[[i for i, ok in zip(iss.index, keep) if ok]], held   # rows, never columns, even when empty
+
+
 def review(tl):
     import pandas as pd
 
@@ -101,19 +115,40 @@ def review(tl):
         if crossed:
             rows.append((ti.at, ti.at + ti.seconds, "look", "title over a cut",
                          f"a title runs across the cut at {crossed[0]:.2f} s; title(..., shot=n) keeps it on one shot"))
+    shown = tl._fitted_titles()[0]
+    for k, ti in enumerate(shown):            # two titles in the same place at once: one is printed over the other
+        here = ti.options.get("position") or get().title_position
+        for tj in shown[k + 1:]:
+            both = min(ti.at + ti.seconds, tj.at + tj.seconds) - max(ti.at, tj.at)
+            if both > 0.1 and (tj.options.get("position") or get().title_position) == here:
+                rows.append((max(ti.at, tj.at), max(ti.at, tj.at) + both, "problem", "titles collide",
+                             f"the titles at {ti.at:.2f} s and {tj.at:.2f} s are both in the {here} for {both:.1f} s, "
+                             f"one printed over the other: give one another position= or move it"))
+    from . import _layers  # a title printed across a layer's lettering (a 3D title, a logo)
+    for n in _layers.placement_notes(tl, (W, H)):
+        if getattr(n, "kind", "") == "layer.under_title":
+            rows.append((n.data["at"], n.data["until"], "problem", "title over lettering", str(n)))
     ends = tl._song_runs_out()
     if ends:
         rows.append((ends[0], tl.duration, "problem", "song ends", ends[1]))
     issues = pd.DataFrame(rows, columns=COLS).sort_values("start_s", kind="stable").reset_index(drop=True)
-    return Review("(timeline, not rendered)", round(tl.duration, 3), [round(c, 3) for c in tl.cuts()], {}, issues)
+    issues, held = _held(tl, issues)
+    r = Review("(timeline, not rendered)", round(tl.duration, 3), [round(c, 3) for c in tl.cuts()], {},
+               issues.reset_index(drop=True))
+    r.accepted = held
+    return r
 
 
 def check(tl, path):
     from . import critique
-    r = critique.review(path)
+    cuts = tl.cuts()
+    told = {cuts[i - 1]: d for i, d in tl.dissolves.items() if 1 <= i <= len(cuts)}   # never guessed (0.1.4)
+    r = critique.review(path, dissolves=told)
     cuts = tl.cuts()
     edges = [(0.0, 0.1)] + [(c, 0.1 + tl.dissolves.get(i, 0.0) / 2) for i, c in enumerate(cuts, 1)] + \
             [(tl.duration, 0.1)]
+    from . import _layers
+    edges += [(t, 0.1) for t in _layers.edges(tl.layers, tl.duration)]   # a layer coming or going is chosen (0.1.4)
 
     def real(t):   # one of niveuler's own cuts (or the start or end), allowing for that cut's dissolve
         return any(abs(t - e) <= tol for e, tol in edges)
@@ -125,6 +160,18 @@ def check(tl, path):
         if row.kind == "flash" and inside_one_shot(row.start_s, row.end_s):
             iss.at[k, "severity"], iss.at[k, "kind"] = "look", "motion"
             iss.at[k, "detail"] = "fast movement inside a shot (read as cuts by the scene detector); check it plays well"
-    r.issues = iss
+    found = _layers.measure(tl, path)                  # a blend that clips or crushes, measured on the film (0.1.4)
+    if found:
+        import pandas as pd
+        extra = pd.DataFrame(found, columns=["start_s", "end_s", "kind", "detail"])
+        extra.insert(2, "severity", "look")
+        iss = pd.concat([iss, extra[iss.columns]], ignore_index=True).sort_values("start_s", kind="stable")
+    iss, r.accepted = _held(tl, iss)
+    from . import notes as notes_mod
+    if notes_mod.of(tl.notes, "mix.dynamics"):          # loudness under the target was kept on purpose (0.1.4)
+        lo = iss.kind == "loudness"
+        iss.loc[lo, "severity"] = "look"
+        iss.loc[lo, "detail"] = iss.loc[lo, "detail"] + " (dynamics kept on purpose: see the mix's note)"
+    r.issues = iss.reset_index(drop=True)
     r.cuts = [round(c, 3) for c in tl.cuts()]   # the cuts niveuler made, not the detector's guesses
     return r
