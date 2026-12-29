@@ -142,7 +142,7 @@ def _beats(oe: np.ndarray, period, tight: float = 100) -> np.ndarray:
     forced onto one grid."""
     n = len(oe)
     per = np.broadcast_to(np.asarray(period, np.float64), (n,)) if n else np.zeros(0)
-    if n == 0 or float(per.min()) <= 0 or n < 2 * float(per.mean()):
+    if n == 0 or float(np.min(per)) <= 0 or n < 2 * float(per.mean()):
         return np.array([], int)
     score = oe.astype(np.float64).copy()
     back = np.full(n, -1)

@@ -169,7 +169,7 @@ def one_line(strokes_: list, *, most: int = 90, join: float = 0.02, thin: float 
         end = line[-1][-1, :2]
         d0 = np.array([np.hypot(*(s[0] - end)) for s in left])
         d1 = np.array([np.hypot(*(s[-1] - end)) for s in left])
-        i0, i1 = int(d0.argmin()), int(d1.argmin())
+        i0, i1 = int(np.argmin(d0)), int(np.argmin(d1))
         s = left.pop(i0) if d0[i0] <= d1[i1] else left.pop(i1)[::-1]
         if min(d0[i0], d1[i1]) > join:   # a long join is drawn thin, as a pen passing lightly over (Gene, Pompo)
             line.append(np.array([[*end, thin], [*s[0], thin]]))

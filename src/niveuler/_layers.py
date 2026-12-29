@@ -342,7 +342,7 @@ def _ink(x: Layer, t: float, box: tuple[float, float, float, float]) -> tuple[fl
     h, w = a.shape
     l_, t_, r_, b_ = box
     sx, sy = (r_ - l_) / w, (b_ - t_) / h
-    return l_ + cols.min() * sx, t_ + rows.min() * sy, l_ + (cols.max() + 1) * sx, t_ + (rows.max() + 1) * sy
+    return l_ + np.min(cols) * sx, t_ + np.min(rows) * sy, l_ + (np.max(cols) + 1) * sx, t_ + (np.max(rows) + 1) * sy
 
 
 def placement_notes(tl, frame: tuple[int, int]) -> list[str]:

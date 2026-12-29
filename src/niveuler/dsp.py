@@ -349,7 +349,7 @@ def removed(x: np.ndarray, effects, sr: int = audio.SR, *, what: str = "") -> Re
     if n:
         ex = (x[:n * b].astype(np.float64) ** 2).reshape(n, b, -1).sum((1, 2))
         eg = (gone[:n * b].astype(np.float64) ** 2).reshape(n, b, -1).sum((1, 2))
-        loud = ex > max(ex.max(), 1e-20) * 1e-6               # blocks with sound in them (not digital silence)
+        loud = ex > max(float(np.max(ex)), 1e-20) * 1e-6               # blocks with sound in them (not digital silence)
         hit = loud & (eg > 0.5 * ex)
         i = 0
         while i < n:
