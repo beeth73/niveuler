@@ -59,3 +59,41 @@ def test_critic_dissolve_thresholds_are_rules():
     for bad in ({"dissolve_min_s": 4.0, "dissolve_max_s": 2.0}, {"dissolve_change": 0}, {"title_area": True}):
         with pytest.raises(ValueError):
             Rules(**bad)
+
+
+def test_each_source_is_probed_once_until_it_changes(tmp_path, monkeypatch):
+    import os
+    import shutil
+
+    from niveuler import _ff, _probe
+    clip = tmp_path / "clip.mp4"
+    shutil.copy(nl.example("clip"), clip)
+    runs = []
+    real = _ff.run
+    monkeypatch.setattr(_ff, "run", lambda cmd, **kw: (runs.append(cmd[0]), real(cmd, **kw))[1])
+    a = _probe.ffprobe(clip)
+    a["format"]["duration"] = "changed by a caller"
+    b = _probe.ffprobe(clip)
+    assert runs.count("ffprobe") == 1 and b["format"]["duration"] != "changed by a caller"
+    os.utime(clip, ns=(1, 1))                            # the file changed
+    _probe.ffprobe(clip)
+    assert runs.count("ffprobe") == 2
+
+
+def test_a_peak_correction_limits_the_same_bus_again(tmp_path, monkeypatch):
+    """Rendering a bus leaves it as it was, so a correction re-limits it lower without reading any sound twice."""
+    import numpy as np
+
+    from niveuler import _render, audio
+    tl = nl.scan(nl.example("folder")).nl.timeline(song=nl.example("song"), seconds=2)
+    bus = _render.build_bus(tl)
+    reads = []
+    real = audio.read
+    monkeypatch.setattr(audio, "read", lambda *a, **k: (reads.append(a), real(*a, **k))[1])
+    _render.render_bus(tl, bus, tmp_path / "a.wav", -1.0)
+    first = tl.mixed.audio.copy()
+    _render.render_bus(tl, bus, tmp_path / "b.wav", -1.0)
+    assert np.array_equal(first, tl.mixed.audio) and not reads
+    _render.render_bus(tl, bus, tmp_path / "c.wav", -6.0)
+    peak = 20 * np.log10(np.abs(tl.mixed.audio).max())
+    assert peak <= -6.0 + 0.05

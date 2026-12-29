@@ -37,6 +37,10 @@ Work towards 0.1.4; its scope is in docs/project/ROADMAP.md.
   the film containers that carry it), and both a film's sound and a sound file take their FFmpeg options from it.
   Before, the options were written twice and could drift. The old names (`audio.LOSSY`, `OUT_FORMATS` and others)
   are read from it.
+- Fewer decodes. `review` reads a film's picture once: the black, freeze and cut checks and the dissolve finder
+  share one decode, with the same findings (15 to 25% faster on the showcase films). Each source is probed once
+  per change of the file, not once per question. A peak correction after encoding limits the mix it already built
+  again, lower, instead of reading and placing every sound a second time.
 
 ## [0.1.3] *Moonlight* - 2026-12-29
 

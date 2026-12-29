@@ -126,7 +126,17 @@ def speaking(x: np.ndarray, sr: int, *, gap: float = 0.5) -> list[tuple[float, f
     return [(a, b) for a, b in spans if b - a >= 0.15]
 
 
-def mix(tl, path: Path, ceiling_db: float | None = None, codec: str | None = None) -> None:
+def mix(tl, path: Path, ceiling_db: float | None = None, codec: str | None = None):
+    """Mix the cut's sound into `path`; returns the bus, every clip read and placed, so a peak correction can
+    limit it again without reading anything twice (`render_bus`)."""
+    bus = build_bus(tl)
+    render_bus(tl, bus, path, ceiling_db, codec)
+    return bus
+
+
+def build_bus(tl):
+    """Every sound of the cut read and placed on one bus, its tracks' effects, levels and room set: everything
+    before the loudness and the limiter."""
     from . import sound
     mix = sound.Mix(tl.duration)
     th = get()
@@ -218,6 +228,12 @@ def mix(tl, path: Path, ceiling_db: float | None = None, codec: str | None = Non
         a = tl.ambience
         if not mix.room(a["level_db"], room=a["room"], tracks=a["tracks"]):
             tl.notes.append(f"the room was left out: a {mix.layout.name} mix has no rear speakers to put it in")
+    return mix
+
+
+def render_bus(tl, mix, path: Path, ceiling_db: float | None = None, codec: str | None = None) -> None:
+    """Set the bus's loudness and limit its peaks under `ceiling_db`, and write it to `path`."""
+    th = get()
     why = ""
     if ceiling_db is not None and ceiling_db < th.ceiling_db:   # the lossy margin, explained (newcomer test 13)
         name = _codec.name(codec)
@@ -438,7 +454,7 @@ def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
                 # AAC and AC-3 overshoot peaks, often by about 1 dB, so lossy files get that much more headroom;
                 # transient-heavy music can overshoot further, which _hold_aac_peaks measures and corrects after the
                 # encode (0.1.2). The mix comes back in the layout delivered (folded down when it must be, 0.1.3).
-                tl._mix(wav, get().ceiling_db - 1.0 if lossy else None, codec=codec)
+                bus = mix(tl, wav, get().ceiling_db - 1.0 if lossy else None, codec=codec)
                 cmd += ["-i", str(wav)]
                 maps += ["-map", f"{k}:a"]
                 acodec = audio_args(codec, tl.mixed.layout)
@@ -459,8 +475,10 @@ def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
                 raise RuntimeError(f"FFmpeg could not render the cut: {r.stderr.strip()[-500:]}")
             if has_sound and codec != "pcm" and not draft:
                 try:
+                    # a correction limits the same bus again, lower: nothing is read or placed twice (0.1.4)
                     _hold_aac_peaks(tl, part, wav, venc_copy=["-c:v", "copy"], acodec=acodec,
-                                    remix=lambda c: tl._mix(wav, c, codec=codec), mixed_at=get().ceiling_db - 1.0)
+                                    remix=lambda c: render_bus(tl, bus, wav, c, codec=codec),
+                                    mixed_at=get().ceiling_db - 1.0)
                 except BaseException:
                     part.unlink(missing_ok=True)
                     raise

@@ -242,7 +242,9 @@ The deeper fixes the 0.1.3 code review left (listed under "Engineering left by t
 - [x] Notes as data (a kind and its words), not strings matched by wording
 - [x] The critic's dissolve thresholds in `Rules`
 - [ ] The critic told where the cut's own dissolves are, so it need not guess them
-- [ ] Fewer decodes in `review`, one probe per source, a peak correction that re-limits, the small shared helpers
+- [x] Fewer decodes in `review`, one probe per source, a peak correction that re-limits
+- [ ] The small shared helpers (keyframe checks, the ebur128 parser, title positions); binaural with one forward
+      FFT per block; shared frames for smart fit and `repeats`; stems scaled when written
 
 ### Must: layers
 

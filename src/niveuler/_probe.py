@@ -67,15 +67,35 @@ def have_ffprobe() -> bool:
     return shutil.which("ffprobe") is not None
 
 
+_PROBED: dict[tuple, dict] = {}      # (path, size, mtime) -> ffprobe's JSON; one probe per source (0.1.4)
+
+
 def ffprobe(path: str | os.PathLike) -> dict:
-    """ffprobe's JSON for one file. Raises RuntimeError if ffprobe fails."""
+    """ffprobe's JSON for one file. Raises RuntimeError if ffprobe fails.
+
+    Remembered per file by its path, size and modification time, so building and rendering a cut probe each
+    source once instead of once per question (a clip was probed five times for one draft). A file that changes
+    is probed again; each caller gets its own copy, so changing one answer cannot change another's."""
+    import copy
+    try:
+        st = os.stat(path)
+        key: tuple | None = (os.path.realpath(path), st.st_size, st.st_mtime_ns)
+    except OSError:
+        key = None
+    if key is not None and key in _PROBED:
+        return copy.deepcopy(_PROBED[key])
     out = _ff.run(
         ["ffprobe", "-v", "error", "-print_format", "json", "-show_format", "-show_streams", str(path)],
         capture_output=True, text=True,
     )
     if out.returncode != 0:
         raise RuntimeError(out.stderr.strip() or f"ffprobe failed on {path}")
-    return json.loads(out.stdout)
+    info = json.loads(out.stdout)
+    if key is not None:
+        if len(_PROBED) >= 2000:
+            _PROBED.pop(next(iter(_PROBED)))             # the oldest
+        _PROBED[key] = copy.deepcopy(info)
+    return info
 
 
 def _rate(s: str | None) -> float | None:

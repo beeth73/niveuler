@@ -948,9 +948,9 @@ class Timeline(Result):
         from . import _otio
         return _otio.to_otio(self, path, name=name, overwrite=overwrite)
 
-    def _mix(self, path: Path, ceiling_db: float | None = None, codec: str | None = None) -> None:
+    def _mix(self, path: Path, ceiling_db: float | None = None, codec: str | None = None):
         from ._render import mix
-        mix(self, path, ceiling_db, codec)
+        return mix(self, path, ceiling_db, codec)
 
     def plan(self, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
         """Plan rendering the cut: every shot fitted to the frame (theme.fit), titles faded in and out,

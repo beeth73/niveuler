@@ -124,20 +124,42 @@ SEVERITY = {"black": "look", "flash": "problem", "freeze": "problem", "loudness"
             "fold-down clip": "problem", "fold-down peak": "look"}
 
 
-def _run_ffmpeg(path: str, rules: Rules, has_audio: bool, has_video: bool = True) -> str:
+GREY = (64, 36, 8.0)     # the dissolve finder's frames: width, height, frames a second
+
+
+def _run_ffmpeg(path: str, rules: Rules, has_audio: bool, has_video: bool = True,
+                frames: list | None = None) -> str:
     """FFmpeg's log for the picture checks, then (in a separate run) the loudness check. One run with both
     lets the two filter threads interleave their log lines (FFmpeg 7 and later), which garbled cut lines
-    on CI now and then; separate runs keep every line whole. Sound decodes fast, so the cost is small."""
+    on CI now and then; separate runs keep every line whole. Sound decodes fast, so the cost is small.
+
+    Given a list as `frames`, the picture run also writes small grey frames for the dissolve finder to a pipe,
+    split off the same decode (0.1.4: the film's picture was decoded twice). They go to stdout, not the log,
+    so no log line is interleaved; the bytes are appended to `frames`."""
     vf = (f"blackdetect=d={rules.black_min_s}:pix_th={rules.black_pixel},"
           f"freezedetect=n=-60dB:d={rules.max_freeze_s},"
           f"select='gt(scene\\,{rules.scene_threshold})',showinfo")
     logs = []
-    runs = [["-map", "0:v:0", "-vf", vf]] if has_video else []   # a sound file gets the sound checks only (0.1.3)
+    if has_video:                                # a sound file gets the sound checks only (0.1.3)
+        if frames is None:
+            spec = ["-map", "0:v:0", "-vf", vf, "-f", "null", "-"]
+        else:
+            w, h, fps = GREY
+            # the checks end in a nullsink inside the graph: a film with no hard cut passes no frame through
+            # select, and an output that receives nothing fails the whole run
+            spec = ["-filter_complex", f"[0:v:0]split=2[c][d];[c]{vf},nullsink;"
+                    f"[d]fps={fps},scale={w}:{h}:flags=area,format=gray[grey]",
+                    "-map", "[grey]", "-f", "rawvideo", "pipe:1"]
+        out = _ff.run(["ffmpeg", "-hide_banner", "-nostats", "-nostdin", "-i", path, *spec], capture_output=True)
+        err = out.stderr.decode("utf-8", "replace")
+        if out.returncode != 0:
+            raise RuntimeError(err.strip().splitlines()[-1] if err.strip() else "ffmpeg failed")
+        logs.append(err)
+        if frames is not None:
+            frames.append(out.stdout)
     if has_audio:
-        runs.append(["-map", "0:a:0", "-af", "ebur128=peak=true"])
-    for spec in runs:
-        out = _ff.run(["ffmpeg", "-hide_banner", "-nostats", "-i", path, *spec, "-f", "null", "-"],
-                      capture_output=True, text=True)
+        out = _ff.run(["ffmpeg", "-hide_banner", "-nostats", "-i", path, "-map", "0:a:0", "-af", "ebur128=peak=true",
+                       "-f", "null", "-"], capture_output=True, text=True)
         if out.returncode != 0:
             raise RuntimeError(out.stderr.strip().splitlines()[-1] if out.stderr.strip() else "ffmpeg failed")
         logs.append(out.stderr)
@@ -159,7 +181,7 @@ def _parse(log: str) -> dict:
     return {"blacks": blacks, "freezes": freezes, "cuts": cuts, "loudness": loud}
 
 
-def _gradual(path: str, cuts: list[float], rules: Rules | None = None, fps: float = 8.0) -> list[float]:
+def _gradual(raw_bytes: bytes, cuts: list[float], rules: Rules | None = None) -> list[float]:
     """The middles of slow dissolves (0.1.3). FFmpeg's scene score compares neighbouring frames, and a dissolve
     changes each frame a little, so between dark pictures it finds no cut (T14 counted 7 of 12 shots). Here the
     film is read small and grey at 8 frames a second, each frame scaled to its own contrast so a dark picture
@@ -170,12 +192,10 @@ def _gradual(path: str, cuts: list[float], rules: Rules | None = None, fps: floa
     (see `same`). The thresholds are the Rules' dissolve_* and title_area."""
     import numpy as np
     rules = rules or Rules()
-    w, h = 64, 36
-    r = _ff.run(["ffmpeg", "-v", "error", "-nostdin", "-i", path, "-map", "0:v:0", "-vf",
-                 f"fps={fps},scale={w}:{h}:flags=area,format=gray", "-f", "rawvideo", "-"], capture_output=True)
-    if r.returncode != 0 or not r.stdout:
+    w, h, fps = GREY
+    if not raw_bytes:
         return []
-    f = np.frombuffer(r.stdout, np.uint8)[: len(r.stdout) // (w * h) * w * h].reshape(-1, w * h).astype(np.float32)
+    f = np.frombuffer(raw_bytes, np.uint8)[: len(raw_bytes) // (w * h) * w * h].reshape(-1, w * h).astype(np.float32)
     raw, sd = f, f.std(1)
     flat = sd < 3.0                                       # black or one colour: the black edges cover those
     f = (f - f.mean(1, keepdims=True)) / np.maximum(sd, 3.0)[:, None]
@@ -239,7 +259,8 @@ def review(path: str | os.PathLike, rules: Rules = Rules()) -> Review:
     dur = info["dur_s"]
     from ._probe import AUDIO
     sound_only = info.get("vcodec") is None or os.path.splitext(path)[1].lower() in AUDIO   # cover art is no picture
-    p = _parse(_run_ffmpeg(path, rules, has_audio=info["acodec"] is not None, has_video=not sound_only))
+    grey: list | None = [] if rules.dissolves and not sound_only else None
+    p = _parse(_run_ffmpeg(path, rules, has_audio=info["acodec"] is not None, has_video=not sound_only, frames=grey))
     # The scene score misses cuts between black and a dark shot (little luma change), so the
     # edges of every black run count as cuts too. Edges within 0.1 s of a found cut are merged.
     # A run of black that opens or closes the film is a fade, so its inner edge is no cut (0.1.3: Moonlight's
@@ -254,7 +275,7 @@ def review(path: str | os.PathLike, rules: Rules = Rules()) -> Review:
         if 0.05 < t < (dur or float("inf")) - END and all(abs(t - c) > 0.1 for c in cuts):
             cuts.append(round(t, 3))
     if rules.dissolves and not sound_only:
-        cuts += [t for t in _gradual(path, cuts, rules) if 0.3 < t < (dur or float("inf")) - 0.3]
+        cuts += [t for t in _gradual(grey[0] if grey else b"", cuts, rules) if 0.3 < t < (dur or float("inf")) - 0.3]
     p["cuts"] = sorted(cuts)
     rows = []
 
