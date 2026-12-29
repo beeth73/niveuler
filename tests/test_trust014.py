@@ -48,7 +48,7 @@ def test_accepting_a_review_issue(tmp_path, monkeypatch):
     from niveuler import critique
     issues = pd.DataFrame([(0.5, 1.0, "look", "black", "1.0 s of black"), (2.0, 3.0, "problem", "freeze", "a freeze")],
                           columns=critique.COLS)
-    monkeypatch.setattr(critique, "review", lambda path: critique.Review(str(path), 4.0, [2.0], {}, issues.copy()))
+    monkeypatch.setattr(critique, "review", lambda path, **kw: critique.Review(str(path), 4.0, [2.0], {}, issues.copy()))
     tl = _cut()
     tl.accept("review.black", "the black is the film")
     r = tl.check(tmp_path / "cut.mp4")
@@ -187,7 +187,7 @@ def test_the_critic_reads_kept_dynamics_as_a_choice(tmp_path, monkeypatch):
 
     from niveuler import critique
     issues = pd.DataFrame([(0.0, 4.0, "problem", "loudness", "-19.6 LUFS, target -14 ± 1")], columns=critique.COLS)
-    monkeypatch.setattr(critique, "review", lambda path: critique.Review(str(path), 4.0, [2.0], {}, issues.copy()))
+    monkeypatch.setattr(critique, "review", lambda path, **kw: critique.Review(str(path), 4.0, [2.0], {}, issues.copy()))
     tl = _cut()
     assert not tl.check(tmp_path / "c.mp4").ok
     tl.notes.append(Note("kept the dynamics (its loudness range is 26 LU): ...", "mix.dynamics"))

@@ -37,8 +37,11 @@ class Note(str):
         return (_rebuild, (str(self), self.kind, self.data))
 
     def to_dict(self) -> dict:
-        """The note for code and agents: {"kind", "words"}, and "data" when it has numbers."""
-        return {"kind": self.kind, "words": str(self), **({"data": self.data} if self.data else {})}
+        """The note for code and agents: {"kind", "words", "rank"}, "data" when it has numbers, and "tradition",
+        the practice its rule comes from, when one is known (0.1.4)."""
+        r = _rule(self)
+        return {"kind": self.kind, "words": str(self), "rank": r[0] if r else 2,
+                **({"tradition": r[1]} if r else {}), **({"data": self.data} if self.data else {})}
 
 
 def _rebuild(words, kind, data):
@@ -76,7 +79,10 @@ def load(raw) -> Note:
 
 def save(note) -> str | dict:
     """A note as a saved cut keeps it: plain notes as strings, so earlier versions can read them."""
-    return note.to_dict() if kind_of(note) != PLAIN else str(note)
+    if kind_of(note) == PLAIN:
+        return str(note)
+    return {"kind": note.kind, "words": str(note), **({"data": note.data} if note.data else {})}   # rank and tradition
+                                                                                                    # come from RULES
 
 
 KIND = __import__("re").compile(r"[a-z][a-z0-9_]*(\.[a-z0-9_]+)+")
@@ -140,3 +146,67 @@ class NoteList(list):
         kept = list(self)
         self.clear()
         self.extend(kept)
+
+
+# How much each kind of note matters, and the practice its rule comes from (0.1.4). Rank 1: something was lost or is
+# wrong unless meant; 2: worth a look; 3: for the record. The persona reviews named here were fictional AI voices
+# written for inspiration, not real people or organisations (docs/project/CRAFT_REVIEWS.md).
+RULES: dict[str, tuple[int, str]] = {
+    "edit.dropped": (1, "editing practice: nothing that hung on the cut is lost without a word"),
+    "layer.off_frame": (1, "plain sense: work that is never seen is lost"),
+    "disclose.stale": (1, "disclosure of made material (the craft persona reviews, agreement 6)"),
+    "disclose.missing": (2, "disclosure of made material (the craft persona reviews, agreement 6)"),
+    "rate.mixed": (1, "post-production conform practice (the NYFA and Los Angeles persona review)"),
+    "mix.held": (2, "streaming delivery: EBU R128 loudness, -1 dBTP ceiling"),
+    "mix.quiet": (2, "streaming delivery: EBU R128 loudness, -1 dBTP ceiling"),
+    "mix.limited": (3, "streaming delivery: EBU R128 loudness, -1 dBTP ceiling"),
+    "mix.silent": (1, "plain sense: a film meant to have sound has none"),
+    "mix.dynamics": (3, "concert and stage sound: dynamics are the drama (the craft persona reviews, agreement 5)"),
+    "mix.fold_down": (3, "ITU-R BS.775 downmixing"),
+    "mix.delivered": (3, "ITU-R BS.775 downmixing"),
+    "layer.covers": (2, "documentary practice: what was filmed stays seen (the persona reviews, agreement 4)"),
+    "layer.over_title": (2, "typography and subtitling practice: a title must read"),
+    "layer.soft": (2, "picture craft: never show more than the source holds"),
+    "layer.safe": (2, "broadcast practice: EBU R95 action-safe area"),
+    "layer.late": (1, "plain sense: work that is never seen is lost"),
+    "song.entry": (3, "music editing: a song comes in on the music's own change"),
+    "edit.unsnapped": (2, "music editing: a cut on the beat stays on the beat or says so"),
+    "edit.koma_rounded": (2, "animation timesheets (the anime and manga persona review)"),
+    "edit.short": (2, "editing practice: a shot under a few frames reads as a glitch"),
+    "review.flash": (1, "editing practice: a shot this short reads as a glitch"),
+    "review.freeze": (1, "picture quality control: a frozen picture is a fault unless meant"),
+    "review.loudness": (2, "streaming delivery: EBU R128 loudness"),
+    "review.peak": (1, "streaming delivery: -1 dBTP true-peak ceiling"),
+    "review.black": (2, "picture quality control: black mid-film is a gap unless meant"),
+    "review.layer": (2, "picture craft: a blend that clips or crushes loses the picture"),
+    "review.": (2, "quality control of the finished file"),
+    "otio.": (2, "interchange practice: say what a format cannot carry"),
+    "edl.": (2, "interchange practice: say what a format cannot carry"),
+    "edit.": (3, "editing practice: every change is on the record"),
+    "disclose.": (3, "disclosure of made material (the craft persona reviews, agreement 6)"),
+}
+
+
+def _rule(note) -> tuple[int, str] | None:
+    k = kind_of(note)
+    if k in RULES:
+        return RULES[k]
+    fam = [f for f in RULES if f.endswith(".") and k.startswith(f)]
+    return RULES[max(fam, key=len)] if fam else None
+
+
+def rank(note) -> int:
+    """1 (lost or wrong unless meant), 2 (worth a look) or 3 (for the record); 2 for a kind with no rule yet."""
+    r = _rule(note)
+    return r[0] if r else 2
+
+
+def tradition(note) -> str | None:
+    """The practice the note's rule comes from, so a person can weigh it (0.1.4)."""
+    r = _rule(note)
+    return r[1] if r else None
+
+
+def ranked(notes: Iterable) -> list:
+    """The notes, most important first (rank 1, then 2, then 3), each rank in its original order."""
+    return sorted(notes, key=rank)

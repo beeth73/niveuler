@@ -202,7 +202,7 @@ largest release so far, so the tiers matter: a slip drops "could" items, never q
       frames=-2)`), stored as frames, never drifting a frame from float seconds
 - [x] The critic objects and never forbids: any note silenced with a reason (`tl.accept(note, "why")`), kept in the
       timeline and manifest
-- [ ] Notes ranked, short, with measurable reasons ("camera motion is still 40% of its
+- [x] Notes ranked, short, with measurable reasons ("camera motion is still 40% of its
       peak", never "the feeling has not landed"), each naming the tradition its rule comes from
 - [ ] Cleanups show what they took away (a "removed" stem to listen to) and are tested on drones, harmonium,
       breaths, consonants and applause
@@ -244,10 +244,10 @@ The deeper fixes the 0.1.3 code review left (listed under "Engineering left by t
 - [x] `timeline.py` split by job: loading in `_load.py`, review in `_review.py`, export in `_export.py`, OTIO in
       `_otio.py`, the edit verbs in `_edit.py`; `Timeline` keeps every method as a thin, documented door
 - [x] `scripts/check.sh` runs what CI runs before every push (`--fast` for the quick tier)
-- [ ] A fast tier in CI, so a red CI is never missed again
+- [x] A fast tier in CI, so a red CI is never missed again
 - [x] Notes as data (a kind and its words), not strings matched by wording
 - [x] The critic's dissolve thresholds in `Rules`
-- [ ] The critic told where the cut's own dissolves are, so it need not guess them
+- [x] The critic told where the cut's own dissolves are, so it need not guess them
 - [x] Fewer decodes in `review`, one probe per source, a peak correction that re-limits
 - [ ] The small shared helpers (keyframe checks, the ebur128 parser, title positions); binaural with one forward
       FFT per block; shared frames for smart fit and `repeats`; stems scaled when written

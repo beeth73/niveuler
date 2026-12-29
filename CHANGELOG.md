@@ -81,6 +81,15 @@ Work towards 0.1.4; its scope is in docs/project/ROADMAP.md.
 - Nothing changes unasked: `tl.altered()` lists every way a cut changes what was filmed (grade, LUTs, letterbox,
   crops, push-ins, trimmed borders, sound effects, speech cut by its words, layers, made sounds), and the manifest
   carries it. A plain cut lists nothing.
+- Notes ranked and traced: `nl.notes.rank(note)` (1 lost or wrong unless meant, 2 worth a look, 3 for the
+  record), `nl.notes.tradition(note)` (the practice its rule comes from: EBU R128 and R95, ITU-R BS.775, editing,
+  animation timesheets, or a persona review, named as one) and `nl.notes.ranked(notes)`; a note's `to_dict()`
+  carries both. Saved timelines stay lean.
+- The critic is told the cut's own dissolves: `critique.review(film, dissolves={middle: seconds})`, which
+  `tl.check` passes, so nothing is guessed, a scene change inside a dissolve is part of it, and the slow grey decode
+  is skipped.
+- CI has a fast tier: lint, types and the tests not marked slow on one runner; the full matrix waits for it, so a
+  red run shows within minutes.
 - `scripts/check.sh` runs what CI runs (lint, types, the suite with coverage, the strict docs build) before a
   push; `--fast` runs the quick tier.
 - The critic's dissolve finder reads its thresholds from `Rules`: `dissolve_min_s`, `dissolve_max_s`,

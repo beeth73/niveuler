@@ -250,8 +250,12 @@ def _gradual(raw_bytes: bytes, cuts: list[float], rules: Rules | None = None) ->
     return sorted(found)
 
 
-def review(path: str | os.PathLike, rules: Rules = Rules()) -> Review:
-    """Decode a film once and report what a careful viewer would object to."""
+def review(path: str | os.PathLike, rules: Rules = Rules(), *, dissolves: dict[float, float] | None = None) -> Review:
+    """Decode a film once and report what a careful viewer would object to.
+
+    `dissolves` (0.1.4): the film's own dissolves, {middle in seconds: length in seconds}, when the caller knows
+    them (a niveuler timeline does). Then nothing is guessed: those are the dissolves, any scene change the detector
+    finds inside one is part of it, and the slow grey decode that finds dissolves is skipped."""
     from ._probe import av_fields
 
     # a black run ending this close to the end is the fade out: blackdetect stops on the last frame's start, and
@@ -264,7 +268,8 @@ def review(path: str | os.PathLike, rules: Rules = Rules()) -> Review:
     dur = info["dur_s"]
     from ._probe import AUDIO
     sound_only = info.get("vcodec") is None or os.path.splitext(path)[1].lower() in AUDIO   # cover art is no picture
-    grey: list | None = [] if rules.dissolves and not sound_only else None
+    told = dissolves is not None
+    grey: list | None = [] if rules.dissolves and not sound_only and not told else None
     p = _parse(_run_ffmpeg(path, rules, has_audio=info["acodec"] is not None, has_video=not sound_only, frames=grey))
     # The scene score misses cuts between black and a dark shot (little luma change), so the
     # edges of every black run count as cuts too. Edges within 0.1 s of a found cut are merged.
@@ -279,7 +284,10 @@ def review(path: str | os.PathLike, rules: Rules = Rules()) -> Review:
     for t in edges_in:
         if 0.05 < t < (dur or float("inf")) - END and all(abs(t - c) > 0.1 for c in cuts):
             cuts.append(round(t, 3))
-    if rules.dissolves and not sound_only:
+    if told:                       # the cut's own dissolves, as told: one cut at each middle, nothing inside it
+        known = {round(float(m), 3): float(d) for m, d in (dissolves or {}).items()}
+        cuts = [c for c in cuts if all(abs(c - m) > max(0.1, d / 2) for m, d in known.items())] + list(known)
+    elif rules.dissolves and not sound_only:
         cuts += [t for t in _gradual(grey[0] if grey else b"", cuts, rules) if 0.3 < t < (dur or float("inf")) - 0.3]
     p["cuts"] = sorted(cuts)
     rows = []

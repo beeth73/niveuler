@@ -124,6 +124,10 @@ tl.accept(tl.notes[0], "the repeat is the joke")                   # one note
 tl.accept("review.black", "the black is the film")                 # an issue tl.check finds
 ```
 
+Notes come ranked: `nl.notes.ranked(tl.notes)` puts first what was lost or is wrong unless meant, then what is
+worth a look, then what is only on the record. `nl.notes.tradition(note)` says the practice each rule comes from
+(a broadcast standard, an editing habit, an animation timesheet), so you can weigh it rather than obey it.
+
 ## Say what was made
 
 `tl.disclose()` ends the film with a card, "Made, not filmed", listing every made sound with its model and prompt,

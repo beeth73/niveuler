@@ -110,7 +110,9 @@ def review(tl):
 
 def check(tl, path):
     from . import critique
-    r = critique.review(path)
+    cuts = tl.cuts()
+    told = {cuts[i - 1]: d for i, d in tl.dissolves.items() if 1 <= i <= len(cuts)}   # never guessed (0.1.4)
+    r = critique.review(path, dissolves=told)
     cuts = tl.cuts()
     edges = [(0.0, 0.1)] + [(c, 0.1 + tl.dissolves.get(i, 0.0) / 2) for i, c in enumerate(cuts, 1)] + \
             [(tl.duration, 0.1)]
