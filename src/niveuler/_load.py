@@ -120,6 +120,9 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
                                       and not isinstance(v, bool)):
                 raise ValueError(f"lineage {k} must be text (version a whole number)")
         tl.lineage = dict(lin)
+    if d.get("conform") not in (None, "resample"):
+        raise ValueError("conform is \"resample\" or left out")
+    tl.conform = d.get("conform")
     dis = d.get("dissolves", {})
     if not isinstance(dis, dict):
         raise ValueError("dissolves must be an object")

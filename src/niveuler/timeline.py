@@ -293,11 +293,13 @@ class Timeline(Result):
         self.ambience: dict | None = None       # a room in the rear speakers: {level_db, room, tracks} (0.1.3)
         self.edits: list = []                   # what each edit verb did, as notes, oldest first (0.1.4)
         self.lineage: dict | None = None        # the version this is, and the one it came from (0.1.4)
+        self.conform: str | None = None         # "resample": clips at other frame rates are wanted so (0.1.4)
 
     # ------------------------------------------------------------ building
 
     def add(self, source, *, start: float = 0.0, seconds: float | None = None, sound: bool = True,
-            voice: bool | str = False, lut=None, lead: float = 0.0, tail: float = 0.0) -> Timeline:
+            voice: bool | str = False, lut=None, lead: float = 0.0, tail: float = 0.0, src_in: str | None = None,
+            src_out: str | None = None) -> Timeline:
         """Append a shot: a stretch of a clip, or a still (shown theme.photo_seconds unless told).
         `voice=True` marks a clip whose own sound is the point (someone speaking): it plays at full level
         and the song dips under it by theme.duck_db, easing down and back over theme.duck_ramp.
@@ -305,7 +307,12 @@ class Timeline(Result):
         first time): a voice if anyone speaks for at least half a second within the shot. `lut` is a .cube file
         for this shot alone, run before anything else (a camera's log-to-Rec.709 LUT, or a shot's own look).
         `lead` and `tail` (0.1.3) let a clip's sound start before its picture (a J cut: we hear the next scene
-        coming) or run on under the next shot (an L cut), in seconds, faded in and out over a quarter of a second."""
+        coming) or run on under the next shot (an L cut), in seconds, faded in and out over a quarter of a second.
+        `src_in` and `src_out` (0.1.4) place a clip by its own timecode, as an editor's notes and EDLs name it
+        ("10:04:12:08"), counted at the clip's frame rate from the timecode the camera recorded. They need the clip
+        and the cut at the same rate, since a frame-accurate shot cannot be resampled; a clip at another rate added
+        by seconds plays with frames repeated or dropped, and a note says so (`tl.conform = "resample"` says that
+        is wanted)."""
         lead = _num("lead", lead, 0.0, 30.0)
         tail = _num("tail", tail, 0.0, 30.0)
         if lut is not None:
@@ -327,6 +334,10 @@ class Timeline(Result):
         elif kind == "video":
             from .effects import _video_info
             info = _video_info(src)
+            if src_in is not None or src_out is not None:
+                start, seconds = self._by_timecode(src, info, start, seconds, src_in, src_out)
+            else:
+                self._check_rate(src, info["fps"])
             left = info["dur"] - start
             if left <= 0.05:
                 raise ValueError(f"{src.name} is {info['dur']:.2f} s long; it has nothing after {start:.2f} s")
@@ -343,6 +354,44 @@ class Timeline(Result):
         else:
             raise ValueError(f"{src.name} is {kind}, not a picture; use song() for sound")
         return self
+
+    def _by_timecode(self, src: Path, info: dict, start, seconds, src_in, src_out) -> tuple[float, float | None]:
+        """start and seconds in the clip from its own timecode (0.1.4)."""
+        from . import timecode
+        if start or seconds is not None:
+            raise ValueError("give src_in/src_out (timecode) or start/seconds, not both")
+        try:
+            r = timecode.rate(info["fps"])
+        except ValueError as e:
+            raise ValueError(f"{src.name}: {e}") from None
+        if abs(float(r.fps) - self.fps) > 0.001:
+            raise ValueError(f"{src.name} is {r.name} fps and the cut {self.fps:g}: a shot placed by timecode must "
+                             f"be at the cut's rate (make the cut at {float(r.fps):g} fps, or place it by seconds)")
+        zero = _probe.av_fields(src).get("timecode") or "00:00:00:00"
+        first = timecode.frames(zero, r)
+        a = timecode.frames(src_in, r) - first if src_in is not None else 0
+        if a < 0:
+            raise ValueError(f"{src.name} starts at {zero}; {src_in} is before it")
+        out = None
+        if src_out is not None:
+            b = timecode.frames(src_out, r) - first
+            if b <= a:
+                raise ValueError(f"src_out {src_out} must come after src_in {src_in or zero}")
+            out = float((b - a) / r.fps)                # an EDL's out point is the first frame not used
+        return float(a / r.fps), out
+
+    def _check_rate(self, src: Path, fps: float) -> None:
+        """A clip at another frame rate plays with frames repeated or dropped: said once per rate (0.1.4)."""
+        if self.conform == "resample" or not fps or abs(fps - self.fps) < 0.01:
+            return
+        if abs(fps / self.fps - round(fps / self.fps)) < 0.001 and round(fps / self.fps) >= 1:
+            return                                     # 50 in 25, 60 in 30: every other frame, nothing uneven
+        said = f"{fps:.3f}".rstrip("0").rstrip(".")
+        if any(n.data.get("rate") == said for n in notes_mod.of(self._kept, "rate.mixed")):
+            return
+        self._note(notes_mod.Note(f"{src.name} is {said} fps in a {self.fps:g} fps cut: its frames are repeated or dropped "
+                        f"to fit, which can judder; make the cut at its rate, or set tl.conform = \"resample\" to say "
+                        f"this is wanted", "rate.mixed", rate=said))
 
     @staticmethod
     def _speaks(src: Path, start: float, seconds: float) -> bool:
@@ -870,6 +919,7 @@ class Timeline(Result):
                 "notes": [notes_mod.save(n) for n in self.notes],
                 "edits": [notes_mod.save(n) for n in self.edits],
                 **({"lineage": dict(self.lineage)} if self.lineage else {}),
+                **({"conform": self.conform} if self.conform else {}),
                 "dissolves": {str(k): v for k, v in sorted(self.dissolves.items())},
                 "sound_effects": {k: list(v) for k, v in self.sound_effects.items()},
                 "sounds": [asdict(c) for c in self.cues],

@@ -33,6 +33,10 @@ Work towards 0.1.4; its scope is in docs/project/ROADMAP.md.
   transcript a shot, its sound the voice. With `protect_pauses` (the default) each cut falls inside the pause around
   the words, up to `max_pause`, so speech keeps its breath. A removed pause over `long_pause` is named in a note.
   `Transcript.pauses()` lists the silences between words.
+- Timecode and frame rates: `nl.timecode` converts timecode and frames at exact rates (23.976, 24, 25, 29.97
+  drop-frame and not, 30, 48, 50, 59.94, 60), checked against the published drop-frame values. `nl.scan` reads each
+  clip's `timecode`, `reel` and `camera`. `tl.add(clip, src_in=..., src_out=...)` places a clip by its own
+  timecode. A clip at another frame rate is named in a note once, unless `tl.conform = "resample"`.
 - `scripts/check.sh` runs what CI runs (lint, types, the suite with coverage, the strict docs build) before a
   push; `--fast` runs the quick tier.
 - The critic's dissolve finder reads its thresholds from `Rules`: `dissolve_min_s`, `dissolve_max_s`,

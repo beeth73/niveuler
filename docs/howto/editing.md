@@ -75,3 +75,27 @@ tl.cut_words(t, keep=[(0, 11), (30, 52)])
 Each cut falls inside the pause around the kept words, up to `max_pause` (0.4 s), so the speech keeps its breath.
 A pause you removed that was longer than `long_pause` (0.7 s) is named in a note, because a removed hesitation
 changes how someone sounds.
+
+## Timecode and frame rates
+
+`nl.scan` reads each clip's own record: its start `timecode`, `reel` (the card or tape name) and `camera`. Place
+a clip by timecode, as an editor's notes and EDLs name it:
+
+```{code-block} python
+tl = nl.Timeline(fps=25)
+tl.add("A003_C012.mov", src_in="10:04:12:08", src_out="10:04:15:00")
+```
+
+`nl.timecode` converts both ways at exact rates. 23.976 is 24000/1001, not 24, and 29.97 numbers its frames
+drop-frame (`00:01:00;02`):
+
+```python
+from niveuler import timecode
+
+print(timecode.frames("01:00:00;00", "29.97"))     # 107892
+print(timecode.of(1800, "29.97"))                  # 00:01:00;02
+```
+
+A shot placed by timecode must be at the cut's frame rate, since a frame-accurate shot cannot be resampled. A
+clip at another rate added by seconds plays with frames repeated or dropped, and a note says so once.
+`tl.conform = "resample"` says that is wanted. 50 fps in a 25 fps cut is every other frame, so it gets no note.

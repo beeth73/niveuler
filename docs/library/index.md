@@ -51,6 +51,7 @@ sound
 dsp
 layouts
 notes
+timecode
 spatial
 sfx
 speech

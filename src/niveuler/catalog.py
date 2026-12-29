@@ -28,10 +28,10 @@ from ._progress import progress
 # column of hashes (and pandas shows both ends of a wide table, so the hash sits in the middle), "..." and "error", which told a newcomer nothing.
 COLUMNS = [
     "path", "kind", "taken_at", "w", "h", "dur_s", "fps", "id", "mtime", "orientation", "vcodec",
-    "acodec", "sample_rate", "channels", "ext", "bytes", "error",
+    "acodec", "sample_rate", "channels", "timecode", "reel", "camera", "ext", "bytes", "error",
 ]
 _CACHE_NAME = "catalog.json"
-_FORMAT = 1  # bump when the cached record layout changes; old caches are then ignored
+_FORMAT = 2  # bump when the cached record layout changes; old caches are then ignored (2: timecode, reel, camera)
 
 
 def sha256(path: Path, chunk: int = 1 << 20) -> str:

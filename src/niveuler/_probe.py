@@ -138,7 +138,29 @@ def av_fields(path: str | os.PathLike) -> dict:
         "channels": a.get("channels") if a else None,
         "taken_at": _iso(fmt.get("tags", {}).get("creation_time")),
         "color": _color_of(v),
+        **_source_fields(info),
     }
+
+
+def _source_fields(info: dict) -> dict:
+    """The camera's own record of a clip (0.1.4): its start timecode, reel (tape or card name) and camera, as an
+    editor's conform and an EDL need them. Read from the container's and streams' tags; None when not written."""
+    tags = [dict(info.get("format", {}).get("tags", {}))] + [dict(s.get("tags", {})) for s in info.get("streams", [])]
+
+    def first(*keys):
+        for tg in tags:
+            low = {str(k).lower(): v for k, v in tg.items()}
+            for k in keys:
+                v = low.get(k)
+                if isinstance(v, str) and v.strip():
+                    return v.strip()[:100]
+        return None
+
+    make = first("com.apple.quicktime.make", "make")
+    model = first("com.apple.quicktime.model", "model")
+    camera = model if make and model and model.lower().startswith(make.lower()) else " ".join(filter(None, (make, model)))
+    return {"timecode": first("timecode"), "reel": first("reel_name", "reel", "com.apple.proapps.reel"),
+            "camera": camera or None}
 
 
 def _color_of(v: dict | None) -> str | None:

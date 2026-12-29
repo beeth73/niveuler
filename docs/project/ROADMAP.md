@@ -218,8 +218,10 @@ largest release so far, so the tiers matter: a slip drops "could" items, never q
 - [ ] A shot cache with fingerprints, after measuring a render: a changed shot re-renders in seconds
 - [x] Cut by transcript words: `tl.cut_words(transcript, keep=..., protect_pauses=True)`; breaths and pauses in the
       word table; a removed pause over a threshold is named in a note
-- [ ] Timecode and frame rates: source timecode, reel and camera read by `nl.scan`; `src_in=`/`src_out=` in
+- [x] Timecode and frame rates: source timecode, reel and camera read by `nl.scan`; `src_in=`/`src_out=` in
       timecode; 23.976, 24, 25, 29.97 drop-frame and 30 kept apart, refused when mixed without a stated conform
+      (done as: placing by timecode at another rate is refused; a clip added by seconds at another rate gets a
+      note once, not a refusal, which would break every cut that mixes rates; `tl.conform = "resample"`)
 
 ### Must: round trips
 
