@@ -86,6 +86,8 @@ def scan(folder: str | os.PathLike, *, probe: bool = True, rehash: bool = False)
     The folder's absolute path is in `df.attrs["root"]`.
     """
     folder = Path(folder).expanduser().resolve()
+    if not folder.exists():
+        raise FileNotFoundError(f"{folder} is not a folder here: nothing by that name")
     if not folder.is_dir():
         raise NotADirectoryError(folder)
     cdir = cache.folder_dir(folder, create=False)

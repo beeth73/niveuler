@@ -1,6 +1,6 @@
 # Public API and stability
 
-niveuler is at 0.1.4 (*Indo-Gothic*, release pending; 0.1.3 *Moonlight* on PyPI): an alpha. This page says which names are meant to last, so code and agents can rely on them, and how they will change.
+niveuler is at 0.1.4 (*Indo-Gothic*): an alpha. This page says which names are meant to last, so code and agents can rely on them, and how they will change.
 
 ## Levels
 

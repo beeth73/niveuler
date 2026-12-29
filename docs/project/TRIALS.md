@@ -170,3 +170,20 @@ A synthetic 40 s, 120 BPM track (accented first beat of each bar, a loud section
   binaural for headphones at -14.0 LUFS, true peak -1.0 dB.
 - The whole notebook, every delivery included, rebuilds in about 12 minutes on the same 16 GB M4 Mac.
 
+
+## T16. Indo-Gothic: Bombay's Gothic buildings and three records (2026-12-29 and 30, niveuler 0.1.4 before release)
+
+- `docs/notebooks/indo-gothic.ipynb` cuts the Gothic Revival buildings of Bombay, then and now, to three records
+  from 1902 to 1905: Imdad Khan's sitar (1904), Gauhar Jaan's thumri (1905) and Caruso's *Celeste Aida* (1902).
+  The maintainer watched it and approved it.
+- Blender made the title, carved into sandstone in English and Marathi (the Devanagari shaped by niveuler and cut
+  by Blender), and the photographs drawn in ink, outline and silhouette before each photograph comes through.
+- The film: 176.9 s, 21 shots, -14.3 LUFS, true peak -2.0 dB. The critic found no problems; the loudness steps
+  it heard were accepted with their reason (Caruso's own phrasing, and the music ringing out over the
+  closing black).
+- Each record was cleaned with `nl.audio.clean`, its first seconds left as found. The share of the music's energy
+  in what was taken off ended at 2.9% for the sitar, 0.0% for the thumri and 0.9% for Caruso.
+- Found by this trial, each fixed with a test: the push on a still moved in whole-pixel steps (it now moves a
+  little every frame); `snap` could move a cut far from where it was (now at most 2 s, or half the shot if that is longer);
+  the cleaner took music with the hiss (its rumble filter is now zero-phase and its result lined up again with
+  the original); a review kind with a space could not be accepted.

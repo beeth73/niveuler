@@ -2,13 +2,13 @@
 
 All notable changes are recorded here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow semantic versioning from 0.1.0; see docs/project/API.md for what each level of stability promises.
 
-## [Unreleased]
-
-Work towards 0.1.4; its scope is in docs/project/ROADMAP.md.
+## [0.1.4] *Indo-Gothic* - 2026-12-30
 
 **Name:** *Indo-Gothic*, after its theme, the Gothic architecture of Bombay. Its notebook,
-`docs/notebooks/indo-gothic.ipynb`, cuts the city's Indo-Gothic buildings, then and now, to a sitar and a tenor
-recorded in 1904; making it found the fixes marked as such below.
+`docs/notebooks/indo-gothic.ipynb`, cuts the city's Indo-Gothic buildings, then and now, to Imdad Khan's sitar
+(1904), Gauhar Jaan's thumri (1905) and Caruso's *Celeste Aida* (1902), with titles carved in Blender; making it
+found the fixes marked as such below. Every Must item of the plan is in; the rest of the plan moved to the next
+version (docs/project/ROADMAP.md).
 
 ### Added
 
@@ -205,6 +205,10 @@ recorded in 1904; making it found the fixes marked as such below.
   loaded.
 
 ### Fixed
+
+- A missing input file is a `FileNotFoundError` that names it from every entry point: `nl.title` and others
+  that probe the file no longer pass on FFmpeg's "file:...: No such file" as a RuntimeError, and `nl.scan` of a
+  folder that does not exist no longer calls it "not a folder".
 
 - Found by an independent audit (code, QA and security) of 0.1.4, each with a test that fails on the old code:
   - An OpenTimelineIO file edited after export (a transition added, the song relinked, a title or layer moved)

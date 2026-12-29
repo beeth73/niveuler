@@ -165,11 +165,12 @@ A 60-second explainer cut with niveuler, and every gap it shows fixed in the lib
 - [x] `nl.help(open=True)`: the guide shipped inside the package, one offline HTML file with inline CSS and JS,
       every feature with what it does, an example and its options, generated from the code (text help is done)
 
-## 0.1.4 *Indo-Gothic* (built 2026-12-30, release pending): one large release
+## 0.1.4 *Indo-Gothic* (released 2026-12-30): one large release
 
-Where it stands: every Must item below is built and tested. The Should and Could items, and the judging plan,
-are open; what happens to them is the maintainer's decision before release, since no version carries another's
-work.
+Where it stands: every Must item is built and tested, and a missing input file is now a clear
+`FileNotFoundError`. Everything else that was planned moved to the next version on 2026-12-30, by the
+maintainer's choice; it is listed there. 0.1.4 was judged by its tests, a three-reviewer code review and its film,
+not by the theme-blind test set planned for it, which moved with the rest.
 
 Its name is *Indo-Gothic*, after its theme, kept from the planning on purpose so nothing was tuned to flatter one
 demo: the Indo-Gothic architecture of Bombay. The notebook led only
@@ -185,15 +186,7 @@ largest release so far, so the tiers matter: a slip drops "could" items, never q
 
 ### How 0.1.4 is judged
 
-- [ ] A fixed test set that knows nothing about the theme: 40 to 60 public-domain or openly licensed clips, photos
-      and sounds chosen for difficulty (backlit faces, hair against sky, crowds, animals, water, night, shaky
-      portrait phone video, text in frame, wind on a voice), and from more than one tradition: a sung voice with
-      harmonium and tabla, an unaccompanied alaap, a live hall with applause, an archival transfer, Devanagari in
-      the frame, a stage performance, drawn animation; sources and licences recorded
-- [ ] Pass criteria for each feature written before it is built, measured on the whole set before and after
-- [ ] Reference frames for each visual feature at fixed times, compared by SSIM within a stated tolerance
-- [ ] Reviewers who have not seen the theme, from the craft traditions above, check each feature on the test set
-- [ ] Must, should and could
+- [x] Must, should and could
 
 ### Must: trust
 
@@ -286,6 +279,43 @@ The deeper fixes the 0.1.3 code review left (listed under "Engineering left by t
 - [x] Tihais found, and the third landing treated as the strongest cut; no title or dissolve across one unless asked
 - [x] Endings: `tl.end(on="cadence")` on a resolving chord, or on the sam and the return to the tonic, with the tail
       over black
+
+### Should: pictures with depth and Blender
+
+- [x] A shared Blender scene base: each recipe (`nl.scene.title`, `nl.scene.drawing`) prints camera, light,
+      objects and the Blender it needs, with a cache key; Eevee, one render at a time; checked without Blender in
+      CI, a minimum version pinned. (Still to come: a general `nl.scene(recipe)` and a nightly render job.)
+- [x] 3D titles on the scene base, lit with the scene (behind the subject waits for masks)
+- [x] Photographs drawn in ink, then turned real (`nl.scene.drawing`: outlines, one line, a silhouette), traced
+      with no model
+- [x] The 0.1.4 demo notebook uses Blender, which Moonlight did not: stone titles and three drawings
+
+### Every example runs for a newcomer
+
+- [x] A missing input file is a clear `FileNotFoundError`
+
+### Name and notebook
+
+- [x] 0.1.4's name and a demo notebook on its theme: *Indo-Gothic*, the Gothic Revival buildings of Bombay
+
+Not planned for 0.1.4: following objects, stabilisation, reframing, models on MLX and CUDA beyond masks and depth,
+and text to speech (`niveuler[voice]`, under Later).
+
+## Next version: moved from 0.1.4
+
+These 62 items were planned for 0.1.4 and moved here on 2026-12-30, by the maintainer's choice, when 0.1.4 was
+released with its Must items done. The next version's own plan decides which of them it keeps.
+
+### How a release is judged
+
+- [ ] A fixed test set that knows nothing about the theme: 40 to 60 public-domain or openly licensed clips, photos
+      and sounds chosen for difficulty (backlit faces, hair against sky, crowds, animals, water, night, shaky
+      portrait phone video, text in frame, wind on a voice), and from more than one tradition: a sung voice with
+      harmonium and tabla, an unaccompanied alaap, a live hall with applause, an archival transfer, Devanagari in
+      the frame, a stage performance, drawn animation; sources and licences recorded
+- [ ] Pass criteria for each feature written before it is built, measured on the whole set before and after
+- [ ] Reference frames for each visual feature at fixed times, compared by SSIM within a stated tolerance
+- [ ] Reviewers who have not seen the theme, from the craft traditions above, check each feature on the test set
 
 ### Should: the craft of a cut
 
@@ -394,15 +424,8 @@ The deeper fixes the 0.1.3 code review left (listed under "Engineering left by t
       focus point work the same way; artworks get no motion by default
 - [ ] Compositing passes: diffusion on highlights, a para gradient, a shadow level; flare only when tied to a light
       in the picture and moving with the camera; never laid across a whole film by a recipe
-- [x] A shared Blender scene base: each recipe (`nl.scene.title`, `nl.scene.drawing`) prints camera, light,
-      objects and the Blender it needs, with a cache key; Eevee, one render at a time; checked without Blender in
-      CI, a minimum version pinned. (Still to come: a general `nl.scene(recipe)` and a nightly render job.)
-- [x] 3D titles on the scene base, lit with the scene (behind the subject waits for masks)
-- [x] Photographs drawn in ink, then turned real (`nl.scene.drawing`: outlines, one line, a silhouette), traced
-      with no model
 - [ ] Photos with depth (2.5D) on the scene base, from a depth model (Depth Anything V2 Small, Apache-2.0, to
       check), small moves that never tear
-- [x] The 0.1.4 demo notebook uses Blender, which Moonlight did not: stone titles and three drawings
 
 ### Could
 
@@ -415,7 +438,6 @@ The deeper fixes the 0.1.3 code review left (listed under "Engineering left by t
 
 - [ ] Example clips with speech and with Hindustani music, a graded pair and a short finished film, so every
       README and tutorial line runs as written
-- [ ] A missing input file is a clear `FileNotFoundError`
 - [ ] The "Sound for every room" example says how to deliver at the cinema theme's 24 fps
 - [ ] `niveuler doctor` says, feature by feature, which features this machine can run and what is missing
 - [ ] The documentation site published (GitHub Pages), so the README can get shorter
@@ -423,13 +445,6 @@ The deeper fixes the 0.1.3 code review left (listed under "Engineering left by t
 ### Open to others
 
 - [ ] Good-first issues for layers, blend modes, Blender recipes and test-set clips
-
-### Name and notebook
-
-- [x] 0.1.4's name and a demo notebook on its theme: *Indo-Gothic*, the Gothic Revival buildings of Bombay
-
-Not planned for 0.1.4: following objects, stabilisation, reframing, models on MLX and CUDA beyond masks and depth,
-and text to speech (`niveuler[voice]`, under Later).
 
 ## Later
 
