@@ -192,9 +192,9 @@ largest release so far, so the tiers matter: a slip drops "could" items, never q
 
 ### Must: trust
 
-- [ ] Same inputs, same film: the same material and choices give the same film frame for frame, on any machine
+- [x] Same inputs, same film: the same material and choices give the same film frame for frame, on any machine
       within stated tolerances; variety comes only from a seed the person sees, printed in the notes and manifest
-- [ ] Nothing changes that was not asked for: no automatic grade, stabilisation, sky, depth move, trim of "dead air"
+- [x] Nothing changes that was not asked for: no automatic grade, stabilisation, sky, depth move, trim of "dead air"
       or time-stretch; every change is in a plan, and the manifest marks edits that alter what was filmed
 - [x] What is not real is disclosed in the film: `tl.disclose()` adds an end card listing generated sound, altered
       pictures and restoration, as well as the manifest

@@ -193,3 +193,44 @@ def test_the_critic_reads_kept_dynamics_as_a_choice(tmp_path, monkeypatch):
     tl.notes.append(Note("kept the dynamics (its loudness range is 26 LU): ...", "mix.dynamics"))
     r = tl.check(tmp_path / "c.mp4")
     assert r.ok and "on purpose" in r.issues.detail[0]
+
+
+@pytest.mark.slow
+def test_the_same_cut_renders_byte_for_byte_and_same_says_so(tmp_path):
+    import subprocess
+
+    from PIL import Image
+    Image.new("RGBA", (40, 40), (255, 0, 0, 200)).save(tmp_path / "dot.png")
+
+    def make(name):
+        tl = nl.Timeline(size=(320, 180), fps=25).song(nl.example("song")).add(nl.example("photo"), seconds=2)
+        tl.add(nl.example("clip"), seconds=2).dissolve([1]).title("Same", at=0.5, seconds=1.5)
+        tl.layer(tmp_path / "dot.png", 1, 2, x=([0, 2], [0.2, 0.8]), blend="screen")
+        tl.plan(tmp_path / name).apply()
+        return tmp_path / name
+    a, b = make("a.mp4"), make("b.mp4")
+    r = nl.critique.same(a, b)
+    assert r.identical and r.ok and "byte for byte" in str(r)
+    c = tmp_path / "c.mp4"                                   # another encode of the same film: same, within tolerance
+    subprocess.run(["ffmpeg", "-v", "error", "-i", str(a), "-c:v", "libx264", "-crf", "12", "-c:a", "aac",
+                    "-b:a", "256k", str(c)], check=True)
+    r2 = nl.critique.same(a, c)
+    assert not r2.identical and r2.ok, str(r2)
+    d = tmp_path / "d.mp4"                                   # a different picture: not the same
+    subprocess.run(["ffmpeg", "-v", "error", "-i", str(a), "-vf", "negate", "-c:a", "copy", str(d)], check=True)
+    r3 = nl.critique.same(a, d)
+    assert not r3.ok and r3.to_dict()["worst_psnr_db"] < 40
+
+
+def test_nothing_changes_unasked_and_the_manifest_lists_every_change(tmp_path):
+    tl = nl.Timeline(size=(320, 180), fps=25).add(nl.example("photo"), seconds=2).add(nl.example("clip"), seconds=2)
+    assert tl.altered() == [] and tl.manifest().altered == []           # a plain cut changes nothing filmed
+    tl.grade("warm film").letterbox("2.39").effects("dialogue", "voice clarity")
+    with nl.theme(still_motion="push", fit="smart"):
+        got = tl.altered()
+    assert any("warm film" in a for a in got) and any("2.39" in a for a in got)
+    assert any("push-in" in a for a in got) and any("fit=smart" in a for a in got)
+    assert any("voice clarity" in a for a in got)
+    m = tl.manifest()
+    m.save(tmp_path / "m.json")
+    assert nl.Manifest.load(tmp_path / "m.json").altered == m.altered == tl.altered()

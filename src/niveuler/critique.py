@@ -325,3 +325,125 @@ def review(path: str | os.PathLike, rules: Rules = Rules()) -> Review:
     issues.insert(2, "severity", issues.kind.map(SEVERITY))
     issues = issues[COLS].sort_values("start_s", kind="stable")
     return Review(path, dur, p["cuts"], L, issues.reset_index(drop=True), table)
+
+
+SAME_PSNR_DB = 40.0     # every frame at least this close (PSNR, at 320 px wide): the same picture to the eye
+SAME_LUFS = 0.2         # integrated loudness within this
+SAME_PEAK_DB = 0.5      # true peak within this
+
+
+class Same(Result):
+    """Whether two renders are the same film (0.1.4): byte for byte, or within the stated tolerances."""
+
+    kind = "same_film"
+
+    def __init__(self, a: str, b: str, identical: bool, frames: tuple[int, int], worst_psnr: float | None,
+                 worst_at_s: float | None, loudness: tuple, peak: tuple):
+        self.a, self.b, self.identical, self.frames = a, b, identical, frames
+        self.worst_psnr, self.worst_at_s, self.loudness, self.peak = worst_psnr, worst_at_s, loudness, peak
+
+    @property
+    def ok(self) -> bool:
+        if self.identical:
+            return True
+        la, lb = self.loudness
+        pa, pb = self.peak
+        sound = (la is None and lb is None) or (la is not None and lb is not None and abs(la - lb) <= SAME_LUFS
+                                               and abs((pa or 0) - (pb or 0)) <= SAME_PEAK_DB)
+        return self.frames[0] == self.frames[1] and (self.worst_psnr or 0) >= SAME_PSNR_DB and sound
+
+    def _fields(self) -> dict:
+        return {"ok": self.ok, "identical": self.identical, "frames": list(self.frames),
+                "worst_psnr_db": self.worst_psnr, "worst_at_s": self.worst_at_s, "loudness": list(self.loudness),
+                "true_peak_db": list(self.peak)}
+
+    def __str__(self) -> str:
+        if self.identical:
+            return f"the same film: {os.path.basename(self.a)} and {os.path.basename(self.b)} are byte for byte equal"
+        head = "the same film, within tolerances" if self.ok else "NOT the same film"
+        lines = [f"{head}: {self.frames[0]} and {self.frames[1]} frames"]
+        if self.worst_psnr is not None:
+            lines.append(f"  closest frame match {self.worst_psnr:.1f} dB PSNR at {self.worst_at_s:.2f} s "
+                         f"(the same at {SAME_PSNR_DB:.0f} dB or more)")
+        la, lb = self.loudness
+        if la is not None and lb is not None:
+            lines.append(f"  loudness {la:.1f} and {lb:.1f} LUFS (within {SAME_LUFS} LU), true peak "
+                         f"{self.peak[0]:.1f} and {self.peak[1]:.1f} dB (within {SAME_PEAK_DB} dB)")
+        return "\n".join(lines)
+
+
+def same(a, b) -> Same:
+    """Whether two renders are the same film (0.1.4): the same cut rendered twice on one machine is byte for byte
+    equal; on two machines (other FFmpeg builds, other encoders) it must match frame for frame within
+    `SAME_PSNR_DB`, with loudness within `SAME_LUFS` and true peak within `SAME_PEAK_DB`.
+
+        >>> nl.critique.same("cut-on-mac.mp4", "cut-on-linux.mp4")"""
+    import hashlib
+    from pathlib import Path
+
+    import numpy as np
+
+    from . import _ff
+    pa, pb = Path(a), Path(b)
+
+    def digest(p: Path) -> str:
+        h = hashlib.sha256()
+        with open(p, "rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                h.update(chunk)
+        return h.hexdigest()
+    if digest(pa) == digest(pb):
+        return Same(str(pa), str(pb), True, (0, 0), None, None, (None, None), (None, None))
+    w, h = 320, None
+    info = _ff.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+                    "-of", "csv=p=0", str(pa)], capture_output=True, text=True, timeout=60)
+    try:
+        sw, sh = (int(v) for v in info.stdout.strip().split(",")[:2])
+        h = max(2, round(w * sh / sw / 2) * 2)
+    except ValueError:
+        h = 180
+
+    def frames(p: Path):
+        import subprocess
+        watched = _ff.popen(["ffmpeg", "-v", "error", "-nostdin", "-i", str(p), "-vf", f"scale={w}:{h}:flags=area",
+                             "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], timeout=3600,
+                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        proc = watched.p
+        size = w * h * 3
+        try:
+            assert proc.stdout is not None
+            while True:
+                buf = proc.stdout.read(size)
+                if len(buf) < size:
+                    break
+                yield np.frombuffer(buf, np.uint8).astype(np.float32)
+        finally:
+            if proc.stdout is not None:
+                proc.stdout.close()
+            proc.wait()
+            watched.finish()
+    na = nb = 0
+    worst, worst_i = None, None
+    fa, fb = frames(pa), frames(pb)
+    for x in fa:
+        na += 1
+        y = next(fb, None)
+        if y is None:
+            continue
+        nb += 1
+        mse = float(((x - y) ** 2).mean())
+        psnr = 99.0 if mse == 0 else 10 * np.log10(255 ** 2 / mse)
+        if worst is None or psnr < worst:
+            worst, worst_i = psnr, na - 1
+    nb += sum(1 for _ in fb)
+    rate = _ff.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=avg_frame_rate",
+                    "-of", "csv=p=0", str(pa)], capture_output=True, text=True, timeout=60).stdout.strip()
+    try:
+        num, den = (float(v) for v in rate.split("/"))
+        fps = num / den
+    except (ValueError, ZeroDivisionError):
+        fps = 25.0
+    la, lb = (review(p).loudness for p in (pa, pb))
+    return Same(str(pa), str(pb), False, (na, nb), None if worst is None else round(worst, 2),
+                None if worst_i is None else round(worst_i / fps, 3),
+                (la.get("integrated_lufs"), lb.get("integrated_lufs")), (la.get("true_peak_db"), lb.get("true_peak_db")))

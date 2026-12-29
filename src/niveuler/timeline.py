@@ -825,6 +825,42 @@ class Timeline(Result):
         """The notes held back by `tl.accept`, each with its kind, words and the reason given."""
         return list(self._notes.silenced)
 
+    def altered(self) -> list[str]:
+        """Every way this cut changes what was filmed, in words (0.1.4): the grade and shot LUTs, crops and the
+        letterbox, motion on stills, sound effects, pauses taken out of speech, layers and made sounds. Nothing
+        here happens unless asked, by you or by the theme or recipe you chose; the manifest lists it all."""
+        from .theme import get
+        out = []
+        look, bars = self._grading()
+        if look is not None:
+            out.append(f"graded: the {look.look} look" + (f" with {Path(look.lut).name}" if look.lut else "") +
+                       (f" at {look.strength:.0%}" if look.strength < 1 else ""))
+        luts = [i for i, s in enumerate(self.shots, 1) if s.lut]
+        if luts:
+            out.append(f"a LUT of their own on shot(s) {', '.join(map(str, luts[:10]))}")
+        if bars:
+            out.append(f"letterboxed to {bars}")
+        th = get()
+        if th.fit in ("cover", "smart"):
+            out.append(f"shots of another shape cropped to fill the frame (fit={th.fit})")
+        if th.still_motion == "push" and any(s.still for s in self.shots):
+            out.append("a slow push-in on stills")
+        if th.trim_borders and any(s.still for s in self.shots):
+            out.append("plain borders trimmed from stills")
+        for track, names in self.sound_effects.items():
+            out.append(f"{track} sound through {', '.join(names)}")
+        for track_, fx in (("dialogue", th.dialogue_effects), ("music", th.music_effects)):
+            if fx and track_ not in self.sound_effects:
+                out.append(f"{track_} sound through {', '.join(map(str, fx))} (the theme)")
+        cut = [e for e in self.edits if notes_mod.kind_of(e) in ("edit.cut_words", "edit.pause_removed")]
+        if cut:
+            out.append(f"speech cut by its words {len(cut)} time(s): words or pauses taken out")
+        if self.layers:
+            out.append(f"{len(self.layers)} picture layer(s) over what was filmed")
+        made = self._not_filmed()
+        out += [m for m in made if m.startswith(("sound at", "and "))]
+        return out
+
     def _not_filmed(self, extra=()) -> list[str]:
         """What in this cut was made, not filmed: made sounds, picture layers, and the lines the person adds."""
         from .sfx import GENERATED
@@ -950,6 +986,7 @@ class Timeline(Result):
         for so in self.songs:                           # further songs, each from where it comes in (0.1.4)
             m.add_shot({"id": sha256(Path(so.source)), "path": so.source}, at_s=so.at, in_s=so.start, track="sound",
                        recipe={"crossfade_s": so.fade, "gain_db": so.gain_db})
+        m.altered = self.altered()   # nothing changes what was filmed without an entry here (0.1.4, D81)
         if self.disclosure:   # what the end card says was made, not filmed (0.1.4)
             m.notes = "made, not filmed: " + "; ".join(self.disclosure["lines"])
         if self.accepted:   # what the critic said and the person accepted, with why (0.1.4)

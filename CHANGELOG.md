@@ -74,6 +74,13 @@ Work towards 0.1.4; its scope is in docs/project/ROADMAP.md.
   allow and never limited to reach the platform level; a "mix.dynamics" note says what the target would have done
   to its soft passages and attacks, and the critic reads the lower loudness as a choice. `dynamics="platform"`
   pushes as before.
+- Same inputs, same film: the same cut rendered twice is byte for byte equal (tested with a dissolve, a title,
+  a moving layer and a song). `nl.critique.same(a, b)` says whether two renders are the same film, byte for byte or
+  within stated tolerances for another machine (every frame at 40 dB PSNR or closer, loudness within 0.2 LU, true
+  peak within 0.5 dB).
+- Nothing changes unasked: `tl.altered()` lists every way a cut changes what was filmed (grade, LUTs, letterbox,
+  crops, push-ins, trimmed borders, sound effects, speech cut by its words, layers, made sounds), and the manifest
+  carries it. A plain cut lists nothing.
 - `scripts/check.sh` runs what CI runs (lint, types, the suite with coverage, the strict docs build) before a
   push; `--fast` runs the quick tier.
 - The critic's dissolve finder reads its thresholds from `Rules`: `dissolve_min_s`, `dissolve_max_s`,

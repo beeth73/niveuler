@@ -133,3 +133,14 @@ last: a render notes when the cut has changed since, or when a cut with made mat
 ```{code-block} python
 tl.disclose("the narration is a synthesised voice", "photos restored from prints", seconds=4)
 ```
+
+## The same film, every time
+
+niveuler's own processing uses fixed seeds, so the same material and choices render to the same file, byte for byte,
+on one machine. Another machine may have another FFmpeg or encoder, so its file differs in bytes but not in what
+you see and hear. `nl.critique.same(a, b)` checks that: every frame within 40 dB PSNR, loudness within 0.2 LU,
+true peak within 0.5 dB.
+
+`tl.altered()` lists every way the cut changes what was filmed: a grade, a crop, a push-in, sound effects, pauses
+taken out, layers, made sounds. None of these happens unless you, your theme or your recipe asked for it, and the
+manifest lists them all.
