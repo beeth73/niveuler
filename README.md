@@ -17,7 +17,10 @@
 </td></tr>
 </table>
 
-![What niveuler does: a media folder becomes a table, then a timeline cut on the beat, then a finished film](https://raw.githubusercontent.com/beeth73/niveuler/main/docs/overview.png)
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/beeth73/niveuler/main/docs/overview-dark.png">
+<img alt="What niveuler does: a folder becomes a media table, then a timeline you make, edit and judge, then one planned encode for every screen" src="https://raw.githubusercontent.com/beeth73/niveuler/main/docs/overview.png">
+</picture>
 
 *niveuler* is said "nee-vu-ler". It comes from the French *niveler*, "to level", with its middle e turned into "eu" (niv·eu·ler). It is written in code as `import niveuler as nl`.
 
