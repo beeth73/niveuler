@@ -19,7 +19,7 @@ def test_a_note_is_its_words():
     assert n == "limited peaks by up to 1.2 dB to stay under -1 dBFS" and "dBFS" in n and isinstance(n, str)
     assert (n.kind, n.data) == ("mix.limited", {"depth_db": 1.2})
     assert json.dumps([n]) == json.dumps(["limited peaks by up to 1.2 dB to stay under -1 dBFS"])
-    for c in (copy.copy(n), copy.deepcopy(n), pickle.loads(pickle.dumps(n))):
+    for c in (copy.copy(n), copy.deepcopy(n), pickle.loads(pickle.dumps(n))):  # noqa: S301 - our own bytes
         assert c.kind == "mix.limited" and c.data == {"depth_db": 1.2} and c == n
 
 
