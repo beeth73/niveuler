@@ -3,7 +3,7 @@
 Recordings from the 78 era carry crackle, clicks, hiss and rumble. `nl.audio.clean` takes them off gently and
 keeps everything it took, so you can hear exactly what came off before you use the result.
 
-```python
+```{code-block} python
 import niveuler as nl
 
 x = nl.audio.read("sohini-1904.ogg")
@@ -47,7 +47,7 @@ share of music in what came off.
 Use the cleaned sound as the song, and let the first seconds play as found, so the viewer hears what the record
 sounded like:
 
-```python
+```{code-block} python
 tl.song("sohini-1904.ogg")                                     # as found, for the first three seconds
 tl.song("sohini-clean.wav", at=3.0, start=3.0, crossfade=1.5)   # then cleaned, at the same moment
 tl.disclose("the records cleaned; the first 3 s as found")    # lines for what niveuler cannot know

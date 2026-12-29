@@ -71,7 +71,7 @@ about disclosure: whether a film says what in it was made is the person's choice
 for byte. On two machines, with other FFmpeg builds, it must match frame for frame within a PSNR threshold, with
 loudness and true peak within a fraction of a decibel. Sound files are compared by their sound alone.
 
-```python
+```{code-block} python
 print(nl.critique.same("cut-on-mac.mp4", "cut-on-linux.mp4"))
 ```
 

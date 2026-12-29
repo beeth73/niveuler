@@ -468,8 +468,8 @@ def drawing(photo, *, style: str = "lines", seconds: float = 12.0, draw: float =
         raise FileNotFoundError(f"no picture at {source}")
     big = (round(w * 1.25) // 2 * 2, round(h * 1.25) // 2 * 2)       # room for the camera to ease in, still sharp
     if fit == "auto":
-        with Image.open(_render._fitted_still(source, *big, "contain", trim=True)) as im:
-            ratio = (im.width / im.height) / (big[0] / big[1])
+        with Image.open(_render._fitted_still(source, *big, "contain", trim=True)) as probe:
+            ratio = (probe.width / probe.height) / (big[0] / big[1])
         fit = "cover" if 0.8 <= ratio <= 1.25 else "contain"
     box = (0.0, 0.0, 1.0, 1.0)                       # where the picture sits on the sheet, in shares of it
     alone = None
@@ -477,7 +477,7 @@ def drawing(photo, *, style: str = "lines", seconds: float = 12.0, draw: float =
         from PIL import ImageOps
 
         from . import _color
-        im = _color.to_srgb(ImageOps.exif_transpose(f)).convert("RGB")   # a small photo comes back untouched
+        im: Image.Image = _color.to_srgb(ImageOps.exif_transpose(f)).convert("RGB")   # a small photo, untouched
         if fit == "cover":
             k = max(big[0] / im.width, big[1] / im.height)
             if k > 1:

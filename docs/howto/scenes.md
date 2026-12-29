@@ -4,7 +4,7 @@
 photograph drawn in ink before the photograph itself comes through. Each is a *recipe* first. You can print it,
 test it and diff it without Blender, and only `render()` runs Blender.
 
-```python
+```{code-block} python
 import niveuler as nl
 
 s = nl.scene.title("Indo-Gothic Bombay", stone="sandstone", light="sweep", seconds=7)
@@ -24,7 +24,7 @@ basalt, marble, gilt) and under one of `scene.LIGHTS`. With `"sweep"` a low sun 
 light rakes over the bevels as it does across a carved facade. The clip is transparent (ProRes 4444 with
 alpha), so it goes over any picture as a layer:
 
-```python
+```{code-block} python
 tl.layer(clip, 1.0, 7.0, name="the title, in Blender")
 ```
 
@@ -38,7 +38,7 @@ carving.
 correctly, and Blender gives the cuts real depth and shadow as the light rakes across them. The first line is the
 inscription; each line after it is set at `second` of its size.
 
-```python
+```{code-block} python
 stone = nl.scene.carved(["Indo-Gothic", "इंडो-गॉथिक मुंबई"], seconds=12).render()
 tl.layer(stone, 3.0, 12.0, opacity=([0, 1.5, 10.8, 12], [0, 1, 1, 0]), name="the stones, cut in Blender")
 ```
@@ -51,7 +51,7 @@ sharpest at the end. `"morning"` and `"noon"` keep the light still.
 
 `scene.drawing` draws a photograph on paper, then lets the photograph itself come through the drawing.
 
-```python
+```{code-block} python
 clip = nl.scene.drawing("victoria-terminus.jpg", style="lines", seconds=14).render()
 tl.add(clip, seconds=14, sound=False)
 ```

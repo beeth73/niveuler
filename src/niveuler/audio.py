@@ -392,7 +392,7 @@ def clean(x: np.ndarray, *, sr: int = SR, amount: float = 0.5, rumble: float | N
                   input=np.ascontiguousarray(pad).tobytes(), capture_output=True)
     if out.returncode != 0:
         raise RuntimeError("FFmpeg could not clean the sound: " + out.stderr.decode("utf-8", "replace")[-300:])
-    y = np.frombuffer(out.stdout, np.float32).reshape(-1, ch)
+    y: np.ndarray = np.frombuffer(out.stdout, np.float32).reshape(-1, ch)
     lag = _lag(src, y[: len(src)], sr)       # adeclick's window comes back late (25 ms at 48 kHz): lined up again,
     y = y[lag: lag + len(x)]                 # or `removed` would hold the whole music, one window out of step
     y = np.vstack([y, np.zeros((max(0, len(x) - len(y)), ch), np.float32)]).copy()

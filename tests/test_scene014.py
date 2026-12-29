@@ -12,7 +12,7 @@ import pytest
 import niveuler as nl
 from niveuler import integrations, scene
 
-from .conftest import needs_ffmpeg
+from .conftest import needs_ffmpeg, needs_shaping
 
 needs_blender = pytest.mark.skipif(integrations.blender_path() is None, reason="Blender not installed")
 
@@ -209,6 +209,7 @@ def _clear_frame_with_words(path, box, size=(320, 180), seconds=2.0):
 
 
 @needs_ffmpeg
+@needs_shaping
 def test_a_title_across_a_3d_titles_lettering_is_a_problem(tmp_path):
     # Indo-Gothic film, 0.1.4: the Marathi line was printed across the stone title, and the review said only
     # "check it still reads", since a Blender clip's box is the whole frame
@@ -232,6 +233,7 @@ def _deva():
     return face.path
 
 
+@needs_shaping
 def test_a_carved_title_is_a_readable_recipe_and_carves_every_script():
     # the 3D title could not set Marathi (Blender does not shape it); carving sets it in niveuler first
     s = scene.carved(["Gothic", "मुंबई"], font=[_font(), _deva()], seconds=2, size=(320, 180))
@@ -292,7 +294,7 @@ def test_the_lettering_check_reads_the_frame_that_is_shown(tmp_path):
                     str(both)], check=True)
     tl = nl.Timeline(size=(320, 180), fps=25).add(nl.example("photo"), seconds=4)
     tl.layer(both, 0.0, 2.0, offset=2.0, name="words late")
-    tl.title("इंडो-गॉथिक मुंबई", at=0.5, seconds=1.0, position="center")
+    tl.title("Indo-Gothic Bombay", at=0.5, seconds=1.0, position="center")
     assert _lettering_notes(tl)
 
 
@@ -307,7 +309,7 @@ def test_the_lettering_check_follows_the_crop_and_ignores_a_clear_layer(tmp_path
     im.save(left)
     tl = nl.Timeline(size=(320, 180), fps=25).add(nl.example("photo"), seconds=4)
     tl.layer(left, 0.0, 2.0, crop=[0.5, 0, 0, 0], name="cropped away")   # the words are cropped off
-    tl.title("इंडो-गॉथिक मुंबई", at=0.5, seconds=1.0, position="center")
+    tl.title("Indo-Gothic Bombay", at=0.5, seconds=1.0, position="center")
     assert not _lettering_notes(tl)
     clear = tmp_path / "clear.png"
     Image.new("RGBA", (320, 180), (0, 0, 0, 0)).save(clear)

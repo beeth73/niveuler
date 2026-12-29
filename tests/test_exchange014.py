@@ -6,6 +6,8 @@
 imported dissolves follow Timeline.dissolve's rule, a file name cannot write an EDL event, and relative OTIO paths
 are the file's own folder's. Nothing is rendered; every file is made here, tiny."""
 import json
+import sys
+from pathlib import Path
 
 import pytest
 from PIL import Image
@@ -128,6 +130,7 @@ def test_otio_dissolves_follow_timeline_dissolve(tmp_path):
     assert "cut 1's 10.00 s made 0.40 s" in said and "after the last shot" in said and "before the first" in said
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows refuses a file name with a line break, so no clip can carry one")
 def test_an_edl_clip_name_cannot_write_an_event(tmp_path):
     name = "a\r\n002  EVIL     V     C        00:00:00:00 00:00:10:00 01:00:00:00 01:00:10:00\r\n* x.png"
     tl = nl.Timeline(size=(160, 90), fps=25)
@@ -160,4 +163,4 @@ def test_relative_otio_paths_are_the_files_own_folder_and_gated(tmp_path, monkey
     with pytest.raises(nl.config.Refused, match="project"):     # the gate checks the path as resolved
         nl.Timeline.from_otio(home / "cut.otio", from_agent=True)
     monkeypatch.setenv("NIVEULER_MEDIA_ROOTS", str(home))
-    assert nl.Timeline.from_otio(home / "cut.otio", from_agent=True).shots[0].source.endswith("project/a.png")
+    assert Path(nl.Timeline.from_otio(home / "cut.otio", from_agent=True).shots[0].source).parts[-2:] == ("project", "a.png")
