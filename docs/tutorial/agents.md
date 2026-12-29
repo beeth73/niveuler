@@ -40,6 +40,14 @@ tl = nl.Timeline.load(proposal, from_agent=True)   # checked again: paths must b
 tl.plan("agent-cut.mp4").apply()
 ```
 
+An agent can also revise a cut and look at it (0.1.4):
+- `edit_cut` takes a timeline and a list of changes (remove, move, swap, trim, split, replace, insert). It returns
+  the new timeline, what changed, and a fresh review.
+- `render_draft` renders a small draft into niveuler's own drafts folder, never beside your files, and reviews the
+  film itself.
+
+So an agent can propose, look, critique and revise before handing you a cut.
+
 ## Asking models
 
 `nl.models` asks a language or vision model about your media, local models first (Ollama, LM Studio, llama.cpp

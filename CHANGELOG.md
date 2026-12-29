@@ -23,6 +23,12 @@ Work towards 0.1.4; its scope is in docs/project/ROADMAP.md.
   the beat says so. `tl.diff(other)` says what changed, shot by shot, as lines an editor can paste and as a table.
   Shots keep an `id` through every edit, so a moved shot reads as moved. `tl.edits` keeps the history, and saved
   timelines keep both. A how-to guide, "Change a cut".
+- Versions with lineage: `tl.save_version(folder, "trip")` writes `trip_v001_<date>.json`, then `v002` and on,
+  each recording the version it came from; nothing earlier is overwritten. `Timeline.versions(folder)` lists them
+  and `Timeline.version(folder, name, n)` loads one, so `diff` compares any two.
+- Two agent tools: `edit_cut` (a timeline and a list of changes give the new timeline, what changed and a fresh
+  review) and `render_draft` (a small draft in niveuler's own drafts folder, and the review of the film itself).
+  An agent can now propose, look, critique and revise.
 - `scripts/check.sh` runs what CI runs (lint, types, the suite with coverage, the strict docs build) before a
   push; `--fast` runs the quick tier.
 - The critic's dissolve finder reads its thresholds from `Rules`: `dissolve_min_s`, `dissolve_max_s`,

@@ -65,10 +65,13 @@ def _error(mid, code: int, message: str) -> dict:
 
 # Tools that write anything at all (QA round 3, finding 7). None writes media; each scans the folder (which
 # records it as holding originals, so renders never write into it, and keeps the catalog cache) or keeps an
-# analysis cache. Only drift, review and verify read and nothing else.
+# analysis cache; render_draft writes a draft film to niveuler's own folder. Only drift, review and verify
+# read and nothing else.
 _SCANS = "records the folder as holding originals and keeps its catalog cache"
 WRITES = {"find": _SCANS, "look": _SCANS, "measure": _SCANS, "propose_cut": _SCANS,
-          "song": _SCANS + ", and caches the song's analysis", "transcribe": _SCANS + ", and caches the transcript"}
+          "song": _SCANS + ", and caches the song's analysis", "transcribe": _SCANS + ", and caches the transcript",
+          "edit_cut": "scans the folder when a change names a file by id (" + _SCANS + ")",
+          "render_draft": "renders a draft film into niveuler's own drafts folder (0.1.4), never beside originals"}
 
 
 def tool_list() -> list[dict]:

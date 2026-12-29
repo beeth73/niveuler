@@ -24,7 +24,8 @@ def test_every_tool_follows_the_docstring_format():
 
 def test_describe_gives_valid_schemas():
     d = tools.describe()
-    assert {t["name"] for t in d} == {"find", "look", "measure", "drift", "review", "verify", "transcribe", "song", "propose_cut"}
+    assert {t["name"] for t in d} == {"find", "look", "measure", "drift", "review", "verify", "transcribe", "song", "propose_cut",
+                                         "edit_cut", "render_draft"}
     json.dumps(d)
     find = next(t for t in d if t["name"] == "find")
     assert find["input_schema"]["required"] == ["folder"]

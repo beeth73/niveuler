@@ -417,6 +417,121 @@ def _propose(tl, lib, root, rows, song, song_start, seconds, snap, dissolve, pai
             "load_with": "nl.Timeline.load(timeline, from_agent=True)  # checks every value and file again"}
 
 
+MAX_CHANGES = 200      # edits in one edit_cut call
+VERBS = {"remove": ("shots",), "move": ("shot", "to"), "swap": ("a", "b"), "trim": ("shot", "head", "tail", "seconds"),
+         "split": ("shot", "at"), "replace": ("shot", "id", "start", "seconds"), "insert": ("id", "before", "seconds")}
+
+
+@tool
+def edit_cut(timeline: dict, changes: list, folder: str = "") -> dict:
+    """Change a cut: remove, move, swap, trim, split, replace or insert shots, with what changed and a review.
+
+    Returns the new timeline, what changed and an editor's review of the result (0.1.4).
+
+    Use when: the person asks for changes to a cut you proposed ("lose the fourth shot", "tighten the ending");
+    this writes no media. Hand the new timeline to `edit_cut` again for the next round, or to `render_draft`.
+
+    Args:
+        timeline: the timeline JSON from `propose_cut` or a previous `edit_cut` (checked again in full).
+        changes: list of edits, applied in order, each an object with "verb" and its fields; shots count from 1 as
+            they stand when that edit runs: {"verb": "remove", "shots": [4]}, {"verb": "move", "shot": 9, "to": 2},
+            {"verb": "swap", "a": 3, "b": 8}, {"verb": "trim", "shot": 7, "head": 0.3, "tail": 0.5} (or
+            "seconds": 2.5 for a length; negative head or tail opens it up), {"verb": "split", "shot": 5, "at": 1.2},
+            {"verb": "replace", "shot": 8, "id": "a1b2c3"} (another photo or clip, the same length unless
+            "seconds"), {"verb": "insert", "id": "a1b2c3", "before": 3, "seconds": 2}.
+        folder: the media folder, needed only to replace or insert by id (only read).
+    """
+    from .timeline import Timeline
+    if len(changes) > MAX_CHANGES:
+        raise ToolError(f"at most {MAX_CHANGES} changes in one call, not {len(changes)}")
+    tl = Timeline.load(timeline, from_agent=True)
+    before = tl.copy()
+    lib = root = None
+    for i, ch in enumerate(changes, 1):
+        if not isinstance(ch, dict) or ch.get("verb") not in VERBS:
+            raise ToolError(f"change {i} must be an object with \"verb\" one of {', '.join(VERBS)}; got {ch!r}")
+        verb = ch["verb"]
+        extra = set(ch) - {"verb", *VERBS[verb]}
+        if extra:
+            raise ToolError(f"change {i} ({verb}) takes {', '.join(VERBS[verb])}, not {sorted(extra)}")
+        args = {k: v for k, v in ch.items() if k != "verb"}
+        for k, v in args.items():
+            if k == "shots":
+                ok = isinstance(v, list) and all(isinstance(x, int) and not isinstance(x, bool) for x in v)
+            elif k == "id":
+                ok = isinstance(v, str) and 0 < len(v) <= 64
+            else:
+                ok = isinstance(v, (int, float)) and not isinstance(v, bool)
+            if not ok:
+                raise ToolError(f"change {i} ({verb}): {k} has the wrong type ({v!r})")
+        try:
+            if "id" in args:
+                if not folder:
+                    raise ToolError(f"change {i} ({verb}) names a file by id: give the folder too")
+                if lib is None:
+                    lib = scan(folder)
+                    root = Path(lib.attrs["root"])
+                row = _rows(lib, [args.pop("id")]).iloc[0]
+                if row.kind not in ("photo", "video"):
+                    raise ToolError(f"change {i}: {row.path} is {row.kind}; only photos and clips can be shots")
+                src = root / row.path
+                if verb == "replace":
+                    tl.replace(args.pop("shot"), src, **args)
+                else:
+                    tl.insert(src, **args)
+            elif verb == "remove":
+                tl.remove(*args["shots"])
+            elif verb == "move":
+                tl.move(args["shot"], args["to"])
+            elif verb == "swap":
+                tl.swap(args["a"], args["b"])
+            elif verb == "split":
+                tl.split(args["shot"], args["at"])
+            else:
+                tl.trim(args.pop("shot"), **args)
+        except KeyError as e:
+            raise ToolError(f"change {i} ({verb}) needs {e.args[0]!r}") from None
+        except (ValueError, TypeError) as e:
+            raise ToolError(f"change {i} ({verb}): {e}") from None
+    diff = before.diff(tl)
+    review = json.loads(json.dumps(plain(tl.review().to_dict()), default=str))
+    return {"timeline": tl.to_dict(), "summary": str(tl), "changes": str(diff), "diff": diff.to_dict(),
+            "review": review, "notes": [n for n in tl.notes if n not in before.notes],
+            "load_with": "nl.Timeline.load(timeline, from_agent=True)  # checks every value and file again"}
+
+
+MAX_DRAFT_S = 600.0    # the longest cut render_draft renders
+
+
+@tool
+def render_draft(timeline: dict) -> dict:
+    """Render a small, fast draft of a cut and review the film itself, as a viewer would get it.
+
+    New in 0.1.4.
+
+    Use when: you have a cut (from `propose_cut` or `edit_cut`) and want to look before handing it over: the
+    review of the rendered draft finds flash cuts, black, freezes and loudness a plan cannot. The draft goes to
+    niveuler's own drafts folder, never beside the originals; its path is in the result.
+
+    Args:
+        timeline: the timeline JSON (checked again in full).
+    """
+    from .timeline import Timeline
+    tl = Timeline.load(timeline, from_agent=True)
+    if not tl.shots:
+        raise ToolError("the timeline has no shots")
+    if tl.duration > MAX_DRAFT_S:
+        raise ToolError(f"a draft is at most {MAX_DRAFT_S:.0f} s; this cut is {tl.duration:.0f} s")
+    key = hashlib.sha256(json.dumps(tl.to_dict(), sort_keys=True, default=str).encode()).hexdigest()[:16]
+    folder = cache.root() / "drafts"
+    folder.mkdir(parents=True, exist_ok=True)
+    out = folder / f"draft-{key}.mp4"
+    tl.plan(out, overwrite=True, draft=True).apply()
+    film = critique.review(out)
+    return {"draft": str(out), "seconds": round(tl.duration, 3), "review": film.to_dict(),
+            "notes": list(tl.notes), "next": "show the person the draft; change it with edit_cut"}
+
+
 # ---------------------------------------------------------------- describing and calling
 
 def _parse_doc(doc: str) -> tuple[str, str, dict[str, str]]:
@@ -498,6 +613,8 @@ def _check_args(fn, args: dict) -> dict:
             if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
                 raise ToolError(f"{key} must be a finite number, not {v!r}")
             v = float(v)
+        elif base is dict and not isinstance(v, dict):
+            raise ToolError(f"{key} must be an object (a JSON dictionary), not {type(v).__name__}")
         elif base is list and not isinstance(v, list):
             raise ToolError(f"{key} must be a list (a JSON array), not {type(v).__name__}")
         elif base is str and not isinstance(v, str):

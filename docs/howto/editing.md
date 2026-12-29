@@ -42,3 +42,19 @@ After an edit, a cut that was snapped to the song's beats is no longer on them. 
 `tl.diff(other)` matches shots by an id each keeps through every edit. So a moved shot reads as moved, not
 as one removed and another added. `.table` is the same as a DataFrame, and `to_dict()` is for agents. Every
 edit is also kept in `tl.edits`, which a saved timeline keeps too.
+
+## Versions
+
+`tl.save_version(folder, "trip")` saves the cut as `trip_v001_<date>.json`, then `v002` and on. Each version
+records the one it came from, and nothing earlier is ever overwritten:
+
+```python
+import tempfile
+
+cuts = tempfile.mkdtemp()
+tl.save_version(cuts, "trip")
+tl.trim(2, tail=0.3).save_version(cuts)                   # trip_v002, its parent trip_v001
+
+print(nl.Timeline.versions(cuts))                         # every version and where it came from
+print(nl.Timeline.version(cuts, "trip", 1).diff(tl))      # what changed since the first
+```

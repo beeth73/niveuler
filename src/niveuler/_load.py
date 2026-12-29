@@ -111,6 +111,15 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
     if not isinstance(edits, list):
         raise ValueError("edits must be a list")
     tl.edits = [notes_mod.load(n) for n in edits[:1000]]
+    lin = d.get("lineage")
+    if lin is not None:
+        if not isinstance(lin, dict) or set(lin) - {"name", "version", "file", "parent", "saved"}:
+            raise ValueError("lineage must be an object of name, version, file, parent and saved")
+        for k, v in lin.items():
+            if v is not None and not (isinstance(v, str) and len(v) <= 200 or k == "version" and isinstance(v, int)
+                                      and not isinstance(v, bool)):
+                raise ValueError(f"lineage {k} must be text (version a whole number)")
+        tl.lineage = dict(lin)
     dis = d.get("dissolves", {})
     if not isinstance(dis, dict):
         raise ValueError("dissolves must be an object")

@@ -211,9 +211,9 @@ largest release so far, so the tiers matter: a slip drops "could" items, never q
 - [x] Edit verbs: `remove`, `move`, `trim`, `split`, `replace`, `swap`, `insert`; each leaves a note, and song timing,
       titles, cues and dissolves follow or are reported
 - [x] `tl.diff(other)` as a table and as notes an editor can paste into an email
-- [ ] Versions with lineage: `tl.save()` names versions (`trip_v013_2026-12-29`), records the parent, and gives the
+- [x] Versions with lineage: `tl.save()` names versions (`trip_v013_2026-12-29`), records the parent, and gives the
       change list between any two
-- [ ] An `edit_cut` agent tool (a saved timeline and changes give a new timeline, the diff and a fresh review) and a
+- [x] An `edit_cut` agent tool (a saved timeline and changes give a new timeline, the diff and a fresh review) and a
       tool that renders a draft through a plan, so an agent can propose, look, critique and revise
 - [ ] A shot cache with fingerprints, after measuring a render: a changed shot re-renders in seconds
 - [ ] Cut by transcript words: `tl.cut_words(transcript, keep=..., protect_pauses=True)`; breaths and pauses in the

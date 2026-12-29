@@ -175,3 +175,50 @@ def test_an_agent_cut_is_gated_in_one_pass_before_any_file_opens(tmp_path, monke
     words = str(e.value)
     assert "shot 1's LUT" in words and "the song" in words and "narration 1" in words and not opened
     assert isinstance(e.value, PermissionError) and isinstance(e.value, ValueError)   # old handlers still catch it
+
+
+def test_versions_keep_their_lineage(tmp_path):
+    tl, *_ = _cut()
+    first = tl.save_version(tmp_path, "trip")
+    assert first.name.startswith("trip_v001_") and tl.lineage["parent"] is None
+    tl.trim(2, tail=0.5)
+    second = tl.save_version(tmp_path)                  # the name stays with the cut
+    assert second.name.startswith("trip_v002_") and tl.lineage["parent"] == first.name
+    old = nl.Timeline.version(tmp_path, "trip", 1)
+    assert set(old.diff(tl).table.change) == {"trimmed"}
+    branch = nl.Timeline.version(tmp_path, "trip", 1).remove(4)
+    third = branch.save_version(tmp_path)
+    assert branch.lineage["parent"] == first.name and third.name.startswith("trip_v003_")
+    v = nl.Timeline.versions(tmp_path)
+    assert list(v.table.version) == [1, 2, 3] and list(v.table.parent)[1:] == [first.name, first.name]
+    assert "3 version(s)" in str(v) and nl.Timeline.version(tmp_path, "trip").lineage["version"] == 3
+    with pytest.raises(FileNotFoundError, match="not 9"):
+        nl.Timeline.version(tmp_path, "trip", 9)
+    for bad in ("../up", "a_v2", "", "x" * 65):
+        with pytest.raises(ValueError):
+            tl.save_version(tmp_path, bad)
+
+
+def test_an_agent_proposes_edits_and_renders_a_draft(monkeypatch, tmp_path):
+    from niveuler import tools
+    monkeypatch.setenv("NIVEULER_MEDIA_ROOTS", str(nl.example("folder")))
+    folder = str(nl.example("folder"))
+    found = tools.call("find", {"folder": folder})
+    ids = [r["id"] for r in found["rows"] if r["kind"] in ("photo", "video")]
+    cut = tools.call("propose_cut", {"folder": folder, "ids": ids, "seconds": 2})
+    assert cut.get("kind") != "error", cut
+    n = len(cut["timeline"]["shots"])
+    out = tools.call("edit_cut", {"timeline": cut["timeline"], "changes": [
+        {"verb": "trim", "shot": 1, "tail": 0.5}, {"verb": "move", "shot": n, "to": 1},
+        {"verb": "insert", "id": ids[0], "before": 2, "seconds": 1.0}], "folder": folder})
+    assert out.get("kind") != "error", out
+    assert len(out["timeline"]["shots"]) == n + 1 and "trimmed" in out["changes"] and out["review"]
+    for bad, says in (([{"verb": "explode"}], "verb"), ([{"verb": "trim", "shot": 1, "colour": 2}], "takes"),
+                      ([{"verb": "move", "shot": 1}], "needs 'to'"), ([{"verb": "remove", "shots": [99]}], "no shot"),
+                      ([{"verb": "insert", "id": ids[0]}], "folder")):
+        err = tools.call("edit_cut", {"timeline": cut["timeline"], "changes": bad})
+        assert err["kind"] == "error" and says in err["message"], (bad, err)
+    monkeypatch.setattr(nl.cache, "root", lambda: tmp_path)
+    draft = tools.call("render_draft", {"timeline": out["timeline"]})
+    assert draft.get("kind") != "error", draft
+    assert draft["draft"].startswith(str(tmp_path)) and draft["review"]["cuts"] is not None

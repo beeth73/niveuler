@@ -292,6 +292,7 @@ class Timeline(Result):
         self.captions: list[tuple[float, float, str]] = []   # (start, end, words) from narration, drawn low (0.1.3)
         self.ambience: dict | None = None       # a room in the rear speakers: {level_db, room, tracks} (0.1.3)
         self.edits: list = []                   # what each edit verb did, as notes, oldest first (0.1.4)
+        self.lineage: dict | None = None        # the version this is, and the one it came from (0.1.4)
 
     # ------------------------------------------------------------ building
 
@@ -850,6 +851,7 @@ class Timeline(Result):
                 "song": asdict(self.music) if self.music else None, "duration_s": round(self.duration, 3),
                 "notes": [notes_mod.save(n) for n in self.notes],
                 "edits": [notes_mod.save(n) for n in self.edits],
+                **({"lineage": dict(self.lineage)} if self.lineage else {}),
                 "dissolves": {str(k): v for k, v in sorted(self.dissolves.items())},
                 "sound_effects": {k: list(v) for k, v in self.sound_effects.items()},
                 "sounds": [asdict(c) for c in self.cues],
@@ -900,6 +902,30 @@ class Timeline(Result):
         p = check_write(path, overwrite=overwrite, ours=json_with("shots"))
         config.write_text_atomic(p, json.dumps(self.to_dict(), indent=2, ensure_ascii=False, default=str))
         return p
+
+    def save_version(self, folder, name: str | None = None) -> Path:
+        """Save the cut as its next version, named as an editor names them: `trip_v013_2026-12-29.json` in
+        `folder`. The file records the version it came from (the last one saved or loaded), and nothing earlier is
+        ever overwritten. The name stays with the cut, so later saves need only the folder.
+
+            >>> tl.save_version("cuts", "trip")       # cuts/trip_v001_2026-12-29.json
+            >>> tl.trim(4, tail=0.5).save_version("cuts")
+            >>> print(nl.Timeline.version("cuts", "trip", 1).diff(tl))"""
+        from . import _versions
+        return _versions.save(self, folder, name)
+
+    @classmethod
+    def version(cls, folder, name: str, number: int | None = None) -> Timeline:
+        """Load version `number` of the cut `name` from `folder` (the latest when not given)."""
+        from . import _versions
+        return _versions.load(cls, folder, name, number)
+
+    @staticmethod
+    def versions(folder, name: str | None = None):
+        """Every version saved in `folder` (of `name` alone when given): file, the version it came from, when,
+        shots and length. `print()` it, or `.table` for code."""
+        from . import _versions
+        return _versions.Versions(folder, name)
 
     @classmethod
     def load(cls, path_or_dict, *, from_agent: bool = False) -> Timeline:
