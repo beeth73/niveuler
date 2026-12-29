@@ -14,8 +14,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from . import _codec, _color, _ff, audio, grade, text
-from .notes import of, without
+from . import _codec, _color, _ff, _shotcache, audio, grade, text
+from .notes import Note, of, without
 from .plan import Plan, Step
 from .theme import get
 
@@ -347,14 +347,24 @@ def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
 
     # long cuts are rendered in pieces (split only at hard cuts) so only a few inputs are open at once:
     # 40 shots in one graph peaked at 3.6 GB, in the kept pieces of 12 at 1.7 GB (T11). Pieces are lossless: still one lossy encode.
+    # A piece ends where a shot of its own says it may (after at least a third of PIECE shots, at most PIECE), so an
+    # inserted or removed shot moves only the pieces round it and the rest come from the shot cache (0.1.4)
     pieces, lo = [], 0
-    size = n if n <= ONE_GRAPH else PIECE
+    least = max(1, PIECE // 3)
+    may_end = [_shotcache.boundary(Path(s.source).name, s.start, s.seconds, s.still, least) for s in tl.shots] \
+        if n > ONE_GRAPH else []
     while lo < n:
-        hi = min(n, lo + size)
+        if n <= ONE_GRAPH:
+            hi = n
+        else:
+            hi = lo + 1
+            while hi < n and hi - lo < PIECE and not (hi - lo >= least and may_end[hi - 1] and not tl.dissolves.get(hi)):
+                hi += 1
         while hi < n and hi > lo + 1 and tl.dissolves.get(hi):    # never split inside a dissolve
             hi -= 1
         pieces.append((lo, hi))
         lo = hi
+    use_cache = len(pieces) > 1 and get().shot_cache and not draft
     if len(pieces) == 1:
         inputs, graph = picture(0, n)
     else:
@@ -427,18 +437,39 @@ def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
         with tempfile.TemporaryDirectory(prefix="niveuler-cut-") as tmp:
             ins = list(inputs)
             if len(pieces) > 1:
-                files = []
+                files, reused = [], []
                 for q, (a, b) in enumerate(pieces):
                     pin, pg = picture(a, b)
-                    seg = Path(tmp) / f"piece{q:03d}.mkv"
                     dur = starts[b] - starts[a] if b < n else tl.duration - starts[a]
-                    r = _ff.run(["ffmpeg", "-v", "error", "-nostdin", "-y", *pin, "-filter_complex", ";".join(pg),
-                                 "-map", "[base]", "-c:v", "ffv1", "-level", "3", "-slices", "24", "-threads", "0", "-pix_fmt", "yuv444p",
-                                 "-r", R, "-t", f"{dur:.4f}", "-an", str(seg)], capture_output=True, text=True,
-                                timeout=time_limit(dur))
-                    if r.returncode != 0:
-                        raise RuntimeError(f"FFmpeg could not render shots {a + 1} to {b}: {r.stderr.strip()[-400:]}")
+                    settings = ["-map", "[base]", "-c:v", "ffv1", "-level", "3", "-slices", "24", "-threads", "0",
+                                "-pix_fmt", "yuv444p", "-r", R, "-t", f"{dur:.4f}", "-an"]
+                    key = _shotcache.fingerprint(pin, pg, settings) if use_cache else ""
+                    kept = _shotcache.find(key) if use_cache else None
+                    if kept is not None:                 # rendered before from the very same command (0.1.4)
+                        files.append(kept)
+                        reused.append((a, b))
+                        continue
+                    if use_cache:
+                        seg, final = _shotcache.slot(key)
+                    else:
+                        seg = Path(tmp) / f"piece{q:03d}.mkv"
+                    try:
+                        r = _ff.run(["ffmpeg", "-v", "error", "-nostdin", "-y", *pin, "-filter_complex", ";".join(pg),
+                                     *settings, str(seg)], capture_output=True, text=True, timeout=time_limit(dur))
+                        if r.returncode != 0:
+                            raise RuntimeError(f"FFmpeg could not render shots {a + 1} to {b}: {r.stderr.strip()[-400:]}")
+                        if use_cache:
+                            seg = _shotcache.keep(seg, final)
+                    except BaseException:
+                        if use_cache:
+                            seg.unlink(missing_ok=True)
+                        raise
                     files.append(seg)
+                if reused:
+                    shots = sum(b - a for a, b in reused)
+                    tl.notes.append(Note(f"{shots} of {n} shots came from the shot cache ({len(reused)} of "
+                                         f"{len(pieces)} pieces); nl.set_theme(shot_cache=False) renders every one "
+                                         f"again", "render.shot_cache", shots=shots, of=n, pieces=len(reused)))
                 lst = Path(tmp) / "pieces.txt"
                 lst.write_text(_ff.concat_list(files), encoding="utf-8")
                 ins[ins.index("@PIECES@")] = str(lst)
@@ -483,6 +514,8 @@ def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
                     part.unlink(missing_ok=True)
                     raise
             part.replace(out)
+            if use_cache and len(pieces) > 1:
+                _shotcache.trim(keep=files)          # only now: the film no longer reads its pieces
         if draft:
             tl.notes.append(f"a draft at {W}x{H}, encoded fast and not checked: render without draft=True for the "
                             f"film itself")

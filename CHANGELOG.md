@@ -50,6 +50,13 @@ Work towards 0.1.4; its scope is in docs/project/ROADMAP.md.
 - The critic's dissolve finder reads its thresholds from `Rules`: `dissolve_min_s`, `dissolve_max_s`,
   `dissolve_change`, `dissolve_hold` and `title_area`. They were fixed numbers set on one film (Moonlight), and are
   now named, checked and changeable for films unlike it.
+- A shot cache: a long cut's lossless pieces are kept, each named by a fingerprint of the FFmpeg command that made
+  it (files by path, size and modification time, the FFmpeg build, a format number), so a render after an edit makes
+  only the pieces round the change. The film is byte for byte the one made without it. A piece now ends where a
+  shot of its own allows (4 to 12 shots), so an inserted or removed shot does not move every later piece. A note says
+  how many shots came from the cache; `nl.set_theme(shot_cache=False)` turns it off and `NIVEULER_SHOT_CACHE_GB`
+  (8 by default) limits it. On a 16 GB laptop a 30-shot 720p cut made 3 to 3.5 s of pieces uncached, none when
+  rendered again and 1.2 to 1.6 s with one shot replaced; the final encode and check are not cached.
 
 ### Changed
 
