@@ -185,6 +185,20 @@ and an agent can propose a cut but never revise one. Editing comes first now; la
 - [ ] Reviewers who have not seen the theme check each feature on the test set before the notebook exists
 - [ ] Must, should and could: a slip drops "could" items, never quality
 
+### Must: trust (from a creative's review, 2026-12-29)
+
+What would make an editor stop trusting niveuler, turned into rules every feature keeps:
+
+- [ ] Nothing changes that was not asked for: no automatic grade, stabilisation, sky or depth move; every change
+      is in a plan, and the manifest marks edits that alter what was filmed
+- [ ] Frame-accurate: every time can be given and nudged in frames (`frames=`, `tl.nudge(cut, frames=-2)`), and a
+      cut lands on the frame asked for
+- [ ] The critic objects and never forbids: any note can be silenced with a reason (`tl.accept(note, "why")`),
+      which is kept in the timeline and the manifest
+- [ ] Notes ranked, the one that matters most first, short enough to read in thirty seconds
+- [ ] Recipes leave room: the same material never comes out the same just because the recipe is; defaults differ
+      from film to film where taste decides, and every choice can be overridden
+
 ### Must: editing
 
 - [ ] Edit verbs on a timeline: `remove`, `move`, `trim`, `split`, `replace`, `swap`, `insert`; each leaves a note,
@@ -218,7 +232,7 @@ The deeper fixes the 0.1.3 code review left (listed under "Engineering left by t
 - [ ] The critic notes a layer outside the frame and a layer over a title or the safe area; OTIO export carries
       layers as tracks
 
-### Should: craft
+### Should: speed, cleanup and motion
 
 - [ ] Speed: `tl.add(clip, speed=0.5)`, ramps by keyframe, `freeze=`, `reverse=`; sound kept in pitch or muted,
       with a note
@@ -227,6 +241,23 @@ The deeper fixes the 0.1.3 code review left (listed under "Engineering left by t
 - [ ] Cut by transcript words (from Later): `tl.cut_words(transcript, keep=...)`, built on the word table
       `speech.transcribe` already gives, so an agent edits words, not times
 - [ ] Still motion: `pan`, `pull` (out) and a focus point from `nl.picture.focus`, beside `push` and `none`
+
+### Should: the craft of a cut (from a creative's review, 2026-12-29)
+
+Built on what niveuler already measures (beats, harmony changes, loudness, focus); no model needed:
+
+- [ ] Breath: the critic notes a cut that leaves while the picture is still moving or the feeling has not landed
+      ("cut 6 leaves while the light is still moving; hold 1.2 s"); `tl.breathe(shot, after=)` and `tl.rhythm()`,
+      shot lengths drawn against the music's energy, to see where a film rushes and where it sags
+- [ ] Sound that leads: proposed J and L cuts ("the sea in shot 5 could come in 14 frames early"), `tl.prelap()`;
+      chosen silence as room tone, not digital black (`tl.silence(at=, seconds=)`), and the critic telling a
+      chosen silence from a dropout
+- [ ] Endings: `tl.end(on="cadence", hold_black=3)`: the last picture lands on the final resolving chord and the
+      reverb plays out over black; the critic notes a picture that ends before the music resolves
+- [ ] Motivated transitions: `transition="motivated"` picks each cut and says why (a dissolve where time passes, a
+      hard cut on a chord change, a cut on action where motion continues), any of them overridden
+- [ ] Titles with restraint: a title arrives on a held note, not on a cut, sits in the empty part of the frame
+      (the reverse of `picture.focus`) and leaves before the film's peak, which the critic notes if covered
 
 ### Should: foreground and background
 
@@ -280,9 +311,13 @@ The deeper fixes the 0.1.3 code review left (listed under "Engineering left by t
 
 - [ ] 0.1.4's name and a demo notebook on its theme; Moonlight rebuilt with 0.1.4
 
-### Moved to 0.1.5 by the review
+### Moved to 0.1.5 by the reviews
 
-Photos with depth (2.5D: a model, masks and Blender at once, the riskiest mix), 3D titles (on the scene base),
+From the creative's review: a colour story across the film (`tl.grade(arc=[...])`, the critic naming the shot that
+breaks the palette), match cuts (`lib.nl.rhymes(shot)`), named sound moves (a drop-out before the swell, a
+rising drone) and speed timed to the music; and its dream, drawing the film's intensity as a curve that
+niveuler follows, saying where the footage cannot reach it (the headline idea for 0.1.5). Photos with depth
+(2.5D: a model, masks and Blender at once, the riskiest mix), 3D titles (on the scene base),
 double exposure (needs masks and blends both working), the overlay, soft light, difference, lighten and darken
 blends, the critic's crush and clip check for layers, and plans that state time and memory (once profiling has
 real numbers). Not planned before 0.1.5 either: models on MLX and CUDA beyond masks, following objects,
