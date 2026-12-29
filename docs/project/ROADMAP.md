@@ -198,10 +198,11 @@ largest release so far, so the tiers matter: a slip drops "could" items, never q
       or time-stretch; every change is in a plan, and the manifest marks edits that alter what was filmed
 - [ ] What is not real is disclosed in the film: `tl.disclose()` adds an end card listing generated sound, altered
       pictures and restoration, as well as the manifest
-- [ ] Frame-accurate: times given and nudged in frames, or in seconds+koma at a sheet's rate (`tl.nudge(cut,
+- [x] Frame-accurate: times given and nudged in frames, or in seconds+koma at a sheet's rate (`tl.nudge(cut,
       frames=-2)`), stored as frames, never drifting a frame from float seconds
-- [ ] The critic objects and never forbids: any note silenced with a reason (`tl.accept(note, "why")`), kept in the
-      timeline and manifest; notes ranked, short, with measurable reasons ("camera motion is still 40% of its
+- [x] The critic objects and never forbids: any note silenced with a reason (`tl.accept(note, "why")`), kept in the
+      timeline and manifest
+- [ ] Notes ranked, short, with measurable reasons ("camera motion is still 40% of its
       peak", never "the feeling has not landed"), each naming the tradition its rule comes from
 - [ ] Cleanups show what they took away (a "removed" stem to listen to) and are tested on drones, harmonium,
       breaths, consonants and applause

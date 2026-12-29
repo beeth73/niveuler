@@ -77,3 +77,66 @@ def load(raw) -> Note:
 def save(note) -> str | dict:
     """A note as a saved cut keeps it: plain notes as strings, so earlier versions can read them."""
     return note.to_dict() if kind_of(note) != PLAIN else str(note)
+
+
+KIND = __import__("re").compile(r"[a-z][a-z0-9_]*(\.[a-z0-9_]+)+")
+
+
+def accepts(rule: dict, note) -> bool:
+    """Whether an acceptance matches a note: a kind ("layer.safe", or a family "layer."), or the exact words."""
+    m = rule["match"]
+    if rule.get("by") == "kind":
+        return _match(kind_of(note), (m,))
+    return str(note) == m
+
+
+class NoteList(list):
+    """A timeline's notes (0.1.4): a list like any other, except that a note the person has accepted with a reason
+    (`tl.accept`) is held back from it and kept in `silenced` with that reason, so nothing is lost or hidden."""
+
+    def __init__(self, rules, items: Iterable = ()):
+        super().__init__()
+        self.rules = rules              # a callable giving the timeline's current acceptances
+        self.silenced: list[dict] = []
+        self.extend(items)
+
+    def _why(self, note):
+        return next((r["why"] for r in self.rules() if accepts(r, note)), None)
+
+    def append(self, note) -> None:
+        """Add a note, or hold it back in `silenced` when it has been accepted."""
+        why = self._why(note)
+        if why is None:
+            super().append(note)
+        elif not any(s["words"] == str(note) for s in self.silenced):
+            self.silenced.append({"kind": kind_of(note), "words": str(note), "why": why})
+
+    def extend(self, notes: Iterable) -> None:
+        """Add notes, holding back the accepted ones."""
+        for n in notes:
+            self.append(n)
+
+    def __iadd__(self, notes):  # type: ignore[misc]
+        self.extend(notes)
+        return self
+
+    def insert(self, i, note) -> None:
+        """Insert a note, or hold it back when it has been accepted."""
+        if self._why(note) is None:
+            super().insert(i, note)
+        else:
+            self.append(note)
+
+    def __setitem__(self, i, value) -> None:
+        """`notes[:] = [...]` replaces them all, still holding back accepted notes; one item set as usual."""
+        if isinstance(i, slice) and i == slice(None):
+            self.clear()
+            self.extend(value)
+        else:
+            super().__setitem__(i, value)
+
+    def refilter(self) -> None:
+        """Apply acceptances made after these notes were written."""
+        kept = list(self)
+        self.clear()
+        self.extend(kept)

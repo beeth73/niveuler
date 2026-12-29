@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import difflib
 from dataclasses import replace as _replace
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -426,3 +427,84 @@ class Diff(Result):
     def _fields(self) -> dict:
         return {"shots": list(self.shots), "seconds": [round(x, 6) for x in self.seconds],
                 "changes": self.table.to_dict(orient="records")}
+
+
+KOMA = __import__("re").compile(r"(-)?(\d+)\+(\d+)")
+
+
+def _koma(koma, sheet: int) -> Fraction:
+    """Seconds+koma ("1+12": a second and twelve koma) or a koma count, as exact seconds at the sheet's rate."""
+    if isinstance(koma, bool):
+        raise ValueError("koma is a count of koma, or seconds+koma such as \"1+12\"")
+    if isinstance(koma, int):
+        return Fraction(koma, sheet)
+    m = KOMA.fullmatch(str(koma).strip()) if isinstance(koma, str) else None
+    if not m:
+        raise ValueError(f"koma is a count of koma, or seconds+koma such as \"1+12\", not {koma!r}")
+    sec, k = int(m.group(2)), int(m.group(3))
+    if k >= sheet:
+        raise ValueError(f"{koma}: a second holds {sheet} koma at this sheet's rate, so the koma run 0 to {sheet - 1}")
+    return Fraction(sec * sheet + k, sheet) * (-1 if m.group(1) else 1)
+
+
+def cut_frames(tl) -> list[int]:
+    """Each cut as a whole frame of the film at its exact rate (cut 1 first)."""
+    from . import timecode
+    fps = timecode.rate(tl.fps).fps
+    out, t = [], Fraction(0)
+    for s in tl.shots[:-1]:
+        t += Fraction(s.seconds).limit_denominator(10 ** 6)
+        out.append(round(t * fps))
+    return out
+
+
+def nudge(tl, cut: int, *, frames: int | None = None, koma=None, sheet: int = 24) -> None:
+    """Move cut `cut` by whole frames (or by seconds+koma at a sheet's rate), as a roll: the shot before it grows
+    by what the shot after it gives up, so nothing else moves and the film keeps its length. Both shots end on
+    exact frames of the film's rate, so a cut never sits between frames or drifts by one."""
+    from . import timecode
+    n = len(tl.shots)
+    if isinstance(cut, bool) or not isinstance(cut, int) or not 1 <= cut < n:
+        raise ValueError(f"there is no cut {cut!r}: cuts are 1 to {n - 1}" if n > 1 else "a cut needs two shots")
+    if (frames is None) == (koma is None):
+        raise ValueError("give frames= or koma=, one of them")
+    if isinstance(sheet, bool) or not isinstance(sheet, int) or not 1 <= sheet <= 120:
+        raise ValueError("sheet is the timesheet's koma a second, 24 for most animation")
+    fps = timecode.rate(tl.fps).fps
+    said = ""
+    if koma is not None:
+        exact = _koma(koma, sheet) * fps
+        frames = round(exact)
+        said = f"{koma} koma at {sheet} a second"
+        if exact != frames:
+            tl._note(Note(f"{said} is {float(exact):.2f} frames at {float(fps):g} fps; the cut moves {frames}, the "
+                          f"nearest whole frame", "edit.koma_rounded", koma=str(koma), frames=frames))
+    if isinstance(frames, bool) or not isinstance(frames, int):
+        raise ValueError(f"frames is a whole number, not {frames!r}")
+    if frames == 0:
+        return
+    cuts = cut_frames(tl)
+    a = cuts[cut - 2] if cut >= 2 else 0
+    c = cuts[cut - 1] + frames
+    b = cuts[cut] if cut < n - 1 else round(Fraction(tl.duration).limit_denominator(10 ** 6) * fps)
+    if c - a < 2 or b - c < 2:
+        raise ValueError(f"moving cut {cut} by {frames} frames leaves shot {cut if c - a < 2 else cut + 1} under two "
+                         f"frames")
+    left, right = tl.shots[cut - 1], tl.shots[cut]
+    new_left, new_right = float((c - a) / fps), float((b - c) / fps)
+    give = new_left - left.seconds                     # what the right-hand shot gives up off its head
+    if not right.still and right.start + give < -EPS:
+        raise ValueError(f"shot {cut + 1} starts {right.start:.2f} s into {name(right)}: the cut can move at most "
+                         f"{int(right.start * fps)} frames earlier")
+    if not left.still and give > tl._room(left) + EPS:
+        raise ValueError(f"{name(left)} has {tl._room(left):.2f} s after shot {cut}: the cut can move at most "
+                         f"{int(tl._room(left) * fps)} frames later")
+    new = list(tl.shots)
+    new[cut - 1] = _replace(left, seconds=new_left)
+    new[cut] = _replace(right, seconds=new_right, start=right.start if right.still else max(0.0, right.start + give))
+    origins: list = [(k, 0.0) for k in range(n)]
+    origins[cut] = (cut, 0.0 if right.still else give)
+    if cut in tl.dissolves:                            # a dissolve stays centred on the cut, inside both shots
+        tl.dissolves[cut] = round(min(tl.dissolves[cut], 0.4 * new_left, 0.4 * new_right), 3)
+    commit(tl, new, origins, f"nudged cut {cut} by {frames:+d} frame(s){f' ({said})' if said else ''}",
+           "edit.nudge", cut=cut, frames=frames, koma=None if koma is None else str(koma))

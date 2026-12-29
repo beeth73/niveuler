@@ -123,6 +123,14 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
     notes = d.get("notes", [])
     if not isinstance(notes, list):
         raise ValueError("notes must be a list")   # found by fuzzing (0.1.1)
+    acc = d.get("accepted", [])
+    if not isinstance(acc, list) or len(acc) > 500:
+        raise ValueError("accepted must be a list of at most 500")
+    for r in acc:
+        if not isinstance(r, dict) or set(r) - {"match", "by", "why"} or r.get("by") not in ("kind", "words") or \
+                not isinstance(r.get("match"), str) or not isinstance(r.get("why"), str) or not r["why"].strip():
+            raise ValueError("each accepted note is {\"match\", \"by\": \"kind\" or \"words\", \"why\"}")
+    tl.accepted = [{"match": r["match"][:2000], "by": r["by"], "why": r["why"][:500]} for r in acc]
     tl.notes = [notes_mod.load(n) for n in notes[:100]]
     tl._kept = list(tl.notes)
     edits = d.get("edits", [])

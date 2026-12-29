@@ -60,6 +60,12 @@ Work towards 0.1.4; its scope is in docs/project/ROADMAP.md.
 - The critic names a layer that hides most of the picture, never comes into frame, is enlarged past its own pixels,
   sits behind a title or past the action-safe area, and `tl.check` measures a blend that clips or crushes.
 - OTIO export carries layers and further songs on tracks of their own; the manifest lists further songs.
+- `tl.accept(note, why)`: the critic objects and never forbids. A note (by its words), a kind, a family of kinds
+  or a review issue (`"review.flash"`) is accepted with a reason; it moves to `tl.silenced`, and the acceptances
+  are saved and written into the manifest.
+- `tl.nudge(cut, frames=-2)` or `koma="0+6"` moves a cut by whole frames as a roll edit, on exact frames of the
+  film's rate; `tl.cut_frames()` gives every cut as a frame number. A render cuts on exactly those frames, at
+  23.976 too (tested).
 - `scripts/check.sh` runs what CI runs (lint, types, the suite with coverage, the strict docs build) before a
   push; `--fast` runs the quick tier.
 - The critic's dissolve finder reads its thresholds from `Rules`: `dissolve_min_s`, `dissolve_max_s`,

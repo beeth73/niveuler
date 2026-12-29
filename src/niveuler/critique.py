@@ -67,6 +67,7 @@ class Review(Result):
     loudness: dict
     issues: pd.DataFrame = field(default_factory=lambda: pd.DataFrame(columns=COLS))
     channels: pd.DataFrame | None = None   # surround sound only: each speaker's level, peak and seconds of sound (0.1.3)
+    accepted: list = field(default_factory=list)   # issues accepted with a reason (tl.accept("review.<kind>"), 0.1.4)
 
     kind = "review"
 
@@ -75,6 +76,8 @@ class Review(Result):
              "issues": self.issues, "cuts": self.cuts}
         if self.channels is not None:
             d["channels"] = self.channels
+        if self.accepted:
+            d["accepted"] = self.accepted
         return d
 
     @property
@@ -112,6 +115,8 @@ class Review(Result):
         for r in self.issues.itertuples():
             end = f"-{r.end_s:.2f}" if pd.notna(r.end_s) and r.end_s != r.start_s else ""
             lines.append(f"  {r.start_s:7.2f}{end} s  {r.severity:7s} {r.kind}: {r.detail}")
+        for a in self.accepted:
+            lines.append(f"  {a['at_s']:7.2f} s  accepted {a['kind'][7:]}: {a['words'][:80]} (because {a['why']})")
         return "\n".join(lines)
 
 

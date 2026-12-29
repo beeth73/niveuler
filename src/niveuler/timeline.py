@@ -305,6 +305,7 @@ class Timeline(Result):
         self.titles: list[Title] = []
         self.music: Song | None = None
         self.snapped: str | None = None
+        self.accepted: list[dict] = []          # notes the person accepted, with why (tl.accept, 0.1.4)
         self.notes: list[str] = []   # what the last render had to compromise on, in words
         self.mixed = None            # the last render's mix, for stems_plan() (0.1.3)
         self._kept: list[str] = []   # notes from building the timeline, carried into every plan (0.1.1)
@@ -806,6 +807,64 @@ class Timeline(Result):
         from . import _edit
         return _edit.Diff(self, other)
 
+    @property
+    def notes(self) -> list:
+        """What building and the last render had to compromise on, in words (each a `nl.notes.Note`). A note
+        accepted with `tl.accept` is not here: it is in `tl.silenced`, with its reason."""
+        return self._notes
+
+    @notes.setter
+    def notes(self, items) -> None:
+        if items is getattr(self, "_notes", None):          # tl.notes += [...] hands the same list back: keep it,
+            return                                          # since a plan may hold it (plan.notes is tl.notes)
+        self._notes = notes_mod.NoteList(lambda: self.accepted, items or ())
+
+    @property
+    def silenced(self) -> list[dict]:
+        """The notes held back by `tl.accept`, each with its kind, words and the reason given."""
+        return list(self._notes.silenced)
+
+    def nudge(self, cut: int, *, frames: int | None = None, koma=None, sheet: int = 24) -> Timeline:
+        """Move a cut by whole frames, or by seconds+koma at a timesheet's rate (0.1.4): the shot before it grows by
+        what the shot after it gives up (a roll), so nothing else moves. Both shots then end on exact frames of the
+        film's rate, so the cut never drifts a frame from adding up seconds.
+
+            >>> tl.nudge(3, frames=-2)                       # two frames earlier
+            >>> tl.nudge(3, koma="0+6")                      # six koma later, on a 24 a second sheet
+
+        Koma at a sheet's rate that do not land on the film's frames move the nearest whole frame, with a note."""
+        from . import _edit
+        _edit.nudge(self, cut, frames=frames, koma=koma, sheet=sheet)
+        return self
+
+    def cut_frames(self) -> list[int]:
+        """Each cut as a whole frame number of the film at its exact rate (0.1.4), cut 1 first."""
+        from . import _edit
+        return _edit.cut_frames(self)
+
+    def accept(self, note, why: str) -> Timeline:
+        """Accept a note with a reason (0.1.4): the critic objects, and never forbids. `note` is a note itself
+        (that note, by its words), a kind such as "layer.safe" (every note of that kind; "layer." for the family),
+        or "review.<kind>" for an issue `tl.check` finds ("review.flash"). Accepted notes leave `tl.notes` for
+        `tl.silenced`, with the reason; both are saved with the timeline and written in the manifest.
+
+            >>> tl.accept("layer.safe", "the logo sits in the corner on purpose")
+            >>> tl.accept(tl.notes[0], "the repeat is the joke")"""
+        if not isinstance(why, str) or not why.strip() or len(why) > 500:
+            raise ValueError("say why, in up to 500 characters: an accepted note keeps its reason")
+        if isinstance(note, str) and notes_mod.kind_of(note) == notes_mod.PLAIN and \
+                (notes_mod.KIND.fullmatch(note.rstrip(".")) or (note.endswith(".") and note[:-1].isidentifier())):
+            rule = {"match": note, "by": "kind", "why": why.strip()}
+        elif isinstance(note, str) and note:
+            rule = {"match": str(note)[:2000], "by": "words", "why": why.strip()}
+        else:
+            raise ValueError("accept a note, a kind such as \"layer.safe\", or \"review.<kind>\"")
+        self.accepted = [r for r in self.accepted if r["match"] != rule["match"]] + [rule]
+        if len(self.accepted) > 500:
+            raise ValueError("a cut keeps at most 500 accepted notes")
+        self._notes.refilter()
+        return self
+
     def _note(self, words: str) -> None:
         """A note from building the timeline: shown now and kept in every later plan."""
         self._kept.append(words)
@@ -829,6 +888,8 @@ class Timeline(Result):
         for so in self.songs:                           # further songs, each from where it comes in (0.1.4)
             m.add_shot({"id": sha256(Path(so.source)), "path": so.source}, at_s=so.at, in_s=so.start, track="sound",
                        recipe={"crossfade_s": so.fade, "gain_db": so.gain_db})
+        if self.accepted:   # what the critic said and the person accepted, with why (0.1.4)
+            m.accepted = [dict(r) for r in self.accepted]
         for x in self.layers:   # nothing changes what was filmed without an entry here (0.1.4, the anime review)
             m.add_shot({"id": sha256(Path(x.source)), "path": x.source}, at_s=x.at, in_s=0.0 if x.still else x.offset,
                        out_s=x.seconds if x.still else x.offset + x.seconds, track="layer",
@@ -1078,6 +1139,7 @@ class Timeline(Result):
                 "shots": [asdict(s) for s in self.shots], "titles": [asdict(t) for t in self.titles],
                 "song": asdict(self.music) if self.music else None, "duration_s": round(self.duration, 3),
                 "notes": [notes_mod.save(n) for n in self.notes],
+                **({"accepted": [dict(r) for r in self.accepted]} if self.accepted else {}),
                 "edits": [notes_mod.save(n) for n in self.edits],
                 **({"lineage": dict(self.lineage)} if self.lineage else {}),
                 **({"conform": self.conform} if self.conform else {}),

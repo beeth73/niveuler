@@ -99,3 +99,27 @@ print(timecode.of(1800, "29.97"))                  # 00:01:00;02
 A shot placed by timecode must be at the cut's frame rate, since a frame-accurate shot cannot be resampled. A
 clip at another rate added by seconds plays with frames repeated or dropped, and a note says so once.
 `tl.conform = "resample"` says that is wanted. 50 fps in a 25 fps cut is every other frame, so it gets no note.
+
+## Nudge a cut by frames
+
+`tl.nudge(cut, frames=n)` moves a cut by whole frames as a roll: the shot before it grows by what the shot after it
+gives up, so nothing else moves and the film keeps its length. Animators can count in koma on a timesheet instead:
+`koma="0+6"` is six koma at 24 a second (`sheet=` sets another rate). Both shots end on exact frames of the film's
+rate, so a cut never sits between frames or drifts by one; `tl.cut_frames()` lists every cut as a frame number.
+
+```{code-block} python
+tl.nudge(3, frames=-2)        # cut 3, two frames earlier
+tl.nudge(3, koma="0+6")       # six koma later
+tl.cut_frames()               # [48, 96, 142, ...]
+```
+
+## Accept a note
+
+The critic objects and never forbids. When a note is a choice, accept it with a reason and it leaves `tl.notes` for
+`tl.silenced`, reason and all; both are saved with the timeline and written into the manifest.
+
+```{code-block} python
+tl.accept("layer.safe", "the logo sits in the corner on purpose")   # every note of a kind
+tl.accept(tl.notes[0], "the repeat is the joke")                   # one note
+tl.accept("review.black", "the black is the film")                 # an issue tl.check finds
+```

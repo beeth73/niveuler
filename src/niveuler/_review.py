@@ -133,6 +133,17 @@ def check(tl, path):
         extra = pd.DataFrame(found, columns=["start_s", "end_s", "kind", "detail"])
         extra.insert(2, "severity", "look")
         iss = pd.concat([iss, extra[iss.columns]], ignore_index=True).sort_values("start_s", kind="stable")
+    # issues the person accepted (tl.accept("review.flash", why)) leave the list for r.accepted, with why (0.1.4)
+    from . import notes as notes_mod
+    held, keep = [], []
+    for row in iss.itertuples(index=False):
+        why = next((a["why"] for a in tl.accepted if notes_mod.accepts(a, notes_mod.Note(row.detail, f"review.{row.kind}"))),
+                   None)
+        keep.append(why is None)
+        if why is not None:
+            held.append({"kind": f"review.{row.kind}", "words": row.detail, "at_s": float(row.start_s), "why": why})
+    iss = iss.loc[[i for i, ok in zip(iss.index, keep) if ok]]   # rows, never columns, even when empty
+    r.accepted = held
     r.issues = iss.reset_index(drop=True)
     r.cuts = [round(c, 3) for c in tl.cuts()]   # the cuts niveuler made, not the detector's guesses
     return r
