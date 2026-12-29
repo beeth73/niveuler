@@ -202,9 +202,11 @@ def graph(layer: Layer, j: int, k: int, base: str, frame: tuple[int, int], fps: 
          f"enable='between(t,{layer.at:.6g},{end:.6g})'[lf{j}]",
          # the cut and the layer in 16-bit RGB; the mode on the colour; the layer's alpha decides how much shows
          f"[{base}]scale=in_color_matrix=bt709:in_range=tv,format=gbrp16le,split[lb{j}][lc{j}]",
-         f"[lf{j}]format=gbrap16le,split[la{j}][lm{j}]",
+         # colour and alpha each straight from the 8-bit overlay: FFmpeg 9's threaded gbrap16le to gbrp16le
+         # conversion draws thin lines across the picture at its slice edges (seen on a 1905 photograph)
+         f"[lf{j}]split[la{j}][lm{j}]",
          f"[la{j}]format=gbrp16le[lr{j}]",
-         f"[lm{j}]alphaextract,format=gbrp16le[lk{j}]"]
+         f"[lm{j}]format=gbrap16le,alphaextract,format=gbrp16le[lk{j}]"]
     mode = BLENDS[layer.blend]
     top = f"lr{j}"
     if mode:

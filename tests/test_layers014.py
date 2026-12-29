@@ -336,3 +336,22 @@ def test_snap_follows_whichever_song_is_heard(tmp_path):
             assert np.min(np.abs(beats_b - c)) < 1e-6
         elif c < second.at:
             assert np.min(np.abs(beats_a - c)) < 1e-6
+
+
+@needs_ffmpeg
+def test_layer_draws_no_lines(tmp_path):
+    """FFmpeg 9 drew thin lines at slice edges when the layer's 16-bit alpha was dropped; a smooth gradient shows it."""
+    from PIL import Image
+    g = np.tile(np.linspace(40, 220, 1600, dtype=np.uint8)[:, None, None], (1, 2400, 3))
+    Image.fromarray(g).save(tmp_path / "grad.jpg", quality=95)
+    tl = nl.Timeline(size=(1280, 720), fps=25)
+    tl.add(nl.example("photo"), seconds=1.0)
+    tl.layer(tmp_path / "grad.jpg", 0.0, 1.0)
+    out = tmp_path / "o.mp4"
+    tl.plan(out, overwrite=True).apply()
+    import subprocess
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", "0.5", "-i", str(out), "-frames:v", "1",
+                    str(tmp_path / "f.png")], check=True)
+    a = np.asarray(Image.open(tmp_path / "f.png").convert("L")).astype(float)
+    rows = a[:, a.shape[1] // 2:].mean(1)
+    assert np.abs(np.diff(rows)).max() < 6

@@ -249,6 +249,10 @@ and recipes; your own fonts and Google Fonts; any size and any common format, wi
 - The README's first cut is made for YouTube with its title kept on the first shot, so its review has nothing to look at.
 
 ### Fixed
+- A layer no longer draws thin horizontal lines across the picture: FFmpeg 9's threaded conversion from 16-bit
+  RGB with alpha to 16-bit RGB broke at slice edges, so the colour and alpha are now taken straight from the 8-bit
+  overlay. `dissolve(on=...)` also picks its cuts from whichever song is heard, like `snap`, and a cleanup that
+  takes away almost nothing says so instead of pointing at the first tenth of a second.
 - With several songs, `snap` follows whichever song is heard: each offers its points from the middle of its
   crossfade in to the middle of the next one's (cuts under the second song had followed the first).
 - A key is said with honest confidence: the margin over the runner-up, not the best score, so a relative major and

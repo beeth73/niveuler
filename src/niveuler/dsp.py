@@ -321,6 +321,8 @@ class Removed(Result):
     def __str__(self) -> str:
         where = ", ".join(f"{a:.2f}-{b:.2f} s" for a, b in self.spans[:6]) + (" ..." if len(self.spans) > 6 else "")
         level = f" (and changed its level by {self.gain_db:+.1f} dB)" if abs(self.gain_db) >= 0.1 else ""
+        if self.share < 0.001:                     # spans of a share this small would only point at silence
+            return f"{self.what} took away almost nothing ({self.share:.2%} of the sound's energy){level}"
         return (f"{self.what} took away {self.share:.1%} of the sound's energy{level}"
                 + (f"; most of it at {where}" if self.spans else "; nowhere more than half of it"))
 

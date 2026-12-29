@@ -640,25 +640,13 @@ class Timeline(Result):
         `follow="voice"` keeps every cut out of a sung line or taan: only its landing is offered (0.1.4)."""
         if self.music is None:
             raise ValueError("snap needs a song: call song() first")
-        from . import _tala, sound
+        from . import _tala
         prefer, reach = np.zeros(0), 0.0
         if to in _tala.SNAPS:
             self._tala = tala
             grid, prefer, reach, why = _tala.snap_grid(self, to, tala)
         else:
-            # each song offers its points while it is the one heard: from the middle of its own crossfade in to the
-            # middle of the next one's (0.1.4: with several songs, cuts under the second followed the first)
-            playing = [self.music, *sorted(self.songs, key=lambda s: s.at)]
-            pts, any_beats = [], False
-            for i, so in enumerate(playing):
-                m = sound.analyze(so.source, follow=follow)
-                any_beats = any_beats or bool(m.beats)
-                lo = so.at + so.fade / 2 if i else 0.0
-                hi = playing[i + 1].at + playing[i + 1].fade / 2 if i + 1 < len(playing) else float("inf")
-                at = np.array({"beat": m.beats, "bar": m.bars, "phrase": m.phrases}[to]) - so.start + so.at
-                pts.append(at[(at > lo) & (at < hi)])
-            grid = np.sort(np.concatenate(pts)) if pts else np.zeros(0)
-            grid = grid[grid > 0]
+            grid, any_beats = self._heard(to, follow)
             why = "no steady beat was found in it" if not any_beats else f"it has no {to}s after {self.music.start:.1f} s"
         if len(grid) == 0:
             self._note(f"cuts left where they were: {why}")
@@ -686,6 +674,24 @@ class Timeline(Result):
         if to in _tala.SNAPS:
             _tala.tihai_spans(self)
         return self
+
+    def _heard(self, kind: str, follow: str | None = None) -> tuple[np.ndarray, bool]:
+        """The song's `kind` points ("beat", "bar", "phrase", "drop") in cut time, and whether any song has a beat.
+        Each song offers its points while it is the one heard: from the middle of its own crossfade in to the
+        middle of the next one's (0.1.4: with several songs, cuts under the second followed the first)."""
+        from . import sound
+        assert self.music is not None
+        playing = [self.music, *sorted(self.songs, key=lambda s: s.at)]
+        pts, any_beats = [], False
+        for i, so in enumerate(playing):
+            m = sound.analyze(so.source, follow=follow)
+            any_beats = any_beats or bool(m.beats)
+            lo = so.at + so.fade / 2 if i else 0.0
+            hi = playing[i + 1].at + playing[i + 1].fade / 2 if i + 1 < len(playing) else float("inf")
+            at = np.array({"beat": m.beats, "bar": m.bars, "phrase": m.phrases, "drop": m.drops}[kind]) - so.start + so.at
+            pts.append(at[(at > lo) & (at < hi)])
+        grid = np.sort(np.concatenate(pts)) if pts else np.zeros(0)
+        return grid[grid > 0], any_beats
 
     def pace(self, base: float = 2.0, *, spread: float = 0.45, busy_weight: float = 0.5) -> Timeline:
         """Let shot lengths breathe with the song: longer holds where it is quiet and sparse, quicker cuts
@@ -1107,9 +1113,9 @@ class Timeline(Result):
         if on is not None:
             if self.music is None:
                 raise ValueError("dissolve(on=...) needs a song")
-            from . import sound
-            m = sound.analyze(self.music.source)
-            marks = np.array({"phrase": m.phrases, "drop": m.drops, "bar": m.bars}[on]) - self.music.start
+            if on not in ("phrase", "drop", "bar"):
+                raise ValueError(f"on is phrase, drop or bar, not {on!r}")
+            marks, _ = self._heard(on)                  # whichever song is heard at each cut (0.1.4)
             for i, c in enumerate(self.cuts(), 1):
                 if len(marks) and np.min(np.abs(marks - c)) < 0.15:
                     chosen.add(i)
