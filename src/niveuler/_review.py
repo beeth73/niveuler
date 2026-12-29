@@ -144,6 +144,10 @@ def check(tl, path):
             held.append({"kind": f"review.{row.kind}", "words": row.detail, "at_s": float(row.start_s), "why": why})
     iss = iss.loc[[i for i, ok in zip(iss.index, keep) if ok]]   # rows, never columns, even when empty
     r.accepted = held
+    if notes_mod.of(tl.notes, "mix.dynamics"):          # loudness under the target was kept on purpose (0.1.4)
+        lo = iss.kind == "loudness"
+        iss.loc[lo, "severity"] = "look"
+        iss.loc[lo, "detail"] = iss.loc[lo, "detail"] + " (dynamics kept on purpose: see the mix's note)"
     r.issues = iss.reset_index(drop=True)
     r.cuts = [round(c, 3) for c in tl.cuts()]   # the cuts niveuler made, not the detector's guesses
     return r

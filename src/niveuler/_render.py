@@ -15,7 +15,7 @@ import numpy as np
 from PIL import Image
 
 from . import _codec, _color, _ff, audio, grade, text
-from .notes import of, without
+from .notes import Note, of, without
 from .plan import Plan, Step
 from .theme import get
 
@@ -446,6 +446,12 @@ def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
                   f"{Path(tl.shots[i - 1].source).name})" for i, j in tl.repeats()] + title_notes
     tl.notes += bar_notes
     tl.notes += _layers.notes(tl.layers, tl.size, tl.duration) + _layers.placement_notes(tl, tl.size)
+    if tl.disclosure is not None and tl._not_filmed(tl.disclosure["extra"]) != tl.disclosure["lines"]:
+        tl.notes.append(Note("the cut has changed since tl.disclose(): its end card no longer lists everything "
+                             "made; call tl.disclose() again", "disclose.stale"))
+    elif tl.disclosure is None and tl._not_filmed():
+        tl.notes.append(Note("this cut has made sounds or picture layers and no end card saying so: "
+                             "tl.disclose() adds one", "disclose.missing"))
     tl.notes = list(dict.fromkeys(tl.notes))   # a note kept while building and found again here is said once
     plan = Plan(f"render a {tl.duration:.1f} s cut of {n} shots to {out.name}", overwrite=overwrite)
 
@@ -514,7 +520,7 @@ def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
                             f"film itself")
             return
         plan.check = tl.check(out)   # the finished file, judged like any film
-        said = bool(of(tl.notes, "mix.quiet"))                  # the mixer already explained a quiet film
+        said = bool(of(tl.notes, "mix.quiet", "mix.dynamics"))  # the mixer already explained a quiet film
         for r in plan.check.problems.itertuples():
             if r.kind == "loudness" and said:
                 continue

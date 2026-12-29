@@ -123,6 +123,14 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
     notes = d.get("notes", [])
     if not isinstance(notes, list):
         raise ValueError("notes must be a list")   # found by fuzzing (0.1.1)
+    dis = d.get("disclosure")
+    if dis is not None:
+        if not isinstance(dis, dict) or set(dis) != {"lines", "extra", "seconds"} or \
+                not all(isinstance(v, list) and all(isinstance(s, str) and len(s) <= 200 for s in v) and len(v) <= 20
+                        for v in (dis["lines"], dis["extra"])):
+            raise ValueError("disclosure is {\"lines\", \"extra\", \"seconds\"} as tl.disclose() wrote it")
+        tl.disclosure = {"lines": list(dis["lines"]), "extra": list(dis["extra"]),
+                         "seconds": _num("disclosure seconds", dis["seconds"], 1.0, 30.0)}
     acc = d.get("accepted", [])
     if not isinstance(acc, list) or len(acc) > 500:
         raise ValueError("accepted must be a list of at most 500")

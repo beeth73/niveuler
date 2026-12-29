@@ -694,7 +694,23 @@ class Mix:
                 notes.append(Note("the mix is silent; no loudness gain applied", "mix.silent"))
             else:
                 gain = target_lufs - L["integrated_lufs"]
-        pk = 20 * np.log10(max(float(true_peaks(x).max()), 1e-9)) + gain
+        raw_pk = 20 * np.log10(max(float(true_peaks(x).max()), 1e-9))
+        kept = None
+        if target_lufs is not None and gain > 0 and L["integrated_lufs"] is not None:
+            # dynamics kept (0.1.4): a wide-ranging film or a live hall is raised only as far as its own peaks allow,
+            # never limited to reach a platform's level, unless the theme says dynamics="platform"
+            dyn = get().dynamics
+            lra = L.get("range_lu") or 0.0
+            live = "audience" in self._buffers and "audience" in self._playing()
+            wide = lra >= 15 and self.duration_s >= 20      # a range measured on a few seconds is mostly fades
+            if dyn == "keep" or (dyn == "auto" and (wide or live)):
+                room = ceiling_db - raw_pk       # may be below 0: lowered to fit, never limited
+                if room < gain - 0.5:
+                    why = ('dynamics="keep"' if dyn == "keep" else
+                           f"its loudness range is {lra:.0f} LU" if wide else "it is a live hall")
+                    kept = (why, gain, gain - room, lra)
+                    gain = room
+        pk = raw_pk + gain
         if pk > ceiling_db:
             most = get().max_limit_db
             over = pk - ceiling_db
@@ -722,7 +738,14 @@ class Mix:
         got = L["integrated_lufs"]
         # measured after the limiter, which takes loudness away with the peaks (review finding 11)
         goal = None if target_lufs is None else float(target_lufs)
-        if goal is not None and got is not None and got < goal - 0.5:
+        if kept is not None and got is not None and goal is not None:
+            why, wanted, attacks_db, lra = kept
+            notes.append(Note(f"kept the dynamics ({why}): {got:.1f} LUFS, not {goal:.0f}. Reaching {goal:.0f} LUFS "
+                              f"would have raised the soft passages {wanted:.1f} dB and limited the attacks by "
+                              f'{attacks_db:.1f} dB; set dynamics="platform" in the theme to push it',
+                              "mix.dynamics", lufs=round(got, 2), target=goal, attacks_db=round(attacks_db, 2),
+                              range_lu=round(lra, 1)))
+        elif goal is not None and got is not None and got < goal - 0.5:
             notes = without(notes, "mix.held")                  # the fold-down's note stays
             notes.append(Note(f"{got:.1f} LUFS, {goal - got:.1f} dB below the target of {goal:.0f} LUFS: "
                               f"the peaks allow no more (QA 3.1 expects within 1 dB, or this note)", "mix.quiet",

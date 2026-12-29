@@ -123,3 +123,13 @@ tl.accept("layer.safe", "the logo sits in the corner on purpose")   # every note
 tl.accept(tl.notes[0], "the repeat is the joke")                   # one note
 tl.accept("review.black", "the black is the film")                 # an issue tl.check finds
 ```
+
+## Say what was made
+
+`tl.disclose()` ends the film with a card, "Made, not filmed", listing every made sound with its model and prompt,
+the picture layers, and any lines you add for what niveuler cannot know. The manifest carries the same lines. Call it
+last: a render notes when the cut has changed since, or when a cut with made material has no card at all.
+
+```{code-block} python
+tl.disclose("the narration is a synthesised voice", "photos restored from prints", seconds=4)
+```

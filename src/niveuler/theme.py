@@ -39,6 +39,8 @@ class Theme:
     loudness: float | None = -14.0     # integrated LUFS for finished mixes (streaming services' level); None = leave
     ceiling_db: float = -1.0           # sample-peak ceiling, dBFS
     max_limit_db: float = 6.0          # the most the peak limiter may take off before the whole mix is lowered
+    dynamics: str = "auto"             # keep (never raised past its peaks), platform (always to loudness), or auto:
+                                       # keep for a wide-ranging film (LRA 15 LU or more) or a live hall (0.1.4)
     clip_sound_db: float = -12.0       # clips' own sound under a song, dB (None in a timeline = leave it out)
     song_fade: float = 1.5             # the song fades out over this many seconds at the end of a cut
     picture_fade: float = 0.0          # seconds the picture fades up from black at the start and down at the end (0.1.2)
@@ -207,6 +209,7 @@ def get() -> Theme:
 
 FITS = ("contain", "cover", "blur", "smart")
 MOTIONS = ("none", "push")
+DYNAMICS = ("auto", "keep", "platform")
 
 
 POSITIONS = ("center", "lower-third", "top")
@@ -333,6 +336,8 @@ def set_theme(theme: Theme | str | None = None, *, recipe: str | None = None, **
         new = replace(theme or _current, **changes)
         if new.fit not in FITS:
             raise ValueError(f"fit must be one of {', '.join(FITS)}, not {new.fit!r}")
+        if new.dynamics not in DYNAMICS:
+            raise ValueError(f"dynamics must be one of {', '.join(DYNAMICS)}, not {new.dynamics!r}")
         if new.still_motion not in MOTIONS:
             raise ValueError(f"still_motion must be one of {', '.join(MOTIONS)}, not {new.still_motion!r}")
         from . import layouts

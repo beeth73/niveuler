@@ -102,6 +102,15 @@ tl.song("rondo.wav", at=42.0, crossfade=3.0, on="harmony")
 song's entry with the picture it came in on. OTIO and EDL files carry the first song only, and say so: deliver the
 others in the music stem.
 
+## Quiet films keep their dynamics
+
+A finished mix is set to the theme's loudness (-14 LUFS, the streaming level), with a limiter for the peaks. A film
+with soft passages and sharp attacks (a recital, a live hall, a tabla) would lose what makes it alive if it were
+pushed there. So with `dynamics="auto"`, the default, a film of 20 s or more whose loudness range is 15 LU or more,
+or one with sound on the audience track, is raised only as far as its own peaks allow and never limited. A note
+says what the target would have done: how much the soft passages would have risen and how much the attacks would
+have been limited. `nl.set_theme(dynamics="platform")` pushes every film to the target; `"keep"` keeps every one.
+
 ## How the reverb works
 
 FFmpeg's `aecho` filter is an echo, not a room, so niveuler makes its own: noise that decays to -60 dB over the

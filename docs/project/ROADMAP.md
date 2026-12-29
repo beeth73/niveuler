@@ -196,7 +196,7 @@ largest release so far, so the tiers matter: a slip drops "could" items, never q
       within stated tolerances; variety comes only from a seed the person sees, printed in the notes and manifest
 - [ ] Nothing changes that was not asked for: no automatic grade, stabilisation, sky, depth move, trim of "dead air"
       or time-stretch; every change is in a plan, and the manifest marks edits that alter what was filmed
-- [ ] What is not real is disclosed in the film: `tl.disclose()` adds an end card listing generated sound, altered
+- [x] What is not real is disclosed in the film: `tl.disclose()` adds an end card listing generated sound, altered
       pictures and restoration, as well as the manifest
 - [x] Frame-accurate: times given and nudged in frames, or in seconds+koma at a sheet's rate (`tl.nudge(cut,
       frames=-2)`), stored as frames, never drifting a frame from float seconds
@@ -206,7 +206,7 @@ largest release so far, so the tiers matter: a slip drops "could" items, never q
       peak", never "the feeling has not landed"), each naming the tradition its rule comes from
 - [ ] Cleanups show what they took away (a "removed" stem to listen to) and are tested on drones, harmonium,
       breaths, consonants and applause
-- [ ] Dynamics kept: a quiet film or a live hall is not pushed to a platform loudness unless asked; the critic
+- [x] Dynamics kept: a quiet film or a live hall is not pushed to a platform loudness unless asked; the critic
       notes what a loudness target would do to attacks and soft passages
 
 ### Must: editing

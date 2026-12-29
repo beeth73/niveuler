@@ -111,3 +111,85 @@ def test_the_render_cuts_on_exactly_those_frames(tmp_path):
     lum = np.frombuffer(r.stdout, np.uint8).reshape(-1, 36, 64).mean((1, 2)) > 128
     changes = [i for i in range(1, len(lum)) if lum[i] != lum[i - 1]]
     assert changes == tl.cut_frames()
+
+
+def test_disclose_ends_the_film_with_what_was_made(tmp_path):
+    import numpy as np
+    from PIL import Image
+
+    from niveuler import audio, sfx
+    wav = tmp_path / "rain.wav"
+    audio.write_plan((0.1 * np.random.default_rng(1).standard_normal(48000)).astype(np.float32)[:, None], wav).apply()
+    Image.new("RGBA", (32, 32), (255, 0, 0, 255)).save(tmp_path / "dot.png")
+    tl = _cut()
+    tl.sound(wav, 1.0, align="start")
+    tl.cues[0].credit = sfx.GENERATED + "rain on a tin roof (a sound model)"
+    tl.layer(tmp_path / "dot.png", 0.0, 1.0, scale=0.1, name="dot")
+    n = len(tl.shots)
+    tl.disclose("the narration is a synthesised voice")
+    assert len(tl.shots) == n + 1 and tl.shots[-1].id == "disclosure" and tl.shots[-1].seconds == 4.0
+    lines = tl.disclosure["lines"]
+    assert "rain on a tin roof" in lines[0] and "dot" in lines[1] and lines[2].startswith("the narration")
+    tl.disclose("the narration is a synthesised voice", seconds=3)        # replaced, never stacked
+    assert len(tl.shots) == n + 1 and tl.shots[-1].seconds == 3
+    assert "made, not filmed" in tl.manifest().notes
+    back = nl.Timeline.load(tl.to_dict())
+    assert back.disclosure == tl.disclosure
+    assert tl._not_filmed(tl.disclosure["extra"]) == tl.disclosure["lines"]
+    tl.layer(tmp_path / "dot.png", 0.0, 1.0, scale=0.1)                    # changed since: the render says so
+    assert tl._not_filmed(tl.disclosure["extra"]) != tl.disclosure["lines"]
+    with pytest.raises(ValueError):
+        tl.disclose("x" * 121)
+    plain = _cut().disclose()
+    assert plain.disclosure is None and nl.notes.of(plain.notes, "disclose.none")
+
+
+def _dynamic(seconds=20.0):
+    """A soft passage and a loud one: 20 dB apart, as a quiet film with one big moment."""
+    import numpy as np
+
+    from niveuler import audio
+    sr = audio.SR
+    t = np.arange(int(seconds * sr)) / sr
+    x = 0.008 * np.sin(2 * np.pi * 220 * t)                         # the soft passages
+    loud = (t > seconds * 0.6) & (t < seconds * 0.8)
+    x[loud] = 0.04 * np.sin(2 * np.pi * 220 * t[loud])
+    hits = loud & (((t * 4) % 1) < 0.006)                            # sharp attacks, as a tabla's or a piano's
+    x[hits] = 0.9 * np.sign(np.sin(2 * np.pi * 3000 * t[hits]))
+    return x.astype(np.float32)[:, None]
+
+
+def test_dynamics_are_kept_for_a_wide_film_and_pushed_when_asked():
+    from niveuler import audio, sound
+    x = _dynamic()
+    lra = audio.loudness(x)["range_lu"]
+    assert lra >= 15, lra
+
+    def render(**theme):
+        with nl.theme(**theme):
+            m = sound.Mix(20.0, layout="mono")
+            m.place(x, 0.0, track="music")
+            return m.render()
+    kept = render()
+    n = nl.notes.of(kept.notes, "mix.dynamics")
+    assert n and n[0].data["attacks_db"] > 0 and "soft passages" in n[0]
+    assert kept.loudness["integrated_lufs"] < -16
+    pushed = render(dynamics="platform")
+    assert not nl.notes.of(pushed.notes, "mix.dynamics") and nl.notes.of(pushed.notes, "mix.limited")
+    assert not nl.notes.of(kept.notes, "mix.limited", "mix.quiet")          # kept: no attack limited, no nagging
+    assert pushed.loudness["integrated_lufs"] > kept.loudness["integrated_lufs"]
+    with pytest.raises(ValueError, match="dynamics"):
+        nl.set_theme(dynamics="loud")
+
+
+def test_the_critic_reads_kept_dynamics_as_a_choice(tmp_path, monkeypatch):
+    import pandas as pd
+
+    from niveuler import critique
+    issues = pd.DataFrame([(0.0, 4.0, "problem", "loudness", "-19.6 LUFS, target -14 ± 1")], columns=critique.COLS)
+    monkeypatch.setattr(critique, "review", lambda path: critique.Review(str(path), 4.0, [2.0], {}, issues.copy()))
+    tl = _cut()
+    assert not tl.check(tmp_path / "c.mp4").ok
+    tl.notes.append(Note("kept the dynamics (its loudness range is 26 LU): ...", "mix.dynamics"))
+    r = tl.check(tmp_path / "c.mp4")
+    assert r.ok and "on purpose" in r.issues.detail[0]

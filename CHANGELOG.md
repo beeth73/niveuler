@@ -66,6 +66,14 @@ Work towards 0.1.4; its scope is in docs/project/ROADMAP.md.
 - `tl.nudge(cut, frames=-2)` or `koma="0+6"` moves a cut by whole frames as a roll edit, on exact frames of the
   film's rate; `tl.cut_frames()` gives every cut as a frame number. A render cuts on exactly those frames, at
   23.976 too (tested).
+- `tl.disclose("the narration is a synthesised voice", ...)` ends the film with a "Made, not filmed" card listing
+  every made sound (its model and prompt), the picture layers and your own lines; calling it again replaces the
+  card, the manifest carries the same lines, and a render notes a card that is out of date or missing.
+- Dynamics kept: the theme's new `dynamics` ("auto", "keep", "platform"). Under "auto", a film of 20 s or more
+  with a loudness range of 15 LU or more, or one with an audience track, is raised only as far as its own peaks
+  allow and never limited to reach the platform level; a "mix.dynamics" note says what the target would have done
+  to its soft passages and attacks, and the critic reads the lower loudness as a choice. `dynamics="platform"`
+  pushes as before.
 - `scripts/check.sh` runs what CI runs (lint, types, the suite with coverage, the strict docs build) before a
   push; `--fast` runs the quick tier.
 - The critic's dissolve finder reads its thresholds from `Rules`: `dissolve_min_s`, `dissolve_max_s`,

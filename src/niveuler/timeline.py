@@ -324,6 +324,7 @@ class Timeline(Result):
         self.tracks: dict[str, dict] = {}       # sound tracks the cut adds or sets: gain_db, mute, solo, pan, bus (0.1.4)
         self.songs: list[Song] = []             # further songs after the main one, in order of `at` (0.1.4)
         self.layers: list = []                  # picture layers over the cut, bottom first (0.1.4)
+        self.disclosure: dict | None = None     # what tl.disclose() put on the end card: lines, extra, seconds (0.1.4)
 
     # ------------------------------------------------------------ building
 
@@ -824,6 +825,67 @@ class Timeline(Result):
         """The notes held back by `tl.accept`, each with its kind, words and the reason given."""
         return list(self._notes.silenced)
 
+    def _not_filmed(self, extra=()) -> list[str]:
+        """What in this cut was made, not filmed: made sounds, picture layers, and the lines the person adds."""
+        from .sfx import GENERATED
+        lines = []
+        made = [c for c in self.cues if (c.credit or "").startswith(GENERATED)]
+        for c in made[:6]:
+            lines.append(f"sound at {c.at:.0f} s: {c.credit[len(GENERATED):][:70]}")   # type: ignore[index]
+        if len(made) > 6:
+            lines.append(f"and {len(made) - 6} more made sounds")
+        if self.layers:
+            named = [x.name for x in self.layers if x.name][:3]
+            lines.append(f"{len(self.layers)} picture layer(s) over what was filmed" +
+                         (f" ({', '.join(named)})" if named else ""))
+        return lines + [str(e) for e in extra]
+
+    def disclose(self, *extra: str, seconds: float = 4.0) -> Timeline:
+        """End the film with a card saying what in it was made, not filmed (0.1.4): every made sound (its model and
+        prompt), the picture layers, and any lines you add for what niveuler cannot know, such as a synthesised
+        voice or a restored photograph. The card is the last shot; calling disclose() again replaces it, and a
+        render notes when the cut has changed since, so the card is never out of date unnoticed. The manifest
+        carries the same lines.
+
+            >>> tl.disclose("the narration is a synthesised voice", "photos restored from prints")"""
+        from . import cache, text
+        for e in extra:
+            if not isinstance(e, str) or not e.strip() or len(e) > 120:
+                raise ValueError("each line to disclose is text of 1 to 120 characters")
+        if len(extra) > 8:
+            raise ValueError("an end card holds at most 8 lines of your own")
+        seconds = _num("seconds", seconds, 1.0, 30.0)
+        if self.disclosure is not None and self.shots and self.shots[-1].id == "disclosure":
+            self.shots.pop()                                    # the card is replaced, never stacked
+        lines = self._not_filmed(extra)
+        if not lines:
+            self.disclosure = None
+            self._note(notes_mod.Note("nothing to disclose: no made sounds or layers, and no lines given", "disclose.none"))
+            return self
+        words = "\n".join(["Made, not filmed", *lines])
+        import hashlib
+        key = hashlib.sha256(f"{words}{self.size}".encode()).hexdigest()[:16]
+        png = cache.root() / "cards" / f"disclosure-{key}.png"
+        if not png.is_file():
+            from PIL import Image
+            png.parent.mkdir(parents=True, exist_ok=True)
+            img = Image.new("RGBA", self.size, (0, 0, 0, 255))
+            card = None
+            for size in range(max(12, int(min(self.size) * 0.06)), 9, -1):    # the largest size that fits
+                try:
+                    card = text.card(words, frame=self.size, position="center", size=size)
+                    break
+                except ValueError:
+                    continue
+            if card is None:
+                raise ValueError(f"the end card's {len(lines) + 1} lines do not fit a {self.size[0]}x{self.size[1]} "
+                                 f"frame even at 10 px: give fewer or shorter lines")
+            img.alpha_composite(card)
+            img.convert("RGB").save(png)
+        self.shots.append(Shot(str(png), 0.0, seconds, still=True, sound=False, id="disclosure"))
+        self.disclosure = {"lines": lines, "extra": list(extra), "seconds": seconds}
+        return self
+
     def nudge(self, cut: int, *, frames: int | None = None, koma=None, sheet: int = 24) -> Timeline:
         """Move a cut by whole frames, or by seconds+koma at a timesheet's rate (0.1.4): the shot before it grows by
         what the shot after it gives up (a roll), so nothing else moves. Both shots then end on exact frames of the
@@ -888,6 +950,8 @@ class Timeline(Result):
         for so in self.songs:                           # further songs, each from where it comes in (0.1.4)
             m.add_shot({"id": sha256(Path(so.source)), "path": so.source}, at_s=so.at, in_s=so.start, track="sound",
                        recipe={"crossfade_s": so.fade, "gain_db": so.gain_db})
+        if self.disclosure:   # what the end card says was made, not filmed (0.1.4)
+            m.notes = "made, not filmed: " + "; ".join(self.disclosure["lines"])
         if self.accepted:   # what the critic said and the person accepted, with why (0.1.4)
             m.accepted = [dict(r) for r in self.accepted]
         for x in self.layers:   # nothing changes what was filmed without an entry here (0.1.4, the anime review)
@@ -1146,6 +1210,7 @@ class Timeline(Result):
                 **({"tracks": {k: dict(v) for k, v in self.tracks.items()}} if self.tracks else {}),
                 **({"songs": [asdict(s) for s in self.songs]} if self.songs else {}),
                 **({"layers": [asdict(x) for x in self.layers]} if self.layers else {}),
+                **({"disclosure": dict(self.disclosure)} if self.disclosure else {}),
                 "dissolves": {str(k): v for k, v in sorted(self.dissolves.items())},
                 "sound_effects": {k: list(v) for k, v in self.sound_effects.items()},
                 "sounds": [asdict(c) for c in self.cues],
