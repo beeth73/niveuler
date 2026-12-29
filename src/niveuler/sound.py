@@ -303,8 +303,21 @@ def _harmony_changes(S: np.ndarray, oe: np.ndarray, block_s: float = 0.5, min_ga
     return sorted(set(out))
 
 
-def analyze(path, *, bpm_range: tuple[float, float] = (70, 180)) -> SongMap:
-    """Map a song for editing. Cached by the file's content, so the second call is instant."""
+def analyze(path, *, bpm_range: tuple[float, float] = (70, 180), system: str | None = None,
+            tala: str | None = None) -> SongMap:
+    """Map a song for editing. Cached by the file's content, so the second call is instant.
+
+    `system="hindustani"` (or a `tala=` such as "teentaal") also reads the cycle (0.1.4): the map gains `cycles`,
+    one row per avartan with sam, khali, matras, laya and confidence, plus tihais and held notes (nyas). It is
+    cached apart, so a map asked for without them is the same as before. See niveuler._tala for what it hears."""
+    m = _analyze(path, bpm_range=bpm_range)
+    if system is None and tala is None:
+        return m
+    from . import _tala
+    return _tala.attach(m, system=system, tala=tala)
+
+
+def _analyze(path, *, bpm_range: tuple[float, float] = (70, 180)) -> SongMap:
     src = Path(path).expanduser().resolve()
     fid = sha256(src)
     cdir = cache.root() / "songs"

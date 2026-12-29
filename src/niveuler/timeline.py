@@ -506,6 +506,8 @@ class Timeline(Result):
         from .text import check_fits
         check_fits(words, frame=self.size, **opts)          # refused now, not at render time
         self.titles.append(Title(words, at, secs, opts, shot, within))
+        from . import _tala
+        _tala.tihai_spans(self)                             # a note if it runs across a tihai (cut on the cycle)
         return self
 
     @property
@@ -516,19 +518,34 @@ class Timeline(Result):
         """Times in the cut where one shot ends and the next begins."""
         return list(np.cumsum([s.seconds for s in self.shots])[:-1])
 
-    def snap(self, to: str = "beat") -> Timeline:
+    def snap(self, to: str = "beat", *, tala: str | None = None) -> Timeline:
         """Move every cut to the nearest beat, bar or phrase of the song, never making a shot shorter than
-        theme.shortest_shot or longer than its clip allows. Needs a song."""
+        theme.shortest_shot or longer than its clip allows. Needs a song.
+
+        Hindustani music (0.1.4) cuts on its cycle instead: "sam" (a tihai's third landing wins over a nearer sam
+        within one avartan), "khali", "tihai" (third landings only) or, for alaap and other music with no pulse,
+        "nyas" (held notes, a resolved one preferred within 3 s; never even intervals). `tala` names the tala;
+        without it the tala is heard, and while it is unsure the cuts stay where they are, with its question."""
         if self.music is None:
             raise ValueError("snap needs a song: call song() first")
-        from . import sound
-        m = sound.analyze(self.music.source)
-        grid = np.array({"beat": m.beats, "bar": m.bars, "phrase": m.phrases}[to]) - self.music.start
-        grid = grid[grid > 0]
-        if len(grid) == 0:
+        from . import _tala, sound
+        prefer, reach = np.zeros(0), 0.0
+        if to in _tala.SNAPS:
+            self._tala = tala
+            grid, prefer, reach, why = _tala.snap_grid(self, to, tala)
+        else:
+            m = sound.analyze(self.music.source)
+            grid = np.array({"beat": m.beats, "bar": m.bars, "phrase": m.phrases}[to]) - self.music.start
+            grid = grid[grid > 0]
             why = "no steady beat was found in it" if not m.beats else f"it has no {to}s after {self.music.start:.1f} s"
+        if len(grid) == 0:
             self._note(f"cuts left where they were: {why}")
             return self
+
+        def nearest(ok: np.ndarray, want: float) -> float:   # the strongest point in reach, else the nearest
+            strong = ok[np.isin(ok, prefer) & (np.abs(ok - want) <= reach)]
+            pool = strong if len(strong) else ok
+            return float(pool[np.argmin(np.abs(pool - want))])
         shortest = get().shortest_shot
         t = 0.0
         for s in self.shots[:-1]:
@@ -536,14 +553,16 @@ class Timeline(Result):
             want = t + s.seconds
             ok = grid[(grid >= t + shortest) & (grid <= t + s.seconds + room)]
             if len(ok):
-                s.seconds = float(ok[np.argmin(np.abs(ok - want))] - t)
+                s.seconds = nearest(ok, want) - t
             t += s.seconds
         # the last shot ends on a beat too, so the song can resolve with the picture
         last = self.shots[-1]
         ok = grid[(grid >= t + shortest) & (grid <= t + last.seconds + self._room(last))]
         if len(ok):
-            last.seconds = float(ok[np.argmin(np.abs(ok - (t + last.seconds)))] - t)
+            last.seconds = nearest(ok, t + last.seconds) - t
         self.snapped = to
+        if to in _tala.SNAPS:
+            _tala.tihai_spans(self)
         return self
 
     def pace(self, base: float = 2.0, *, spread: float = 0.45, busy_weight: float = 0.5) -> Timeline:
@@ -742,6 +761,8 @@ class Timeline(Result):
                 self._note(f"no dissolves: no cut falls on a {on} change" + (
                     f" (the song's {on} changes in this cut are at {', '.join(f'{x:.1f}' for x in inside[:5])} s)"
                     if inside else f" (the song has none inside this {self.duration:.1f} s cut)"))
+        from . import _tala
+        chosen -= _tala.tihai_spans(self, cuts=chosen, asked=set(cuts or []))   # none across a tihai unless asked
         for i in sorted(chosen):
             if not 1 <= i < len(self.shots):
                 raise ValueError(f"there is no cut {i}: cuts are 1 to {len(self.shots) - 1}")

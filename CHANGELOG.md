@@ -50,6 +50,19 @@ Work towards 0.1.4; its scope is in docs/project/ROADMAP.md.
 - The critic's dissolve finder reads its thresholds from `Rules`: `dissolve_min_s`, `dissolve_max_s`,
   `dissolve_change`, `dissolve_hold` and `title_area`. They were fixed numbers set on one film (Moonlight), and are
   now named, checked and changeable for films unlike it.
+- Cycles, not only beats: `nl.sound.analyze(path, system="hindustani")` (or `tala="teentaal"`) gives the song map a
+  `cycles` table with one row per avartan: sam, khali, end, matras, laya (and vilambit, madhya or drut) and a
+  confidence. It knows teentaal, jhaptaal, rupak and ektaal and reads them from the theka's bass pattern and the
+  accent on sam. It follows a laya that speeds up. Below 0.8 it names no tala and asks instead ("16 matras at 0.62:
+  teentaal?"), as a `"tala.ask"` note. A given tala that the music contradicts is questioned too. Asking for nothing
+  leaves the song map and its cache as they were. A how-to guide, "Cutting to Hindustani music".
+- `tl.snap("sam")`, `snap("khali")`, `snap("tihai")` and `snap("nyas")`. Alaap and other music with no pulse cut on
+  held notes, preferring those after a resolution, and never at even intervals. While the tala is unsure, the cuts
+  stay where they are and the question is noted.
+- Tihais are found: a phrase played three times whose third ending lands on sam. The third landing is the strongest
+  cut, and `snap("sam")` prefers it within an avartan. A title or dissolve across a tihai gets a
+  `"tala.tihai_crossed"` note. A dissolve picked by `dissolve(on=...)` is left hard there, unless it is asked for
+  by number.
 
 ### Changed
 
