@@ -167,8 +167,9 @@ A 60-second explainer cut with niveuler, and every gap it shows fixed in the lib
 
 ## 0.1.4 (planned, scope agreed 2026-12-29): one large release
 
-Its name and demo notebook are still to be chosen, and the theme is kept from the planning on purpose, so nothing
-is tuned to flatter one demo; once it is known, the notebook may lead only to fixes logged as found by it. As with
+Its name is *Indo-Gothic*, after its theme, kept from the planning on purpose so nothing was tuned to flatter one
+demo: the Indo-Gothic architecture of Bombay. The notebook led only
+to fixes logged as found by it (CHANGELOG, Fixed). As with
 0.1.3, one release with no versions in between, and nothing released without the maintainer's go.
 
 The plan was read before building by AI personas: an outside engineering reviewer, a creative, and six voices for
@@ -389,13 +390,15 @@ The deeper fixes the 0.1.3 code review left (listed under "Engineering left by t
       focus point work the same way; artworks get no motion by default
 - [ ] Compositing passes: diffusion on highlights, a para gradient, a shadow level; flare only when tied to a light
       in the picture and moving with the camera; never laid across a whole film by a recipe
-- [ ] A shared Blender scene base: `nl.scene(recipe)` returns a plan with camera, lights, objects, the Blender
-      version and a cache key; Eevee, one render at a time, heat watched; recipes tested without Blender in CI, a
-      minimum version pinned, and a manual or nightly job that renders them
-- [ ] 3D titles on the scene base, lit with the scene, behind the subject when masked
+- [x] A shared Blender scene base: each recipe (`nl.scene.title`, `nl.scene.drawing`) prints camera, light,
+      objects and the Blender it needs, with a cache key; Eevee, one render at a time; checked without Blender in
+      CI, a minimum version pinned. (Still to come: a general `nl.scene(recipe)` and a nightly render job.)
+- [x] 3D titles on the scene base, lit with the scene (behind the subject waits for masks)
+- [x] Photographs drawn in ink, then turned real (`nl.scene.drawing`: outlines, one line, a silhouette), traced
+      with no model
 - [ ] Photos with depth (2.5D) on the scene base, from a depth model (Depth Anything V2 Small, Apache-2.0, to
       check), small moves that never tear
-- [ ] The 0.1.4 demo notebook uses Blender, which Moonlight did not
+- [x] The 0.1.4 demo notebook uses Blender, which Moonlight did not: stone titles and three drawings
 
 ### Could
 

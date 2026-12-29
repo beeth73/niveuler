@@ -127,11 +127,14 @@ def test_disclose_ends_the_film_with_what_was_made(tmp_path):
     tl.layer(tmp_path / "dot.png", 0.0, 1.0, scale=0.1, name="dot")
     n = len(tl.shots)
     tl.disclose("the narration is a synthesised voice")
-    assert len(tl.shots) == n + 1 and tl.shots[-1].id == "disclosure" and tl.shots[-1].seconds == 4.0
+    words = len("\n".join(["Made, not filmed", *tl.disclosure["lines"]]).split())
+    assert len(tl.shots) == n + 1 and tl.shots[-1].id == "disclosure"
+    assert tl.shots[-1].seconds == max(4.0, round(words / 2.5 + 1.5, 1))   # long enough to read (Gene, 0.1.4)
     lines = tl.disclosure["lines"]
     assert "rain on a tin roof" in lines[0] and "dot" in lines[1] and lines[2].startswith("the narration")
     tl.disclose("the narration is a synthesised voice", seconds=3)        # replaced, never stacked
     assert len(tl.shots) == n + 1 and tl.shots[-1].seconds == 3
+    assert any("take about" in str(x) for x in tl.notes)                       # too short to read: said so
     assert "made, not filmed" in tl.manifest().notes
     back = nl.Timeline.load(tl.to_dict())
     assert back.disclosure == tl.disclosure

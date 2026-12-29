@@ -202,6 +202,7 @@ def build_bus(tl):
         for s in tl.songs:
             if s.at >= tl.duration:
                 tl.notes.append(f"the song {Path(s.source).name} comes in at {s.at:.2f} s, after the cut ends; left out")
+        first_lufs = None
         for i, s in enumerate(songs):
             nxt = songs[i + 1] if i + 1 < len(songs) else None
             begin = 0.0 if i == 0 else s.at
@@ -210,9 +211,21 @@ def build_bus(tl):
             if len(x) / audio.SR < end - begin - 0.05:
                 tl.notes.append(f"the song {Path(s.source).name} runs out {end - begin - len(x) / audio.SR:.1f} s "
                                 f"before {'the next song' if nxt else 'the end of the cut'}")
+            gain = s.gain_db
+            if len(x) > audio.SR:                   # each further song at the first one's loudness (Gene, 0.1.4)
+                lufs = audio.loudness(x)["integrated_lufs"]
+                if i == 0:
+                    first_lufs = lufs
+                elif getattr(s, "match", True) and lufs is not None and first_lufs is not None:
+                    lift = max(-12.0, min(12.0, first_lufs - lufs))
+                    gain += lift
+                    if abs(lift) >= 0.5:
+                        tl.notes.append(f"the song {Path(s.source).name} {'brought up' if lift > 0 else 'taken down'} "
+                                        f"{abs(lift):.1f} dB to the first song's loudness ({first_lufs:.1f} LUFS); "
+                                        f"song(..., match=False) leaves it as recorded")
             out = nxt.fade if nxt else min(th.song_fade, tl.duration / 4)
             own = None if curve is None else ([c - begin for c in curve[0]], curve[1])
-            mix.place(x, begin, gain_db=s.gain_db, fade_in=s.fade if i else 0.0, fade_out=out, curve=own,
+            mix.place(x, begin, gain_db=gain, fade_in=s.fade if i else 0.0, fade_out=out, curve=own,
                       label=Path(s.source).name, track="music")
     for c in tl.cues:                                        # sound effects on the cut (0.1.3)
         pan = c.pan if c.pan is not None else tl.tracks.get(c.track, {}).get("pan")   # the track's place (0.1.4)
@@ -273,7 +286,7 @@ def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
     out = Path(output).expanduser().resolve()
     if out.suffix.lower() in audio.OUT_FORMATS:          # the cut's sound alone: a mix to hand on (0.1.3)
         return _sound_only(tl, out, overwrite)
-    if out.suffix.lower() in (".otio", ".edl"):          # an editor's timeline, not a film (found making Cooperage)
+    if out.suffix.lower() in (".otio", ".edl"):          # an editor's timeline, not a film (found making the Indo-Gothic film)
         raise ValueError(f"an editor's timeline is written by tl.to_{out.suffix[1:].lower()}({out.name!r}), "
                          "pointing at the original files; plan() and export() write films")
     if out.suffix.lower() not in (".mov", ".mp4", ".m4v", ".mkv", ".webm", ".gif", ".webp"):   # refused when planning (0.1.1)

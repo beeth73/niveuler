@@ -33,6 +33,9 @@ NOTEBOOKS = {
     "moonlight": ("Moonlight: The Met and Beethoven, cut with niveuler", "moonlight.mp4",
                   "The film this notebook makes, from eleven paintings and Beethoven's Adagio sostenuto, titled in English, "
                   "Marathi and Japanese."),
+    "indo-gothic": ("Indo-Gothic: Bombay, then and now, cut with niveuler", "indo-gothic.mp4",
+                  "The film this notebook makes: Bombay's Indo-Gothic buildings in the 1860s to 1900s and today, to "
+                  "Imdad Khan's sitar and Caruso's tenor, both recorded in 1904, titled in English and Marathi."),
     "room": ("A room of sound: a 5.1 film with niveuler 0.1.3", "room.mp4",
              "The film this notebook makes: niveuler's own example media, a scope frame and a warm print look, three "
              "sounds placed round the room. The page plays its stereo fold-down."),

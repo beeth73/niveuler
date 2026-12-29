@@ -138,6 +138,7 @@ class Song:
     gain_db: float = 0.0
     at: float = 0.0                 # where in the cut it comes in (0.1.4: a further song; the main song is at 0)
     fade: float = 0.0               # seconds of crossfade from the song before it
+    match: bool = True              # a further song brought to the first one's loudness (0.1.4)
 
 
 
@@ -431,11 +432,13 @@ class Timeline(Result):
         return said >= 0.5
 
     def song(self, source, *, start: float = 0.0, gain_db: float = 0.0, at: float | None = None,
-             crossfade: float = 0.0, on: str | None = None) -> Timeline:
+             crossfade: float = 0.0, on: str | None = None, match: bool = True) -> Timeline:
         """The soundtrack, from `start` seconds into it. Given `at` (0.1.4), a further song instead: it comes in `at`
         seconds into the cut, `crossfade` seconds of equal-power fade from the song before it, and plays until the
         next song or the end. `on="phrase"` (or "harmony", "bar", "beat") moves its entry so the crossfade is centred
-        on the outgoing song's nearest phrase, harmony change, bar or beat, and a note says where it went.
+        on the outgoing song's nearest phrase, harmony change, bar or beat, and a note says where it went. A further
+        song is brought to the loudness of the first, as heard in the cut (by at most 12 dB, and `gain_db` on top),
+        so a record made louder than another does not jump out of it; `match=False` leaves it as it is.
 
             >>> tl.song("first.wav").song("second.wav", at=42.0, crossfade=3.0, on="harmony")"""
         src = Path(source).expanduser().resolve()
@@ -452,6 +455,7 @@ class Timeline(Result):
             raise ValueError("a further song needs a first one: call song() without at= first")
         song.at = _num("song at", at, 0.0, MAX_AT, lo_open=True)
         song.fade = _num("crossfade", crossfade, 0.0, 30.0)
+        song.match = bool(match)
         if on is not None:
             song.at = self._song_entry(song, on)
         if any(abs(s.at - song.at) < 0.05 for s in self.songs):
@@ -488,6 +492,9 @@ class Timeline(Result):
         if kind not in ("photo", "video"):
             raise ValueError(f"{src.name} is not a picture or a clip, so it cannot be a layer")
         still = kind == "photo"
+        if seconds is None and not self.shots:
+            raise ValueError("a layer with no seconds= runs to the end of the cut, and there are no shots yet: add "
+                             "the shots first, or give seconds=")
         if seconds is None:
             if still:
                 seconds = max(0.04, self.duration - at)
@@ -657,19 +664,26 @@ class Timeline(Result):
             pool = strong if len(strong) else ok
             return float(pool[np.argmin(np.abs(pool - want))])
         shortest = get().shortest_shot
-        t = 0.0
+        t, moved = 0.0, 0
         for s in self.shots[:-1]:
             room = self._room(s)
             want = t + s.seconds
             ok = grid[(grid >= t + shortest) & (grid <= t + s.seconds + room)]
             if len(ok):
                 s.seconds = nearest(ok, want) - t
+                moved += 1
             t += s.seconds
         # the last shot ends on a beat too, so the song can resolve with the picture
         last = self.shots[-1]
         ok = grid[(grid >= t + shortest) & (grid <= t + last.seconds + self._room(last))]
         if len(ok):
             last.seconds = nearest(ok, t + last.seconds) - t
+            moved += 1
+        if not moved:      # it had changed nothing without a word (found making the Indo-Gothic film, 0.1.4)
+            self._note(f"cuts left where they were: no {to} point is within reach of any cut (the song's {to} "
+                       f"points are at {', '.join(f'{x:.1f}' for x in grid[:6])} s"
+                       f"{', ...' if len(grid) > 6 else ''}; the cut runs to {self.duration:.1f} s)")
+            return self
         self.snapped = to
         if to in _tala.SNAPS:
             _tala.tihai_spans(self)
@@ -968,10 +982,11 @@ class Timeline(Result):
             lines.append(f"sound at {c.at:.0f} s: {c.credit[len(GENERATED):][:70]}")   # type: ignore[index]
         if len(made) > 6:
             lines.append(f"and {len(made) - 6} more made sounds")
-        named = [x.name for x in self.layers if x.name]
-        if named and len(named) <= 6:            # one line each, as a card is read: a named layer says what it is
-            lines += [f"laid over the picture: {n}" for n in named]
-            rest = len(self.layers) - len(named)
+        named = list(dict.fromkeys(x.name for x in self.layers if x.name))     # each name once
+        if named and len(named) <= 6:            # a named layer says what it is, said once, not once a line
+            joined = "laid over the picture: " + "; ".join(named)
+            lines += [joined] if len(joined) <= 110 else ["laid over the picture:", *named]
+            rest = sum(1 for x in self.layers if not x.name)
             if rest:
                 lines.append(f"and {rest} more picture layer{'s' if rest > 1 else ''}")
         elif self.layers:
@@ -979,10 +994,12 @@ class Timeline(Result):
             lines.append(f"{n} picture layer{'s' if n > 1 else ''} laid over the picture")
         return lines + [str(e) for e in extra]
 
-    def disclose(self, *extra: str, seconds: float = 4.0) -> Timeline:
+    def disclose(self, *extra: str, seconds: float | None = None) -> Timeline:
         """End the film with a card saying what in it was made, not filmed (0.1.4): every made sound (its model and
         prompt), the picture layers, and any lines you add for what niveuler cannot know, such as a synthesised
-        voice or a restored photograph. The card is the last shot; calling disclose() again replaces it, and a
+        voice or a restored photograph. It holds long enough to read (a second for every two and a half words, and
+        a second and a half more, 4 s at least) unless `seconds` is given. The card is the last shot; calling
+        disclose() again replaces it, and a
         render notes when the cut has changed since, so the card is never out of date unnoticed. The manifest
         carries the same lines.
 
@@ -993,7 +1010,8 @@ class Timeline(Result):
                 raise ValueError("each line to disclose is text of 1 to 120 characters")
         if len(extra) > 8:
             raise ValueError("an end card holds at most 8 lines of your own")
-        seconds = _num("seconds", seconds, 1.0, 30.0)
+        if seconds is not None:
+            seconds = _num("seconds", seconds, 1.0, 30.0)
         if self.disclosure is not None and self.shots and self.shots[-1].id == "disclosure":
             self.shots.pop()                                    # the card is replaced, never stacked
         lines = self._not_filmed(extra)
@@ -1002,6 +1020,12 @@ class Timeline(Result):
             self._note(notes_mod.Note("nothing to disclose: no made sounds or layers, and no lines given", "disclose.none"))
             return self
         words = "\n".join(["Made, not filmed", *lines])
+        read = max(4.0, round(len(words.split()) / 2.5 + 1.5, 1))       # Gene: 50 words in 4 s could not be read
+        if seconds is None:
+            seconds = min(30.0, read)
+        elif seconds < read - 0.5:
+            self._note(notes_mod.Note(f"the end card holds {seconds:g} s; its {len(words.split())} words take about "
+                                      f"{read:g} s to read", "disclose.short"))
         import hashlib
         key = hashlib.sha256(f"{words}{self.size}".encode()).hexdigest()[:16]
         png = cache.root() / "cards" / f"disclosure-{key}.png"

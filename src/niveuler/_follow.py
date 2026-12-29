@@ -17,7 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
-FORMAT = 1              # bump when what is heard changes, so cached lines are measured again
+FORMAT = 2              # bump when what is heard changes, so cached lines are measured again
 GAP_S = 0.35            # breaths shorter than this stay inside the line
 MIN_LINE_S = 0.6        # anything shorter is an ornament or a stray note, not a line
 
@@ -54,7 +54,10 @@ def lines(path, *, gap_s: float = GAP_S, min_line_s: float = MIN_LINE_S) -> tupl
     at = np.arange(0, len(e), 10)
     floor = np.interp(np.arange(len(e)), at, [np.percentile(pad[i:i + 2 * k], 10) for i in at])
     loud = e > floor + 6
-    on = loud & (h > 0.35)
+    on = loud & (h > 0.35)                   # a line starts where a pitched voice clearly stands out
+    # and goes on while the voice still sounds, less clearly: a held note with vibrato on a noisy old record falls
+    # just under the starting test and was taken for the line's end, so cuts landed inside it (Gene, 0.1.4)
+    held = (e > floor + 4) & (h > 0.22)
     n = len(on)
     out: list[tuple[float, float]] = []
     gap = int(gap_s * fps)
@@ -64,8 +67,8 @@ def lines(path, *, gap_s: float = GAP_S, min_line_s: float = MIN_LINE_S) -> tupl
             i += 1
             continue
         j, last = i, i
-        while j < n and (on[j] or j - last <= gap):
-            if on[j]:
+        while j < n and (on[j] or held[j] or j - last <= gap):
+            if on[j] or held[j]:
                 last = j
             j += 1
         a, b = i / fps, (last + 1) / fps

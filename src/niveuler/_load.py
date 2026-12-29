@@ -112,6 +112,8 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
         s.gain_db = _num(f"song {i + 1} gain_db", s.gain_db, -60.0, 24.0)
         s.at = _num(f"song {i + 1} at", s.at, 0.0, MAX_AT, lo_open=True)
         s.fade = _num(f"song {i + 1} fade", s.fade, 0.0, 30.0)
+        if not isinstance(s.match, bool):
+            raise ValueError(f"song {i + 1}: match must be true or false")
         more.append(s)
     if music is not None:
         music.at, music.fade = 0.0, 0.0

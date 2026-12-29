@@ -6,8 +6,8 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 Work towards 0.1.4; its scope is in docs/project/ROADMAP.md.
 
-**Name:** *Cooperage*, after the Cooperage Garden by Bombay's Oval Maidan. Its notebook,
-`docs/notebooks/cooperage.ipynb`, cuts the city's Indo-Gothic buildings, then and now, to a sitar and a tenor
+**Name:** *Indo-Gothic*, after its theme, the Gothic architecture of Bombay. Its notebook,
+`docs/notebooks/indo-gothic.ipynb`, cuts the city's Indo-Gothic buildings, then and now, to a sitar and a tenor
 recorded in 1904; making it found the fixes marked as such below.
 
 ### Added
@@ -17,7 +17,14 @@ recorded in 1904; making it found the fixes marked as such below.
   a camera that eases in and looks up; the recipe prints (camera, light, objects, the Blender it needs) and is
   checked without Blender. `.render()` gives a transparent ProRes 4444 clip, cached by recipe, one render at a
   time, for `tl.layer`. Scripts Blender cannot shape (Devanagari, Arabic, ...) are refused with the way to set
-  them, `tl.title`. Made for the Cooperage film's titles.
+  them, `tl.title`. Made for the titles of the Indo-Gothic film.
+- Drawings that become photographs: `nl.scene.drawing(photo, style=)` traces a photograph with no model (edges
+  thinned to strokes, or the skyline where the sky stops) and has Blender draw it in ink on paper, then brings the
+  photograph up through the drawing. `"lines"` draws the outlines, longest first; `"one line"` one line that never
+  lifts; `"silhouette"` the skyline, the city filled with ink below it, the buildings turned real, then the sky.
+  Each line becomes the part of the picture it traced, so drawing and photograph line up; a portrait picture is
+  set whole on the sheet. The clip is a whole shot, opaque, cached by recipe. A picture with no sky along its top
+  is refused for a silhouette, with the styles that work.
 
 - Notes as data: `nl.notes.Note` is still a string, so printing, comparing and searching notes work as before, and
   it carries a `kind` ("mix.limited", "mix.quiet", ...) and the numbers behind its words. `nl.notes.of` and
@@ -260,6 +267,27 @@ and recipes; your own fonts and Google Fonts; any size and any common format, wi
 - The README's first cut is made for YouTube with its title kept on the first shot, so its review has nothing to look at.
 
 ### Fixed
+- Found by the first review round of the Indo-Gothic film (two reviewers watching it, a code review):
+  - A 3D title stands where `y` puts it; the camera aimed at the words, so it always sat in the middle. Both
+    Blender scripts fit the lens to the frame's width, so a tall frame is no longer a zoomed crop.
+  - Clips from Blender keep their tones in a cut: tagged with the sRGB curve, they were converted on the way in,
+    about 14 levels lighter and 13% flatter.
+  - Two titles in the same place at once are a problem in `tl.review()`; one had been printed over the other.
+  - A further song comes in at the first one's loudness (by at most 12 dB, with a note); a record made 9 LU
+    louder than the one before had jumped out of it. `song(..., match=False)` leaves it as recorded.
+  - The disclosure card holds long enough to read (a second for every two and a half words, and a second and a
+    half more), names each layer once in one line, and notes when a given `seconds=` is too short.
+  - A sung line goes on through a held note that the surface noise of an old record makes less clearly pitched;
+    it had been ended halfway, so cuts landed inside the note.
+  - Drawings: a thicker pen, the one line's long joins drawn thin, a skyline traced at twice the detail; a flat
+    picture has no outlines instead of a made-up one; a small photo is turned upright and converted to sRGB as a
+    large one is; the cache key holds the encode and the font and photograph by their bytes, not their paths,
+    and is shown; files in the cache are written whole or not at all; an FFmpeg failure is a sentence; Chinese,
+    Japanese and Korean words and letters with separate accents are set in 3D; the camera's push ends on the
+    last frame; every key is eased in Blender 5.
+  - A layer with no `seconds=` on a cut with no shots yet is refused; it had lasted 0.04 s.
+- `snap` that can move no cut (no beat, bar, phrase, sam or nyas within reach of any) says so, with where the
+  song's points are, and leaves the cut unsnapped; it had changed nothing without a word.
 - `tl.review()` before rendering honours `tl.accept("review.<kind>", why)`, as the film's check already did;
   the accepted issue is listed apart, with its reason.
 - The disclosure card names each named layer on a line of its own ("laid over the picture: ...") instead of

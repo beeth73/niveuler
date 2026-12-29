@@ -17,7 +17,7 @@ from niveuler.result import Result, plain
 
 def all_result_classes():
     for m in pkgutil.iter_modules(nl.__path__):
-        if m.name not in ("_blender_effects", "_blender_scene"):  # run inside Blender only
+        if m.name not in ("_blender_effects", "_blender_scene", "_blender_drawing"):  # run inside Blender only
             importlib.import_module(f"niveuler.{m.name}")
     seen, todo = set(), [Result]
     while todo:

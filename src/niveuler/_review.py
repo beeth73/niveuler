@@ -115,6 +115,15 @@ def review(tl):
         if crossed:
             rows.append((ti.at, ti.at + ti.seconds, "look", "title over a cut",
                          f"a title runs across the cut at {crossed[0]:.2f} s; title(..., shot=n) keeps it on one shot"))
+    shown = tl._fitted_titles()[0]
+    for k, ti in enumerate(shown):            # two titles in the same place at once: one is printed over the other
+        here = ti.options.get("position") or get().title_position
+        for tj in shown[k + 1:]:
+            both = min(ti.at + ti.seconds, tj.at + tj.seconds) - max(ti.at, tj.at)
+            if both > 0.1 and (tj.options.get("position") or get().title_position) == here:
+                rows.append((max(ti.at, tj.at), max(ti.at, tj.at) + both, "problem", "titles collide",
+                             f"the titles at {ti.at:.2f} s and {tj.at:.2f} s are both in the {here} for {both:.1f} s, "
+                             f"one printed over the other: give one another position= or move it"))
     ends = tl._song_runs_out()
     if ends:
         rows.append((ends[0], tl.duration, "problem", "song ends", ends[1]))

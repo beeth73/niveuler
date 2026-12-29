@@ -85,3 +85,20 @@ def test_analyze_follows_the_voice_and_snap_never_cuts_a_line(tmp_path):
     assert not any(_follow.inside(c, m.lines) for c in tl.cuts())
     with pytest.raises(ValueError, match="voice"):
         sound.analyze(p, follow="drums")
+
+
+@needs_ffmpeg
+def test_a_held_note_on_a_noisy_record_is_not_ended_halfway(tmp_path):
+    # Gene heard cuts inside Caruso's held notes in the Indo-Gothic film: the 1902 record's surface noise made a
+    # note with vibrato fall just under the starting test halfway through, and the line was ended there
+    rng = np.random.default_rng(3)
+    secs = np.arange(10 * SR) / SR
+    m = (secs >= 2.0) & (secs < 8.0)
+    tt = secs[m] - 2.0
+    ph = 2 * np.pi * np.cumsum(330 * (1 + 0.012 * np.sin(2 * np.pi * 6 * tt))) / SR
+    voice = np.zeros_like(secs)
+    voice[m] = 0.15 * np.minimum(1, np.minimum(tt / 0.05, (6.0 - tt) / 0.08)) * sum(np.sin(k * ph) * 0.7 ** k for k in range(1, 6))
+    hiss = rng.standard_normal(len(secs)) * np.where(secs < 5.0, 0.004, 0.03)   # the surface noise rises at 5 s
+    spans, _ = _follow.lines(_write(tmp_path, voice + hiss))
+    assert any(a <= 2.3 and b >= 7.6 for a, b in spans), spans        # one line to the note's real end
+    assert not _follow.inside(5.5, [(0.0, 0.0)]) and _follow.inside(5.5, spans)

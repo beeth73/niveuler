@@ -25,6 +25,7 @@ W, H, FPS, N = int(R["w"]), int(R["h"]), int(R["fps"]), int(R["frames"])
 OUT = Path(R["out"])
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.context.preferences.edit.keyframe_new_interpolation_type = "SINE"   # eased, as a camera operator would
 sc = bpy.context.scene
 engines = [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items]
 sc.render.engine = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in engines else "BLENDER_EEVEE"
@@ -94,16 +95,17 @@ title.location = (0.0, 0.0, (0.5 - R["y"]) * view_h)
 # ---------------------------------------------------------------- the camera: eases in, a little round the words
 aim = bpy.data.objects.new("aim", None)
 sc.collection.objects.link(aim)
-aim.location = title.location
+aim.location = (0.0, 0.0, 0.0)          # the frame's middle, so the words sit at `y` and not always centred
 cam = bpy.data.objects.new("camera", bpy.data.cameras.new("camera"))
 sc.collection.objects.link(cam)
 sc.camera = cam
 cam.data.lens, cam.data.sensor_width = LENS, SENSOR
+cam.data.sensor_fit = "HORIZONTAL"      # the lens covers the width, as the sizes above assume, in any frame shape
 look = cam.constraints.new("TRACK_TO")
 look.target, look.track_axis, look.up_axis = aim, "TRACK_NEGATIVE_Z", "UP_Y"
 c = R["camera"]
 for frame, (push, side) in ((1, (c["from"], -c["round"])), (N, (c["to"], c["round"]))):
-    cam.location = (side * DIST, -DIST * push, title.location.z - c["low"] * DIST)
+    cam.location = (side * DIST, -DIST * push, -c["low"] * DIST)
     cam.keyframe_insert("location", frame=frame)
 
 # ---------------------------------------------------------------- the light: a low sun that sweeps across
@@ -116,9 +118,6 @@ for frame, (az, el) in ((1, L["from"]), (N, L["to"])):
     # azimuth from the camera's left (-90) through straight on (0) to its right; elevation above the horizon
     sun.rotation_euler = (math.radians(90 - el), 0.0, math.radians(az))
     sun.keyframe_insert("rotation_euler", frame=frame)
-for fc in (cam.animation_data.action.fcurves if hasattr(cam.animation_data.action, "fcurves") else []):
-    for kp in fc.keyframe_points:
-        kp.interpolation = "SINE"                               # eased, as a camera operator would
 
 bpy.ops.render.render(animation=True)
 (OUT / "done.json").write_text(json.dumps({"frames": N}), encoding="utf-8")

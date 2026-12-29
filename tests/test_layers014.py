@@ -375,9 +375,60 @@ def test_timeline_review_honours_accepted_issues():
     assert "accepted repeat" in str(r)
 
 
-def test_disclosure_names_each_layer_on_its_own_line():
+def test_disclosure_names_each_layer_once_in_one_line():
     tl = nl.Timeline(size=(160, 90), fps=25).add(nl.example("photo"), seconds=4)
     tl.layer(nl.example("portrait"), 0.0, 2.0, name="the station, about 1905")
     tl.layer(nl.example("portrait"), 1.0, 2.0)
-    lines = tl._not_filmed()
-    assert lines == ["laid over the picture: the station, about 1905", "and 1 more picture layer"]
+    assert tl._not_filmed() == ["laid over the picture: the station, about 1905", "and 1 more picture layer"]
+    tl.layer(nl.example("portrait"), 2.0, 1.0, name="the stone titles")
+    tl.layer(nl.example("portrait"), 3.0, 1.0, name="the stone titles")        # the same name: said once
+    assert tl._not_filmed()[0] == "laid over the picture: the station, about 1905; the stone titles"
+
+
+@needs_ffmpeg
+def test_snap_that_moves_nothing_says_so():
+    tl = nl.Timeline(size=(160, 90), fps=25).song(nl.example("song", seconds=30))
+    tl.add(nl.example("photo"), seconds=2.0).add(nl.example("clip"), seconds=2.0)
+    from niveuler import sound
+    assert sound.analyze(tl.music.source).phrases                 # the example song has phrase changes
+    tl.snapped = None
+    tl.shots[0].seconds = tl.shots[1].seconds = 0.6        # too short to reach any phrase change
+    import niveuler.timeline as T
+    real = T.Timeline._room
+    T.Timeline._room = lambda self, s: 0.0
+    try:
+        tl.snap("phrase")
+    finally:
+        T.Timeline._room = real
+    assert tl.snapped is None and "no phrase point is within reach" in tl.notes[-1]
+
+
+def test_two_titles_in_one_place_at_once_are_a_problem():
+    # found making the Indo-Gothic film: a credit and a label shared the lower third for three seconds, unnoticed
+    tl = nl.Timeline(size=(320, 180), fps=25).add(nl.example("photo"), seconds=6)
+    tl.title("Watson's Hotel", shot=1, at=1.0, seconds=3, position="lower-third")
+    tl.title("Imdad Khan, 1904", shot=1, at=2.0, seconds=3, position="lower-third")
+    tl.title("Bombay", shot=1, at=2.0, seconds=3, position="top")              # elsewhere: fine
+    r = tl.review()
+    hits = r.issues[r.issues["kind"] == "titles collide"]
+    assert len(hits) == 1 and "lower-third" in hits.iloc[0]["detail"] and "position=" in hits.iloc[0]["detail"]
+
+
+def test_a_further_song_comes_in_at_the_first_ones_loudness(tmp_path):
+    # Gene measured the tenor 9 LU over the sitar in the Indo-Gothic film: records are made at any level
+    from niveuler import audio
+    x = audio.read(nl.example("song"))
+    quiet = tmp_path / "quiet.wav"
+    audio.write_plan(x * 10 ** (-12 / 20), quiet).apply()
+    tl = nl.Timeline(size=(160, 90), fps=25).song(nl.example("song"))
+    tl.add(nl.example("photo"), seconds=4).add(nl.example("photo"), seconds=4)
+    tl.song(quiet, at=4.0, crossfade=1.0)
+    out = tmp_path / "two.mp4"
+    tl.plan(out).apply()
+    assert any("brought up 1" in n and "match=False" in n for n in tl.notes)
+    y = audio.read(out)
+    first, second = audio.loudness(y[: 3 * audio.SR]), audio.loudness(y[5 * audio.SR: 7 * audio.SR])
+    assert abs(first["integrated_lufs"] - second["integrated_lufs"]) < 2.5
+    kept = nl.Timeline(size=(160, 90), fps=25).song(nl.example("song")).add(nl.example("photo"), seconds=4)
+    kept.song(quiet, at=2.0, match=False)
+    assert kept.songs[0].match is False and nl.Timeline.load(kept.save(tmp_path / "t.json")).songs[0].match is False
