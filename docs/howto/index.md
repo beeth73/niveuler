@@ -14,6 +14,7 @@ narration
 cinematic
 surround
 mixing
+layers
 sound-effects
 subtitles
 fonts

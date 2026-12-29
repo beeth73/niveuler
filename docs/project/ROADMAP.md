@@ -256,11 +256,11 @@ The deeper fixes the 0.1.3 code review left (listed under "Engineering left by t
 - [x] Any number of named sound tracks (`tl.track("ambience", ...)`), each with volume, pan, effects, mute, solo
       and automation; an `audience` track kind that cleanup and ducking leave alone
 - [x] More than one song, in sequence or overlapping, with a crossfade on a harmony change (on a cycle's end comes with cycles, below)
-- [ ] Picture layers (`tl.layer(...)`) with position, scale, crop, rotation, opacity and keyframes
-- [ ] Blend modes normal, screen, add, multiply, lighten, darken, overlay, soft light, difference, in 16-bit colour
-- [ ] The rule "effects only add light" becomes "nothing changes what was filmed without a manifest entry", so
+- [x] Picture layers (`tl.layer(...)`) with position, scale, crop, rotation, opacity and keyframes
+- [x] Blend modes normal, screen, add, multiply, lighten, darken, overlay, soft light, difference, in 16-bit colour
+- [x] The rule "effects only add light" becomes "nothing changes what was filmed without a manifest entry", so
       passes that take light away (a vignette, a shadow level) are allowed and recorded
-- [ ] The critic notes a layer outside the frame, over a title or the safe area, and a blend that crushes or clips;
+- [x] The critic notes a layer outside the frame, over a title or the safe area, and a blend that crushes or clips;
       OTIO export carries layers as tracks
 
 ### Must: time that follows the music and the performer

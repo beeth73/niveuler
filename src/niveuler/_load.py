@@ -145,6 +145,11 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
     if not isinstance(dis, dict):
         raise ValueError("dissolves must be an object")
     tl.dissolves = {int(k): _num(f"dissolve {k}", v, 0.0, 10.0, lo_open=True) for k, v in dis.items()}
+    from . import _layers
+    raw_layers = d.get("layers", [])
+    if not isinstance(raw_layers, list) or len(raw_layers) > _layers.MAX_LAYERS:
+        raise ValueError(f"layers must be a list of at most {_layers.MAX_LAYERS}")
+    tl.layers = [_layers.check(fields(_layers.Layer, raw, "layer"), f"layer {i}") for i, raw in enumerate(raw_layers, 1)]
     trk = d.get("tracks", {})
     if not isinstance(trk, dict) or len(trk) > 64 or not all(isinstance(v, dict) for v in trk.values()):
         raise ValueError("tracks must be an object of track names to their settings")
@@ -230,6 +235,7 @@ def _agent_paths(d: dict) -> list[tuple[str, str]]:
     if isinstance(grade, dict):
         out.append(("the grade's LUT", grade.get("lut")))
     out += [(f"song {i}", s.get("source")) for i, s in enumerate(rows("songs"), 2)]
+    out += [(f"layer {i}", x.get("source")) for i, x in enumerate(rows("layers"), 1)]
     out += [(f"sound {i}", c.get("source")) for i, c in enumerate(rows("sounds"), 1)]
     out += [(f"narration {i}", v.get("source")) for i, v in enumerate(rows("narration"), 1)]
     return [(what, str(p)) for what, p in out if isinstance(p, str)]

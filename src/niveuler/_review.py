@@ -114,6 +114,8 @@ def check(tl, path):
     cuts = tl.cuts()
     edges = [(0.0, 0.1)] + [(c, 0.1 + tl.dissolves.get(i, 0.0) / 2) for i, c in enumerate(cuts, 1)] + \
             [(tl.duration, 0.1)]
+    from . import _layers
+    edges += [(t, 0.1) for t in _layers.edges(tl.layers, tl.duration)]   # a layer coming or going is chosen (0.1.4)
 
     def real(t):   # one of niveuler's own cuts (or the start or end), allowing for that cut's dissolve
         return any(abs(t - e) <= tol for e, tol in edges)
@@ -125,6 +127,12 @@ def check(tl, path):
         if row.kind == "flash" and inside_one_shot(row.start_s, row.end_s):
             iss.at[k, "severity"], iss.at[k, "kind"] = "look", "motion"
             iss.at[k, "detail"] = "fast movement inside a shot (read as cuts by the scene detector); check it plays well"
-    r.issues = iss
+    found = _layers.measure(tl, path)                  # a blend that clips or crushes, measured on the film (0.1.4)
+    if found:
+        import pandas as pd
+        extra = pd.DataFrame(found, columns=["start_s", "end_s", "kind", "detail"])
+        extra.insert(2, "severity", "look")
+        iss = pd.concat([iss, extra[iss.columns]], ignore_index=True).sort_values("start_s", kind="stable")
+    r.issues = iss.reset_index(drop=True)
     r.cuts = [round(c, 3) for c in tl.cuts()]   # the cuts niveuler made, not the detector's guesses
     return r

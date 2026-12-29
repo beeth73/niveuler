@@ -91,6 +91,8 @@ def lines(tl, name: str = "niveuler cut") -> tuple[list[str], list[str]]:
                      f"online conform matches by file name (the FROM CLIP NAME lines)")
     if tl.titles:
         notes.append(f"{len(tl.titles)} title(s) are not in the EDL, which holds cuts only; use to_otio for titles")
+    if tl.layers:
+        notes.append(f"{len(tl.layers)} picture layer(s) are not in the EDL, which has one picture track")
     if tl.songs:
         notes.append(f"{len(tl.songs)} further song(s) are not in the EDL, which carries the first song only")
     if tl.cues or tl.voices:

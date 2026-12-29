@@ -71,11 +71,36 @@ def export(tl, path, *, name: str = "niveuler cut") -> Path:
         png = text.save_card(text.card(ti.words, frame=tl.size, **ti.options))
         lanes[k].append(clip(f"title: {ti.words}", png, 0, d))
         ends[k] = a + d
+    from dataclasses import asdict
+    layer_tracks = []           # each layer on a track of its own over V1, in the order they stack (0.1.4)
+    for j, x in enumerate(tl.layers, 1):
+        a, d = round(x.at * F), round(min(x.seconds, max(0.0, tl.duration - x.at)) * F)
+        if d <= 0:
+            continue
+        kids = [item("Gap.1", "", tr(0, a))] if a > 0 else []
+        src = x.source
+        if x.still and Path(src).suffix.lower() not in editable:
+            src = str(_decode.as_png(src))
+        c = clip(x.name or Path(x.source).name, src, 0 if x.still else round(x.offset * F), d)
+        c["metadata"] = {"niveuler_layer": asdict(x)}   # place, size, turn, opacity, blend and keyframes
+        layer_tracks.append(track(f"V{j + 1} layer", "Video", kids + [c]))
+    song_tracks = []
+    for j, so in enumerate(tl.songs, 2):              # further songs, each on its own audio track (0.1.4)
+        a = round(so.at * F)
+        if a >= total:
+            continue
+        nxt = [s.at for s in tl.songs if s.at > so.at]
+        end = min(total, round((min(nxt) + next(s.fade for s in tl.songs if s.at == min(nxt))) * F)) if nxt else total
+        song_tracks.append(track(f"A{j} song", "Audio", [item("Gap.1", "", tr(0, a)),
+                                                          clip(Path(so.source).name, so.source,
+                                                               round(so.start * F), end - a)]))
+    lanes_at = len(layer_tracks) + 2
     a1 = []
     if tl.music:
         a1.append(clip(Path(tl.music.source).name, tl.music.source, round(tl.music.start * F), total))
-    tracks = [track("V1", "Video", v1)] + [track(f"V{k + 2} titles", "Video", lane) for k, lane in enumerate(lanes)] + \
-             ([track("A1 song", "Audio", a1)] if a1 else [])
+    tracks = [track("V1", "Video", v1)] + layer_tracks + \
+             [track(f"V{k + lanes_at} titles", "Video", lane) for k, lane in enumerate(lanes)] + \
+             ([track("A1 song", "Audio", a1)] if a1 else []) + song_tracks
     doc = {"OTIO_SCHEMA": "Timeline.1", "name": name, "global_start_time": None,
            "metadata": {"niveuler": tl.to_dict()},
            "tracks": {**item("Stack.1", "tracks", None), "children": tracks}}
@@ -103,9 +128,13 @@ def to_otio(tl, path, *, name: str = "niveuler cut", overwrite: bool = False) ->
     luts = sorted({Path(s.lut).name for s in tl.shots if s.lut})
     if luts:
         tl.notes.append(f"shots use their own LUTs, which OTIO cannot carry: {', '.join(luts)}")
+    if tl.layers:
+        tl.notes.append(f"{len(tl.layers)} picture layer(s) are on tracks of their own in the OTIO file; their "
+                        f"place, size, turn, opacity and blend are in each clip's metadata, which editors keep but do "
+                        f"not apply, so set them again there (or render the layers into the picture)")
     if tl.songs:
-        tl.notes.append(f"{len(tl.songs)} further song(s) are not in the OTIO file, which carries the first song only; "
-                        f"render the cut and use its music stem (tl.stems_plan)")
+        tl.notes.append(f"{len(tl.songs)} further song(s) are on audio tracks of their own; their crossfades are not "
+                        f"in the OTIO file, so the songs overlap there by the crossfade, unfaded")
     if tl.cues:
         tl.notes.append(f"{len(tl.cues)} sound effect(s) placed with tl.sound are not in the OTIO file; "
                           f"render the cut and use its effects stem (tl.stems_plan)")

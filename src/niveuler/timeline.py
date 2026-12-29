@@ -58,6 +58,15 @@ class Shot:
             self.id = secrets.token_hex(4)
 
 
+def _key(v):
+    """A layer value as plain JSON: a number, or keyframes as two lists."""
+    if isinstance(v, (list, tuple)) and len(v) == 2 and all(isinstance(p, (list, tuple, np.ndarray)) for p in v):
+        return [list(v[0]), list(v[1])]
+    if not isinstance(v, bool) and np.ndim(v) == 0 and isinstance(v, (int, float, np.number)):
+        return float(v)
+    return v
+
+
 def _check_pan(pan) -> None:
     """An angle, a place name, or keyframes [times, angles] of the same length with times in order."""
     from . import layouts
@@ -313,6 +322,7 @@ class Timeline(Result):
         self.conform: str | None = None         # "resample": clips at other frame rates are wanted so (0.1.4)
         self.tracks: dict[str, dict] = {}       # sound tracks the cut adds or sets: gain_db, mute, solo, pan, bus (0.1.4)
         self.songs: list[Song] = []             # further songs after the main one, in order of `at` (0.1.4)
+        self.layers: list = []                  # picture layers over the cut, bottom first (0.1.4)
 
     # ------------------------------------------------------------ building
 
@@ -451,6 +461,49 @@ class Timeline(Result):
         if any(abs(s.at - song.at) < 0.05 for s in self.songs):
             raise ValueError(f"another song already comes in at {song.at:.2f} s")
         self.songs = sorted([*self.songs, song], key=lambda s: s.at)
+        return self
+
+    def layer(self, source, at: float = 0.0, seconds: float | None = None, *, x=0.5, y=0.5, scale=1.0, rotation=0.0,
+              opacity=1.0, crop=(0.0, 0.0, 0.0, 0.0), blend: str = "normal", ease: str = "linear", steps: int = 1,
+              offset: float = 0.0, name: str = "") -> Timeline:
+        """A picture or clip over the cut (0.1.4), from `at` seconds for `seconds` (the clip's length, or to the end).
+        Layers stack in the order they are added, each over the ones before, under the titles and captions, and are
+        graded with the picture.
+
+        - `x`, `y`: where its centre sits, as shares of the frame (0.5, 0.5 is the middle; beyond 0 or 1 is off frame).
+        - `scale`: its width as a share of the frame's width. `rotation`: degrees clockwise. `opacity`: 0 to 1.
+        - Any of those five can be keyframes `([times], [values])`, times from the layer's start, joined as `ease`
+          says ("linear", "in", "out", "in out"). `steps=2` moves on twos, as animation does.
+        - `crop`: shares cut from the left, top, right and bottom. `blend`: normal, screen, add, multiply, lighten,
+          darken, overlay, soft light or difference, in 16-bit colour.
+
+            >>> tl.layer("logo.png", 1.0, 5.0, x=0.88, y=0.12, scale=0.15, opacity=0.8)
+            >>> tl.layer("sky.mov", 0.0, 8.0, blend="screen", opacity=([0, 2], [0, 1]))      # fade the flare in
+            >>> tl.layer("paper.png", 0.0, 6.0, x=([0, 6], [0.5, 0.45]), steps=2, ease="in out")  # a slide on twos
+
+        A layer changes what was filmed, so every one is listed in the manifest with its source and settings."""
+        from . import _layers
+        if len(self.layers) >= _layers.MAX_LAYERS:
+            raise ValueError(f"a cut has at most {_layers.MAX_LAYERS} layers")
+        src = Path(source).expanduser().resolve()
+        if not src.is_file():
+            raise FileNotFoundError(f"{src} is not a file")
+        kind = _probe.kind_of(src, probe=True)
+        if kind not in ("photo", "video"):
+            raise ValueError(f"{src.name} is not a picture or a clip, so it cannot be a layer")
+        still = kind == "photo"
+        if seconds is None:
+            if still:
+                seconds = max(0.04, self.duration - at)
+            else:
+                dur = _probe.av_fields(src).get("dur_s") or 0.0
+                seconds = max(0.04, min(dur - offset, self.duration - at))
+        lay = _layers.check(_layers.Layer(str(src), at, seconds, offset, _key(x), _key(y), _key(scale),
+                                          _key(rotation), _key(opacity), list(crop), blend, ease, steps, name, still))
+        if lay.at >= self.duration and self.shots:
+            self._note(notes_mod.Note(f"the layer {src.name} starts at {lay.at:.2f} s, after the cut's "
+                                      f"{self.duration:.2f} s; it will not be seen", "layer.late", source=str(src)))
+        self.layers.append(lay)
         return self
 
     def _song_entry(self, song: Song, on: str) -> float:
@@ -773,6 +826,14 @@ class Timeline(Result):
         if self.music is not None:
             m.add_shot({"id": sha256(Path(self.music.source)), "path": self.music.source}, at_s=0.0,
                        in_s=self.music.start, out_s=self.music.start + self.duration, track="sound")
+        for so in self.songs:                           # further songs, each from where it comes in (0.1.4)
+            m.add_shot({"id": sha256(Path(so.source)), "path": so.source}, at_s=so.at, in_s=so.start, track="sound",
+                       recipe={"crossfade_s": so.fade, "gain_db": so.gain_db})
+        for x in self.layers:   # nothing changes what was filmed without an entry here (0.1.4, the anime review)
+            m.add_shot({"id": sha256(Path(x.source)), "path": x.source}, at_s=x.at, in_s=0.0 if x.still else x.offset,
+                       out_s=x.seconds if x.still else x.offset + x.seconds, track="layer",
+                       recipe={k: v for k, v in asdict(x).items() if k not in ("source", "at", "seconds", "offset")},
+                       note=f"a layer ({x.blend}) over the picture" + (f": {x.name}" if x.name else ""))
         if film is not None:
             m.add_output(Path(film).expanduser(), preset=preset)
         return m
@@ -1022,6 +1083,7 @@ class Timeline(Result):
                 **({"conform": self.conform} if self.conform else {}),
                 **({"tracks": {k: dict(v) for k, v in self.tracks.items()}} if self.tracks else {}),
                 **({"songs": [asdict(s) for s in self.songs]} if self.songs else {}),
+                **({"layers": [asdict(x) for x in self.layers]} if self.layers else {}),
                 "dissolves": {str(k): v for k, v in sorted(self.dissolves.items())},
                 "sound_effects": {k: list(v) for k, v in self.sound_effects.items()},
                 "sounds": [asdict(c) for c in self.cues],

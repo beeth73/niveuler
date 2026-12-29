@@ -1096,3 +1096,23 @@ folder check now comes first.
 showed the `.cube` overwritten (a 2-point LUT replaced by the 33-point grade) and `No such filter` from a cache
 folder named `a'b,c`; both pass now.
 
+
+## D81. Layers may change what was filmed, but never without a manifest entry (2026-12-29)
+
+**Decided:** D23 stays for light effects: a Blender effect is light laid on with a screen blend, and its check
+still proves it only added light. Picture layers (`tl.layer`, 0.1.4) go further: they may darken, multiply,
+cover or replace what was filmed, in any of nine blend modes. The rule that keeps them honest is no longer "only add
+light" but "nothing changes what was filmed without a manifest entry": every layer is written into the cut's
+manifest with its source fingerprint and every setting (place, size, turn, opacity, blend, keyframes), on a track
+of its own. The critic names a layer that hides most of the picture, never comes into frame, is enlarged past its
+own pixels, sits behind a title, reaches past the action-safe area, or (measured on the film) clips or crushes most
+of its own area. These are objections, never refusals.
+
+**Why:** the anime persona review asked for compositing passes that take light away (a shadow level, a multiply),
+which D23 forbade. A rule that forbids them would push people to another tool with no record at all; a rule that
+records them keeps the film traceable, which was the point of D23 in the first place.
+
+**How it is composited:** every layer, normal included, is mixed in 16-bit RGB (the cut converted with the Rec.709
+matrix named, never guessed), with the layer's alpha times its opacity as the mask. The blend formulas were measured
+on FFmpeg 9 before use: its overlay mode decides on its first input and its softlight is the Pegtop formula, so the
+cut is always the first input. Tests check each mode against its formula on flat colours.

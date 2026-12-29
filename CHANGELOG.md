@@ -52,6 +52,14 @@ Work towards 0.1.4; its scope is in docs/project/ROADMAP.md.
 - Several songs: `tl.song(path, at=42, crossfade=3, on="harmony")` brings a further song in with an
   equal-power crossfade; `on` centres the crossfade on the outgoing song's harmony change, phrase, bar or beat and
   says so in a note. Songs save, load, move with edits, and pass the agent gate.
+- Picture layers: `tl.layer(source, at, seconds, x=, y=, scale=, rotation=, opacity=, crop=, blend=)` puts a
+  picture or clip over the cut. Any of x, y, scale, rotation and opacity can be keyframes, with easing and
+  `steps=2` (on twos). Nine blend modes (normal, screen, add, multiply, lighten, darken, overlay, soft light,
+  difference), each composited in 16-bit RGB and tested against its formula. Every layer goes into the manifest,
+  saves, loads, moves with edits, and passes the agent gate (D81).
+- The critic names a layer that hides most of the picture, never comes into frame, is enlarged past its own pixels,
+  sits behind a title or past the action-safe area, and `tl.check` measures a blend that clips or crushes.
+- OTIO export carries layers and further songs on tracks of their own; the manifest lists further songs.
 - `scripts/check.sh` runs what CI runs (lint, types, the suite with coverage, the strict docs build) before a
   push; `--fast` runs the quick tier.
 - The critic's dissolve finder reads its thresholds from `Rules`: `dissolve_min_s`, `dissolve_max_s`,

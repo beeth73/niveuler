@@ -378,6 +378,14 @@ def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
         inputs = ["-f", "concat", "-safe", "0", "-i", "@PIECES@"]
         graph = [f"[0:v]setpts=PTS-STARTPTS,{tb}[base]"]
     last, k = "base", (n if len(pieces) == 1 else 1)
+    from . import _layers
+    for j, lay in enumerate(tl.layers):               # picture layers, bottom first, graded with the picture (0.1.4)
+        if lay.at >= tl.duration:
+            continue
+        lins, lg, last = _layers.graph(lay, j, k, last, (W, H), R, float(fr), tl.duration)
+        inputs += lins
+        graph += lg
+        k += 1
     look, shape_bars = tl._grading()
     bar_notes = []
     if shape_bars:
@@ -396,7 +404,7 @@ def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
             steps += [grade.lut_filter(look.cube_file()), "scale=out_color_matrix=bt709:out_range=tv,format=yuv444p"]
         if shape_bars:
             steps.append(grade.letterbox_filter((W, H), shape_bars))
-        graph.append(f"[base]{','.join(steps)},{_color.TAG_FRAMES}[graded]")
+        graph.append(f"[{last}]{','.join(steps)},{_color.TAG_FRAMES}[graded]")
         last = "graded"
     cards = []
     titles, title_notes = tl._fitted_titles()
@@ -437,6 +445,7 @@ def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
     tl.notes = list(getattr(tl, "_kept", [])) + ([ends[1]] if ends else []) + [f"shot {j} shows the same picture as shot {i} ({Path(tl.shots[j - 1].source).name} and "
                   f"{Path(tl.shots[i - 1].source).name})" for i, j in tl.repeats()] + title_notes
     tl.notes += bar_notes
+    tl.notes += _layers.notes(tl.layers, tl.size, tl.duration) + _layers.placement_notes(tl, tl.size)
     tl.notes = list(dict.fromkeys(tl.notes))   # a note kept while building and found again here is said once
     plan = Plan(f"render a {tl.duration:.1f} s cut of {n} shots to {out.name}", overwrite=overwrite)
 

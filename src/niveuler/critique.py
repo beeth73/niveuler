@@ -117,7 +117,7 @@ class Review(Result):
 
 _NUM = r"(-?\d+(?:\.\d+)?)"
 # "look": may be intended (a dip to black), check it by eye. "problem": wrong whatever the intent.
-SEVERITY = {"black": "look", "flash": "problem", "freeze": "problem", "loudness": "problem", "peak": "problem",
+SEVERITY = {"layer": "look", "black": "look", "flash": "problem", "freeze": "problem", "loudness": "problem", "peak": "problem",
             "colour": "look",
             # surround sound (0.1.3, D70)
             "silent channel": "look", "phase": "problem", "fold-down": "problem", "lfe": "look",

@@ -125,3 +125,195 @@ def test_further_songs_are_gated_for_agents(tmp_path, monkeypatch):
     monkeypatch.setenv("NIVEULER_MEDIA_ROOTS", str(nl.example("folder")))
     with pytest.raises(nl.config.Refused, match="song 2"):
         nl.Timeline.load(d, from_agent=True)
+
+
+# ------------------------------------------------------------------ picture layers
+
+import subprocess  # noqa: E402
+
+from PIL import Image  # noqa: E402
+
+W, H = 320, 180
+
+
+def _png(path, rgb, size=(64, 64), alpha=None):
+    a = np.zeros((size[1], size[0], 4), np.uint8)
+    a[..., :3] = rgb
+    a[..., 3] = 255 if alpha is None else alpha
+    Image.fromarray(a, "RGBA").save(path)
+    return path
+
+
+def _frame(path, t):
+    r = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(t), "-i", str(path), "-frames:v", "1", "-f", "rawvideo",
+                        "-pix_fmt", "rgb24", "-"], capture_output=True, check=True)
+    return np.frombuffer(r.stdout, np.uint8).reshape(H, W, 3).astype(float)
+
+
+def _grey_cut(tmp_path, seconds=3.0, grey=128):
+    bg = Image.new("RGB", (W, H), (grey, grey, grey))
+    bg.save(tmp_path / "grey.png")
+    return nl.Timeline(size=(W, H), fps=25).add(tmp_path / "grey.png", seconds=seconds)
+
+
+def _make(tl, tmp_path, name="out.mp4"):
+    out = tmp_path / name
+    tl.plan(out, overwrite=True).apply()
+    return out
+
+
+def test_a_layer_is_placed_scaled_and_timed(tmp_path):
+    red = _png(tmp_path / "red.png", (220, 30, 30))
+    tl = _grey_cut(tmp_path).layer(red, 1.0, 1.0, x=0.25, y=0.5, scale=0.2)
+    out = _make(tl, tmp_path)
+    f = _frame(out, 1.5)
+    assert np.abs(f[90, 80] - [220, 30, 30]).max() < 12                   # the layer's centre, a quarter across
+    assert np.abs(f[90, 240] - 128).max() < 6 and np.abs(f[20, 80] - 128).max() < 6   # the cut around it
+    red_cols = np.where(np.abs(f[90] - [220, 30, 30]).max(1) < 30)[0]
+    assert abs(len(red_cols) - 64) <= 4                                    # 0.2 of 320 wide
+    for t in (0.5, 2.5):                                                   # before and after its second
+        assert np.abs(_frame(out, t)[90, 80] - 128).max() < 6
+
+
+def test_opacity_alpha_and_keyframes(tmp_path):
+    white = _png(tmp_path / "white.png", (255, 255, 255))
+    soft = _png(tmp_path / "soft.png", (0, 0, 0), alpha=np.full((64, 64), 128, np.uint8))
+    tl = _grey_cut(tmp_path, grey=100)
+    tl.layer(white, 0.0, 3.0, x=0.25, scale=0.2, opacity=0.5)
+    tl.layer(soft, 0.0, 3.0, x=0.75, scale=0.2)
+    tl.layer(white, 0.0, 3.0, x=([0, 2], [0.1, 0.9]), y=0.15, scale=0.1)    # slides across the top
+    out = _make(tl, tmp_path)
+    f = _frame(out, 1.0)
+    assert abs(f[90, 80].mean() - (100 + 255) / 2) < 6                     # half of white over grey
+    assert abs(f[90, 240].mean() - 100 * (1 - 128 / 255)) < 6              # half-transparent black
+    for t, xs in ((0.0, 0.1), (1.0, 0.5), (2.0, 0.9)):
+        row = _frame(out, t)[27]
+        cols = np.where(row.mean(1) > 200)[0]
+        assert abs(cols.mean() / W - xs) < 0.03, (t, cols.mean() / W)
+
+
+def _reference(mode, b, s):
+    return {"normal": s, "screen": 1 - (1 - b) * (1 - s), "add": np.minimum(1, b + s), "multiply": b * s,
+            "lighten": np.maximum(b, s), "darken": np.minimum(b, s), "difference": np.abs(b - s),
+            "overlay": np.where(b < 0.5, 2 * b * s, 1 - 2 * (1 - b) * (1 - s)),
+            "soft light": (1 - 2 * s) * b * b + 2 * s * b}[mode]
+
+
+@pytest.mark.parametrize("mode", ["screen", "add", "multiply", "lighten", "darken", "overlay", "soft light",
+                                  "difference"])
+def test_blend_modes_match_their_formulas(tmp_path, mode):
+    layer = np.array([60, 150, 230]) / 255
+    base = 90 / 255
+    p = _png(tmp_path / "c.png", (60, 150, 230), size=(W, H))
+    tl = _grey_cut(tmp_path, 1.0, grey=90).layer(p, 0.0, 1.0, blend=mode)
+    got = _frame(_make(tl, tmp_path), 0.5)[90, 160] / 255
+    want = _reference(mode, base, layer)
+    assert np.abs(got - want).max() < 0.035, (mode, got, want)
+
+
+def test_layers_save_load_edit_and_refuse(tmp_path):
+    red = _png(tmp_path / "red.png", (220, 30, 30))
+    tl = _grey_cut(tmp_path, 4.0).add(tmp_path / "grey.png", seconds=2.0)
+    tl.layer(red, 4.5, 1.0, x=([0, 1], [0.2, 0.8]), rotation=15, blend="screen", steps=2, ease="in out", name="dot")
+    back = nl.Timeline.load(tl.to_dict())
+    assert back.layers == tl.layers
+    tl.trim(1, tail=1.0)
+    assert tl.layers[0].at == pytest.approx(3.5)                           # it stays on the shot it began on
+    tl.remove(2)
+    assert not tl.layers and any("layer" in n for n in nl.notes.of(tl.notes, "edit.dropped"))
+    for bad in (dict(blend="glow"), dict(opacity=2), dict(scale=0), dict(steps=4), dict(ease="bounce"),
+                dict(x=([1, 0], [0.1, 0.2])), dict(crop=(0.5, 0, 0.5, 0)), dict(x=([0, 9], [0.1, 0.2]))):
+        with pytest.raises(ValueError):
+            tl.layer(red, 0.0, 1.0, **bad)
+    d = tl.to_dict()
+    d["layers"] = [{"source": str(red), "at": 0, "seconds": 1, "blend": "glow"}]
+    with pytest.raises(ValueError, match="blend"):
+        nl.Timeline.load(d)
+
+
+def test_rotation_growing_scale_fading_opacity_twos_crop_and_a_clip(tmp_path):
+    bar = _png(tmp_path / "bar.png", (255, 255, 255), size=(64, 16))
+    half = Image.new("RGBA", (64, 64), (255, 255, 255, 255))
+    half.paste((0, 0, 0, 255), (32, 0, 64, 64))                             # white left half, black right half
+    half.save(tmp_path / "half.png")
+    tl = _grey_cut(tmp_path, 2.0, grey=100)
+    tl.layer(bar, 0.0, 2.0, x=0.2, scale=0.3, rotation=90)                           # stands upright
+    tl.layer(bar, 0.0, 2.0, x=0.5, y=0.2, scale=([0, 2], [0.1, 0.3]))                # grows
+    tl.layer(bar, 0.0, 2.0, x=0.8, scale=0.2, opacity=([0, 2], [0, 1]))               # fades in
+    tl.layer(bar, 0.0, 2.0, x=([0, 2], [0.1, 0.9]), y=0.9, scale=0.1, steps=2)       # moves on twos
+    tl.layer(tmp_path / "half.png", 0.0, 2.0, x=0.5, y=0.6, scale=0.1, crop=(0, 0, 0.5, 0))  # the white half only
+    tl.layer(nl.example("clip"), 0.0, 2.0, x=0.9, y=0.9, scale=0.1, offset=1.0)
+    out = _make(tl, tmp_path)
+    f = _frame(out, 1.0)
+    col = np.where(f[:, 64].mean(1) > 200)[0]
+    row = np.where(f[90, 30:100].mean(1) > 200)[0]
+    assert len(col) > 3 * len(row)                                                  # taller than wide: turned
+    w = [len(np.where(_frame(out, t)[36, 100:220].mean(1) > 200)[0]) for t in (0.2, 1.8)]
+    assert w[1] > 2 * w[0]
+    assert _frame(out, 0.1)[90, 256].mean() < 120 < _frame(out, 1.9)[90, 256].mean()
+    xs = [np.where(_frame(out, t)[162].mean(1) > 200)[0].mean() for t in (0.40, 0.44, 0.48)]
+    assert xs[0] == pytest.approx(xs[1], abs=1) and xs[2] > xs[1] + 3 or \
+        xs[1] == pytest.approx(xs[2], abs=1) and xs[1] > xs[0] + 3                     # two frames alike, then a step
+    cropped = f[108, 140:180]
+    assert cropped.max() > 200 and (np.abs(cropped - 100) < 8).sum() > 0 and cropped.min() > 60   # no black half
+
+
+def test_every_layer_and_song_is_in_the_manifest(tmp_path):
+    red = _png(tmp_path / "red.png", (220, 30, 30))
+    a, b = _tone(tmp_path / "a.wav", 220, 5), _tone(tmp_path / "b.wav", 330, 5)
+    tl = _grey_cut(tmp_path, 4.0).song(a).song(b, at=2.0, crossfade=1.0)
+    tl.layer(red, 1.0, 2.0, blend="screen", opacity=0.5, name="flare")
+    m = tl.manifest()
+    rows = {s.track: s for s in m.shots}
+    assert rows["layer"].recipe["blend"] == "screen" and "flare" in rows["layer"].note
+    assert sum(s.track == "sound" for s in m.shots) == 2
+    back = nl.Manifest.from_dict(m.to_dict()) if hasattr(nl.Manifest, "from_dict") else None
+    assert back is None or [s.track for s in back.shots] == [s.track for s in m.shots]
+
+
+def test_the_critic_names_a_hiding_a_lost_and_a_soft_layer(tmp_path):
+    big = Image.new("RGB", (W, H), (10, 200, 10))
+    big.save(tmp_path / "big.png")
+    tiny = _png(tmp_path / "tiny.png", (200, 10, 10), size=(16, 16))
+    tl = _grey_cut(tmp_path, 4.0)
+    tl.layer(tmp_path / "big.png", 0.0, 3.0)                        # hides the shot
+    tl.layer(tiny, 0.0, 1.0, x=2.5, scale=0.1)                      # never in frame
+    tl.layer(tiny, 1.0, 1.0, scale=0.5)                             # 160 px from 16
+    _make(tl, tmp_path)
+    kinds = [n.kind for n in tl.notes if hasattr(n, "kind")]
+    assert {"layer.covers", "layer.off_frame", "layer.soft"} <= set(kinds), tl.notes
+    tl.to_edl(tmp_path / "cut.edl")
+    assert any("picture layer" in n for n in tl.notes)
+
+
+def test_the_critic_names_a_layer_behind_a_title_past_safe_and_a_clipping_blend(tmp_path):
+    bright = _png(tmp_path / "bright.png", (250, 250, 250), size=(64, 64))
+    tl = _grey_cut(tmp_path, 3.0, grey=200)
+    tl.title("Hello there", at=0.5, seconds=2.0, position="center")
+    tl.layer(bright, 0.0, 3.0, x=0.5, y=0.5, scale=0.3, blend="add", name="glow")     # behind the title, clips
+    tl.layer(bright, 0.0, 3.0, x=0.94, y=0.12, scale=0.1, name="logo")                # past action safe
+    out = _make(tl, tmp_path)
+    kinds = {n.kind for n in tl.notes if hasattr(n, "kind")}
+    assert {"layer.over_title", "layer.safe"} <= kinds, tl.notes
+    r = tl.check(out)
+    assert any(row.kind == "layer" and "clips" in row.detail for row in r.issues.itertuples()), r.issues
+
+
+def test_otio_carries_layers_and_songs_as_tracks(tmp_path):
+    import json
+    red = _png(tmp_path / "red.png", (220, 30, 30))
+    a, b = _tone(tmp_path / "a.wav", 220, 5), _tone(tmp_path / "b.wav", 330, 5)
+    tl = _grey_cut(tmp_path, 4.0).song(a).song(b, at=2.0, crossfade=1.0)
+    tl.layer(red, 1.0, 2.0, blend="screen", x=([0, 2], [0.2, 0.8]), name="flare")
+    tl.title("Hi", at=0.5, seconds=1.0)
+    out = tl.to_otio(tmp_path / "cut.otio")
+    doc = json.loads(out.read_text())
+    tracks = doc["tracks"]["children"]
+    assert [x["name"] for x in tracks] == ["V1", "V2 layer", "V3 titles", "A1 song", "A2 song"]
+    lay = tracks[1]["children"]
+    assert lay[0]["OTIO_SCHEMA"] == "Gap.1" and lay[0]["source_range"]["duration"]["value"] == 25
+    assert lay[1]["metadata"]["niveuler_layer"]["blend"] == "screen"
+    assert tracks[4]["children"][0]["source_range"]["duration"]["value"] == 50
+    assert any("metadata" in n for n in tl.notes)
+    back = nl.Timeline.from_otio(out)
+    assert back.layers == tl.layers and [s.at for s in back.songs] == [2.0]

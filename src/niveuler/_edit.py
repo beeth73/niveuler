@@ -97,6 +97,14 @@ def commit(tl, new_shots: list, origins: list, words: str, kind: str, **data) ->
             continue
         cues.append(_replace(c, at=at))
 
+    layers = []
+    for x in tl.layers:                                 # a layer stays on the picture it began on
+        at = remap(x.at)
+        if at is None:
+            dropped.append(f"the layer {Path(x.source).name} at {x.at:.2f} s began on removed picture")
+            continue
+        layers.append(_replace(x, at=at))
+
     songs = []
     for s in tl.songs:                                  # further songs come in on the picture they came in on
         at = remap(s.at)
@@ -141,6 +149,7 @@ def commit(tl, new_shots: list, origins: list, words: str, kind: str, **data) ->
     tl.shots, tl.titles, tl.cues, tl.voices, tl.captions = new_shots, titles, cues, voices, captions
     tl.levels, tl.dissolves, tl.mixed = levels, dissolves, None
     tl.songs = sorted(songs, key=lambda s: s.at)
+    tl.layers = layers
     tl.edits.append(Note(words, kind, **data))
     del tl.edits[:-1000]
     for d in dropped:

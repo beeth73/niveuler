@@ -39,7 +39,7 @@ class Shot:
     at_s: float                # where the shot starts on the film's timeline
     in_s: float = 0.0          # start within the source (0 for a still)
     out_s: float | None = None  # end within the source; for a still, the hold length
-    track: str = "picture"     # "picture" or "sound"
+    track: str = "picture"     # "picture", "sound", or "layer" (a picture over the cut, with its settings; 0.1.4)
     recipe: dict = field(default_factory=dict)  # grade, framing, effect: whatever made the shot
     note: str = ""
 
