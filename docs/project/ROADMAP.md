@@ -255,7 +255,7 @@ The deeper fixes the 0.1.3 code review left (listed under "Engineering left by t
 
 - [x] Any number of named sound tracks (`tl.track("ambience", ...)`), each with volume, pan, effects, mute, solo
       and automation; an `audience` track kind that cleanup and ducking leave alone
-- [ ] More than one song, in sequence or overlapping, with a crossfade on a harmony change or a cycle's end
+- [x] More than one song, in sequence or overlapping, with a crossfade on a harmony change (on a cycle's end comes with cycles, below)
 - [ ] Picture layers (`tl.layer(...)`) with position, scale, crop, rotation, opacity and keyframes
 - [ ] Blend modes normal, screen, add, multiply, lighten, darken, overlay, soft light, difference, in 16-bit colour
 - [ ] The rule "effects only add light" becomes "nothing changes what was filmed without a manifest entry", so

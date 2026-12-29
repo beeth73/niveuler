@@ -103,6 +103,9 @@ def to_otio(tl, path, *, name: str = "niveuler cut", overwrite: bool = False) ->
     luts = sorted({Path(s.lut).name for s in tl.shots if s.lut})
     if luts:
         tl.notes.append(f"shots use their own LUTs, which OTIO cannot carry: {', '.join(luts)}")
+    if tl.songs:
+        tl.notes.append(f"{len(tl.songs)} further song(s) are not in the OTIO file, which carries the first song only; "
+                        f"render the cut and use its music stem (tl.stems_plan)")
     if tl.cues:
         tl.notes.append(f"{len(tl.cues)} sound effect(s) placed with tl.sound are not in the OTIO file; "
                           f"render the cut and use its effects stem (tl.stems_plan)")

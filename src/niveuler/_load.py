@@ -98,6 +98,24 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
     if music is not None:
         music.start = _num("song start", music.start, 0.0, MAX_AT)
         music.gain_db = _num("song gain_db", music.gain_db, -60.0, 24.0)
+    raw_songs = d.get("songs", [])
+    if not isinstance(raw_songs, list) or len(raw_songs) > 100:
+        raise ValueError("songs must be a list of at most 100")
+    if raw_songs and music is None:
+        raise ValueError("further songs need a first song")
+    more = []
+    for i, raw in enumerate(raw_songs, 1):
+        s = fields(Song, raw, "song")
+        if not isinstance(s.source, str):
+            raise ValueError(f"song {i + 1}: source must be a path")
+        s.start = _num(f"song {i + 1} start", s.start, 0.0, MAX_AT)
+        s.gain_db = _num(f"song {i + 1} gain_db", s.gain_db, -60.0, 24.0)
+        s.at = _num(f"song {i + 1} at", s.at, 0.0, MAX_AT, lo_open=True)
+        s.fade = _num(f"song {i + 1} fade", s.fade, 0.0, 30.0)
+        more.append(s)
+    if music is not None:
+        music.at, music.fade = 0.0, 0.0
+    tl.songs = sorted(more, key=lambda s: s.at)
     if music is not None and Path(music.source).is_file():
         _check_song_start(music)
     tl.shots, tl.titles, tl.music = shots, titles, music
@@ -211,6 +229,7 @@ def _agent_paths(d: dict) -> list[tuple[str, str]]:
         out.append(("the song", song.get("source")))
     if isinstance(grade, dict):
         out.append(("the grade's LUT", grade.get("lut")))
+    out += [(f"song {i}", s.get("source")) for i, s in enumerate(rows("songs"), 2)]
     out += [(f"sound {i}", c.get("source")) for i, c in enumerate(rows("sounds"), 1)]
     out += [(f"narration {i}", v.get("source")) for i, v in enumerate(rows("narration"), 1)]
     return [(what, str(p)) for what, p in out if isinstance(p, str)]

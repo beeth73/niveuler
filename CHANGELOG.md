@@ -49,6 +49,9 @@ Work towards 0.1.4; its scope is in docs/project/ROADMAP.md.
   one (volume, mute, solo, pan, bus, effects), and `tl.sound(..., track=...)` places a sound on it. `volume` and
   `effects` take any track. A built-in `audience` track holds applause and a hall's sound (the sangeet natak
   persona review).
+- Several songs: `tl.song(path, at=42, crossfade=3, on="harmony")` brings a further song in with an
+  equal-power crossfade; `on` centres the crossfade on the outgoing song's harmony change, phrase, bar or beat and
+  says so in a note. Songs save, load, move with edits, and pass the agent gate.
 - `scripts/check.sh` runs what CI runs (lint, types, the suite with coverage, the strict docs build) before a
   push; `--fast` runs the quick tier.
 - The critic's dissolve finder reads its thresholds from `Rules`: `dissolve_min_s`, `dissolve_max_s`,

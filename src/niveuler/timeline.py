@@ -134,6 +134,8 @@ class Song:
     source: str
     start: float = 0.0
     gain_db: float = 0.0
+    at: float = 0.0                 # where in the cut it comes in (0.1.4: a further song; the main song is at 0)
+    fade: float = 0.0               # seconds of crossfade from the song before it
 
 
 
@@ -310,6 +312,7 @@ class Timeline(Result):
         self.lineage: dict | None = None        # the version this is, and the one it came from (0.1.4)
         self.conform: str | None = None         # "resample": clips at other frame rates are wanted so (0.1.4)
         self.tracks: dict[str, dict] = {}       # sound tracks the cut adds or sets: gain_db, mute, solo, pan, bus (0.1.4)
+        self.songs: list[Song] = []             # further songs after the main one, in order of `at` (0.1.4)
 
     # ------------------------------------------------------------ building
 
@@ -421,14 +424,57 @@ class Timeline(Result):
                 said += max(0.0, min(r.end_s, start + seconds) - max(r.start_s, start))
         return said >= 0.5
 
-    def song(self, source, *, start: float = 0.0, gain_db: float = 0.0) -> Timeline:
-        """The soundtrack, from `start` seconds into it."""
+    def song(self, source, *, start: float = 0.0, gain_db: float = 0.0, at: float | None = None,
+             crossfade: float = 0.0, on: str | None = None) -> Timeline:
+        """The soundtrack, from `start` seconds into it. Given `at` (0.1.4), a further song instead: it comes in `at`
+        seconds into the cut, `crossfade` seconds of equal-power fade from the song before it, and plays until the
+        next song or the end. `on="phrase"` (or "harmony", "bar", "beat") moves its entry so the crossfade is centred
+        on the outgoing song's nearest phrase, harmony change, bar or beat, and a note says where it went.
+
+            >>> tl.song("first.wav").song("second.wav", at=42.0, crossfade=3.0, on="harmony")"""
         src = Path(source).expanduser().resolve()
         if not src.is_file():
             raise FileNotFoundError(f"{src} is not a file")
-        self.music = Song(str(src), _num("song start", start, 0.0, MAX_AT), _num("gain_db", gain_db, -60.0, 24.0))
-        _check_song_start(self.music)
+        song = Song(str(src), _num("song start", start, 0.0, MAX_AT), _num("gain_db", gain_db, -60.0, 24.0))
+        _check_song_start(song)
+        if at is None:
+            if crossfade or on:
+                raise ValueError("crossfade and on are for a further song: give at= too")
+            self.music = song
+            return self
+        if self.music is None:
+            raise ValueError("a further song needs a first one: call song() without at= first")
+        song.at = _num("song at", at, 0.0, MAX_AT, lo_open=True)
+        song.fade = _num("crossfade", crossfade, 0.0, 30.0)
+        if on is not None:
+            song.at = self._song_entry(song, on)
+        if any(abs(s.at - song.at) < 0.05 for s in self.songs):
+            raise ValueError(f"another song already comes in at {song.at:.2f} s")
+        self.songs = sorted([*self.songs, song], key=lambda s: s.at)
         return self
+
+    def _song_entry(self, song: Song, on: str) -> float:
+        """Where a further song comes in so its crossfade is centred on the outgoing song's nearest `on` point."""
+        from . import sound
+        grid_of = {"harmony": "phrase", "phrase": "phrase", "bar": "bar", "beat": "beat"}
+        if on not in grid_of:
+            raise ValueError(f"on is one of {', '.join(grid_of)}, not {on!r}")
+        assert self.music is not None
+        out: Song = max([self.music, *[s for s in self.songs if s.at < song.at]], key=lambda s: s.at)
+        grid = getattr(sound.analyze(out.source), grid_of[on] + "s")
+        centre = song.at + song.fade / 2
+        here = [g - out.start + out.at for g in grid if g >= out.start]
+        here = [h for h in here if h - song.fade / 2 > out.at]
+        if not here:
+            self._note(notes_mod.Note(f"{Path(out.source).name} has no {on} point after {out.at:.2f} s; "
+                                      f"{Path(song.source).name} comes in at {song.at:.2f} s as asked", "song.entry"))
+            return song.at
+        best = min(here, key=lambda h: abs(h - centre))
+        at = round(best - song.fade / 2, 3)
+        self._note(notes_mod.Note(f"{Path(song.source).name} comes in at {at:.2f} s (asked {song.at:.2f}), so its "
+                                  f"{song.fade:g} s crossfade is centred on {Path(out.source).name}'s {on} at "
+                                  f"{best:.2f} s", "song.entry", at=at, asked=song.at))
+        return at
 
     def narrate(self, source, *, at: float = 0.0, start: float = 0.0, seconds: float | None = None,
                 gain_db: float = 0.0, subtitles: bool | str = False) -> Timeline:
@@ -975,6 +1021,7 @@ class Timeline(Result):
                 **({"lineage": dict(self.lineage)} if self.lineage else {}),
                 **({"conform": self.conform} if self.conform else {}),
                 **({"tracks": {k: dict(v) for k, v in self.tracks.items()}} if self.tracks else {}),
+                **({"songs": [asdict(s) for s in self.songs]} if self.songs else {}),
                 "dissolves": {str(k): v for k, v in sorted(self.dissolves.items())},
                 "sound_effects": {k: list(v) for k, v in self.sound_effects.items()},
                 "sounds": [asdict(c) for c in self.cues],

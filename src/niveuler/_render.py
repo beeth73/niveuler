@@ -183,7 +183,6 @@ def build_bus(tl):
                   source=v.source, track="dialogue")
         spans += [(v.at + a, v.at + b) for a, b in speaking(x, mix.sr)]
     if tl.music:
-        x = audio.read(tl.music.source, start=tl.music.start, dur=tl.duration)
         curve = None
         if spans:   # the song eases down under each voice and back up after it
             merged: list = []
@@ -198,8 +197,23 @@ def build_bus(tl):
                 ts += [max(ts[-1], a - r), max(ts[-1], a), b, b + r]
                 dbs += [0.0, th.duck_db, th.duck_db, 0.0]
             curve = (ts, dbs)
-        mix.place(x, 0.0, gain_db=tl.music.gain_db, fade_out=min(th.song_fade, tl.duration / 4), curve=curve,
-                  label=Path(tl.music.source).name, track="music")
+        # the main song, then each further song (0.1.4): each plays until the next has crossfaded in
+        songs = [tl.music, *[s for s in tl.songs if s.at < tl.duration]]
+        for s in tl.songs:
+            if s.at >= tl.duration:
+                tl.notes.append(f"the song {Path(s.source).name} comes in at {s.at:.2f} s, after the cut ends; left out")
+        for i, s in enumerate(songs):
+            nxt = songs[i + 1] if i + 1 < len(songs) else None
+            begin = 0.0 if i == 0 else s.at
+            end = min(tl.duration, nxt.at + nxt.fade) if nxt else tl.duration
+            x = audio.read(s.source, start=s.start, dur=max(0.01, end - begin))
+            if len(x) / audio.SR < end - begin - 0.05:
+                tl.notes.append(f"the song {Path(s.source).name} runs out {end - begin - len(x) / audio.SR:.1f} s "
+                                f"before {'the next song' if nxt else 'the end of the cut'}")
+            out = nxt.fade if nxt else min(th.song_fade, tl.duration / 4)
+            own = None if curve is None else ([c - begin for c in curve[0]], curve[1])
+            mix.place(x, begin, gain_db=s.gain_db, fade_in=s.fade if i else 0.0, fade_out=out, curve=own,
+                      label=Path(s.source).name, track="music")
     for c in tl.cues:                                        # sound effects on the cut (0.1.3)
         pan = c.pan if c.pan is not None else tl.tracks.get(c.track, {}).get("pan")   # the track's place (0.1.4)
         pan = pan if pan is None or isinstance(pan, (int, float, str)) else (pan[0], pan[1])

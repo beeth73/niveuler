@@ -70,6 +70,38 @@ use your own chain of effects, mix in code with `nl.sound.Mix`.
 The theme can set effects for every cut: `nl.set_theme(dialogue_effects=["voice clarity"])`. The recipes in
 [A cinematic film](cinematic.md) do this for you.
 
+## Tracks of your own
+
+A cut has five sound tracks to start with: "music", "dialogue", "clips", "effects" (sounds placed with `tl.sound`)
+and "audience" (applause, the sound of a hall, which no cleanup touches). Add as many more as the film needs, each
+with its own volume, mute, solo, place in the room and stem:
+
+```{code-block} python
+tl.track("ambience", gain_db=-8, pan="rear", bus="effects")     # crickets behind the audience, in the effects stem
+tl.sound("crickets.wav", 0.0, align="start", track="ambience")
+tl.track("audience", gain_db=-3)
+tl.track("music", solo=True)                                     # listen to the song alone
+```
+
+A track's `pan` places the sounds on it that have no place of their own. `tl.volume` and `tl.effects` take any track,
+and every track's settings are saved with the timeline. Names are lower case, up to 32 characters; "room" belongs to
+the surround reverb.
+
+## More than one song
+
+The first `tl.song` is the soundtrack from the start. Each further song, given `at=`, comes in at that point of the
+cut with an equal-power crossfade from the song before it, and plays until the next song or the end:
+
+```{code-block} python
+tl.song("overture.wav")
+tl.song("rondo.wav", at=42.0, crossfade=3.0, on="harmony")
+```
+
+`on` moves the entry so the crossfade is centred on the outgoing song's nearest harmony change (or "phrase", "bar",
+"beat"), and a note says where it went and why. A song that runs out before its time is named in a note; edits move a
+song's entry with the picture it came in on. OTIO and EDL files carry the first song only, and say so: deliver the
+others in the music stem.
+
 ## How the reverb works
 
 FFmpeg's `aecho` filter is an echo, not a room, so niveuler makes its own: noise that decays to -60 dB over the
