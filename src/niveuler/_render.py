@@ -15,6 +15,7 @@ import numpy as np
 from PIL import Image
 
 from . import _color, _ff, audio, grade, text
+from .notes import of, without
 from .plan import Plan, Step
 from .theme import get
 
@@ -217,16 +218,14 @@ def mix(tl, path: Path, ceiling_db: float | None = None, codec: str | None = Non
         a = tl.ambience
         if not mix.room(a["level_db"], room=a["room"], tracks=a["tracks"]):
             tl.notes.append(f"the room was left out: a {mix.layout.name} mix has no rear speakers to put it in")
-    done = mix.render(ceiling_db=ceiling_db, codec=codec)
-    tl.mixed = done                                   # kept for tl.stems_plan(): the parts of what was just heard
+    why = ""
     if ceiling_db is not None and ceiling_db < th.ceiling_db:   # the lossy margin, explained (newcomer test 13)
         from .sound import CODEC_NAMES
         name = CODEC_NAMES.get(codec or "", "AAC")
         why = f" ({th.ceiling_db:.0f} dB, less 1 dB because {name} can push peaks up that much)"
-        tl.notes += [n.replace(f"to stay under {ceiling_db:.0f} dBFS", f"to stay under {ceiling_db:.0f} dBFS{why}")
-                     for n in done.notes]
-    else:
-        tl.notes += list(done.notes)
+    done = mix.render(ceiling_db=ceiling_db, codec=codec, ceiling_why=why)
+    tl.mixed = done                                   # kept for tl.stems_plan(): the parts of what was just heard
+    tl.notes += list(done.notes)
     written = done.write_plan(path, overwrite=True)
     written.apply()
     tl.notes += [n for n in written.notes if n not in tl.notes]
@@ -472,7 +471,7 @@ def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
                             f"film itself")
             return
         plan.check = tl.check(out)   # the finished file, judged like any film
-        said = any("below the target" in n for n in tl.notes)   # the mixer already explained a quiet film
+        said = bool(of(tl.notes, "mix.quiet"))                  # the mixer already explained a quiet film
         for r in plan.check.problems.itertuples():
             if r.kind == "loudness" and said:
                 continue
@@ -631,8 +630,7 @@ def _hold_aac_peaks(tl, part: Path, wav: Path, *, venc_copy: list[str], remix=No
             break
         lowered += tp - ceiling + 0.2
         if remix is not None and mixed_at is not None:
-            mixed = ("limited peaks", "held ", "-")            # the earlier mix's notes, replaced by the new mix's
-            tl.notes[:] = [n for n in tl.notes if not (n.startswith(mixed) and ("dBFS" in n or "LUFS" in n))]
+            tl.notes[:] = without(tl.notes, "mix.limited", "mix.held", "mix.fold_down", "mix.quiet")  # the new mix's
             remix(mixed_at - lowered)                       # the limiter, that much lower: peaks only
             af = []
         else:

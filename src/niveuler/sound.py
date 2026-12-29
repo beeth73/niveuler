@@ -651,7 +651,7 @@ class Mix:
         return out
 
     def render(self, target_lufs: float | None | str = "theme", ceiling_db: float | None = None,
-               deliver: str | None = "theme", codec: str | None = None) -> MixResult:
+               deliver: str | None = "theme", codec: str | None = None, ceiling_why: str = "") -> MixResult:
         """The finished mix. Gain is set so the EBU R128 integrated loudness hits the target (the theme's
         loudness, -14 LUFS unless changed; None leaves the level alone). Peaks above `ceiling_db` are
         caught by a transparent limiter, at most theme.max_limit_db deep; beyond that the whole mix is
@@ -660,8 +660,13 @@ class Mix:
         `deliver` is the widest layout the destination plays (the theme's max_channels unless given; None for the
         mix's own), and `codec` the one it will be encoded with (AC-3 carries at most 5.1). A wider mix is folded
         down first, with the ITU gains, and its loudness and peaks are then set on what is delivered, so a 5.1
-        mix sent to Instagram lands at -14 LUFS in stereo (0.1.3). A note says so."""
+        mix sent to Instagram lands at -14 LUFS in stereo (0.1.3). A note says so. `ceiling_why` explains the
+        ceiling in the limiter's note (" (-1 dB, less 1 dB because AAC can push peaks up that much)").
+
+        Notes carry kinds (0.1.4): "mix.held", "mix.limited", "mix.fold_down", "mix.quiet", "mix.delivered",
+        "mix.silent"."""
         from . import layouts
+        from .notes import Note, without
         from .theme import get, pick
         if target_lufs == "theme":
             target_lufs = get().loudness
@@ -678,15 +683,16 @@ class Mix:
                    f"{CODEC_NAMES.get(codec or '', codec)} carries at most {out.name}")
             how = ("ITU-R BS.775: centre and surrounds -3 dB, LFE left out" if out.n <= 2 else
                    "each speaker into its nearest; 7.1's side and back surrounds share 5.1's surrounds")
-            notes.append(f"mixed in {self.layout.name}, delivered in {out.name}: {why}, so the mix was folded down "
-                         f"({how}) before its loudness was set")
+            notes.append(Note(f"mixed in {self.layout.name}, delivered in {out.name}: {why}, so the mix was folded "
+                              f"down ({how}) before its loudness was set", "mix.delivered", mixed=self.layout.name,
+                              delivered=out.name))
         x = np.zeros((self.n, out.n), np.float32)
         for st in stems.values():
             x += st
         if target_lufs is not None:
             L = audio.loudness(x, self.sr)
             if L["integrated_lufs"] is None:
-                notes.append("the mix is silent; no loudness gain applied")
+                notes.append(Note("the mix is silent; no loudness gain applied", "mix.silent"))
             else:
                 gain = target_lufs - L["integrated_lufs"]
         pk = 20 * np.log10(max(float(true_peaks(x).max()), 1e-9)) + gain
@@ -695,12 +701,13 @@ class Mix:
             over = pk - ceiling_db
             if over > most:  # more than the limiter may take: lower everything by the rest
                 gain -= over - most
-                notes.append(f"held {over - most:.1f} dB under the target: the peaks would need more than "
-                             f"{most:.0f} dB of limiting")
+                notes.append(Note(f"held {over - most:.1f} dB under the target: the peaks would need more than "
+                                  f"{most:.0f} dB of limiting", "mix.held", held_db=round(over - most, 2)))
             x *= np.float32(10 ** (gain / 20))
             x, depth = limit(x, ceiling_db, self.sr)
             if depth > 0.05:
-                notes.append(f"limited peaks by up to {depth:.1f} dB to stay under {ceiling_db:.0f} dBFS")
+                notes.append(Note(f"limited peaks by up to {depth:.1f} dB to stay under {ceiling_db:.0f} dBFS"
+                                  f"{ceiling_why}", "mix.limited", depth_db=round(depth, 2), ceiling_db=ceiling_db))
         else:
             x *= np.float32(10 ** (gain / 20))
         if out.n > 2 and get().protect_fold_down:   # what a phone or TV playing stereo hears stays under the ceiling too
@@ -709,16 +716,18 @@ class Mix:
                 x *= g[:, None]
                 depth = float(-20 * np.log10(max(float(g.min()), 1e-9)))
                 if depth > 0.05:
-                    notes.append(f"held the stereo fold-down under {ceiling_db:.0f} dBFS too: every channel limited "
-                                 f"by up to {depth:.1f} dB where the folded speakers add up (protect_fold_down)")
+                    notes.append(Note(f"held the stereo fold-down under {ceiling_db:.0f} dBFS too: every channel "
+                                      f"limited by up to {depth:.1f} dB where the folded speakers add up "
+                                      f"(protect_fold_down)", "mix.fold_down", depth_db=round(depth, 2)))
         L = audio.loudness(x, self.sr)
         got = L["integrated_lufs"]
         # measured after the limiter, which takes loudness away with the peaks (review finding 11)
         goal = None if target_lufs is None else float(target_lufs)
         if goal is not None and got is not None and got < goal - 0.5:
-            notes = [n for n in notes if not re.match(r"held \d", n)]   # the fold-down's note stays
-            notes.append(f"{got:.1f} LUFS, {goal - got:.1f} dB below the target of {goal:.0f} LUFS: "
-                         f"the peaks allow no more (QA 3.1 expects within 1 dB, or this note)")
+            notes = without(notes, "mix.held")                  # the fold-down's note stays
+            notes.append(Note(f"{got:.1f} LUFS, {goal - got:.1f} dB below the target of {goal:.0f} LUFS: "
+                              f"the peaks allow no more (QA 3.1 expects within 1 dB, or this note)", "mix.quiet",
+                              lufs=round(got, 2), target=goal))
         k = np.float32(10 ** (gain / 20))
         stems = {b: st * k for b, st in stems.items()}  # at the mix's gain; the limiter acts on the sum alone
         return MixResult(x, self.sr, L, gain, notes, pd.DataFrame(self.events), layout=out.name, stems=stems)
@@ -784,7 +793,6 @@ def limit(x: np.ndarray, ceiling_db: float, sr: int = audio.SR, window_s: float 
 
 
 def _safe(name: str) -> str:
-    import re
     return re.sub(r"[^\w.-]+", "_", name).strip("._") or "stem"
 
 

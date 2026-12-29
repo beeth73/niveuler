@@ -2,6 +2,18 @@
 
 All notable changes are recorded here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow semantic versioning from 0.1.0; see docs/project/API.md for what each level of stability promises.
 
+## [Unreleased]
+
+Work towards 0.1.4; its scope is in docs/project/ROADMAP.md.
+
+### Added
+
+- Notes as data: `nl.notes.Note` is still a string, so printing, comparing and searching notes work as before, and
+  it carries a `kind` ("mix.limited", "mix.quiet", ...) and the numbers behind its words. `nl.notes.of` and
+  `nl.notes.without` match kinds, a saved cut keeps them, and cuts saved by 0.1.3 load as plain notes. The mixer's
+  notes have kinds, and niveuler's own code matches kinds, not wording (the 0.1.3 code review).
+- `Mix.render(ceiling_why=...)`: the reason for a lower ceiling goes into the limiter's note when it is written.
+
 ## [0.1.3] *Moonlight* - 2026-12-29
 
 **Name:** *Moonlight*. From 0.1.3 each release has a name, chosen by the maintainer, and its demo

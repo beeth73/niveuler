@@ -32,6 +32,7 @@ from . import (
     manifest,
     mcp,
     models,
+    notes,
     picture,
     plan,
     quick,
@@ -67,4 +68,4 @@ def help(topic=None, *, open: bool = False):  # noqa: A001 - nl.help, as the roa
     from ._help import text
     return text(topic)
 
-__all__ = ["help", "scan", "look", "strip", "Manifest", "title", "subtitle", "light", "example", "set_theme", "recipes", "size", "sizes", "exports", "theme", "Theme", "examples", "quick", "Timeline", "timeline", "terminal", "plan", "tools", "integrations", "speech", "audio", "sound", "sfx", "effects", "fonts", "layouts", "spatial", "dsp", "grade", "text", "models", "mcp", "config", "catalog", "picture", "critique", "manifest", "scoring", "__version__"]
+__all__ = ["help", "scan", "look", "strip", "Manifest", "title", "subtitle", "light", "example", "set_theme", "recipes", "size", "sizes", "exports", "theme", "Theme", "examples", "quick", "Timeline", "timeline", "terminal", "plan", "tools", "integrations", "speech", "audio", "sound", "sfx", "effects", "fonts", "layouts", "spatial", "dsp", "grade", "text", "models", "mcp", "config", "catalog", "picture", "critique", "manifest", "scoring", "notes", "__version__"]

@@ -50,6 +50,7 @@ audio
 sound
 dsp
 layouts
+notes
 spatial
 sfx
 speech

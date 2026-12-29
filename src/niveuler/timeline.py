@@ -29,6 +29,7 @@ import numpy as np
 from PIL import Image
 
 from . import _probe
+from . import notes as notes_mod
 from .plan import Plan
 from .result import Result
 from .theme import get, pick
@@ -856,7 +857,7 @@ class Timeline(Result):
     def _fields(self) -> dict:
         return {"size": list(self.size), "fps": self.fps, "snapped": self.snapped,
                 "shots": [asdict(s) for s in self.shots], "titles": [asdict(t) for t in self.titles],
-                "song": asdict(self.music) if self.music else None, "duration_s": round(self.duration, 3), "notes": self.notes,
+                "song": asdict(self.music) if self.music else None, "duration_s": round(self.duration, 3), "notes": [notes_mod.save(n) for n in self.notes],
                 "dissolves": {str(k): v for k, v in sorted(self.dissolves.items())},
                 "sound_effects": {k: list(v) for k, v in self.sound_effects.items()},
                 "sounds": [asdict(c) for c in self.cues],
@@ -993,7 +994,7 @@ class Timeline(Result):
         notes = d.get("notes", [])
         if not isinstance(notes, list):
             raise ValueError("notes must be a list")   # found by fuzzing (0.1.1)
-        tl.notes = [str(n) for n in notes][:100]
+        tl.notes = [notes_mod.load(n) for n in notes[:100]]
         tl._kept = list(tl.notes)
         dis = d.get("dissolves", {})
         if not isinstance(dis, dict):
