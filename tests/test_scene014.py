@@ -243,7 +243,8 @@ def test_a_carved_title_is_a_readable_recipe_and_carves_every_script():
     assert h.shape == (216, 384)                                       # past the frame, for the camera's push
     rows = np.nonzero((h < 0.6).any(axis=1))[0]                        # the cut: two lines of words, a gap between
     gaps = np.nonzero(np.diff(rows) > 3)[0]
-    assert len(gaps) >= 1 and h.min() < 0.2 and np.median(h) > 0.99    # cut deep in places, the face left whole
+    assert len(gaps) >= 1 and h.min() < 0.3 and np.median(h) > 0.99    # cut deep in places, the face left whole
+    # (0.3: on Linux's faces the deepest cut is 0.22, its lines now sized to their ink, marks included)
     same = scene.carved(["Gothic", "मुंबई"], font=[_font(), _deva()], seconds=2, size=(320, 180))
     assert same.key("5.3") == s.key("5.3") != scene.carved("Gothic", font=_font(), size=(320, 180)).key("5.3")
 

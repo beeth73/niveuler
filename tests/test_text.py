@@ -197,7 +197,8 @@ def test_unshaped_complex_scripts_are_refused_not_drawn_wrongly(monkeypatch):
         text._line_image("नमस्ते", 60, "#fff", False, None, None)
     with pytest.raises(text.NeedsShaping):
         text._line_image("مرحبا", 60, "#fff", False, None, None)
-    assert text._line_image("Hello 日本", 60, "#fff", False, None, None).width > 0   # these need no shaping
+    assert text._line_image("Hello Ωμέγα", 60, "#fff", False, None, None).width > 0   # these need no shaping
+    # (Greek, not Japanese: CI's Linux has no CJK face, and this is about shaping, not coverage)
 
 
 @needs_shaping
