@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: MPL-2.0
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
 """A missing input file is a clear FileNotFoundError that names it, from every door a newcomer opens (0.1.4): not
 FFmpeg's "file:...: No such file" as a RuntimeError, and a missing folder is not called "not a folder"."""
 from __future__ import annotations
