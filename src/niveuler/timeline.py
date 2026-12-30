@@ -310,6 +310,8 @@ class Timeline(Result):
         self.calls: list[dict] = []          # anchored cues: {"name", "on", "frames", "kind"} (tl.cue, 0.1.5)
         self.client_notes: list[dict] = []   # a client's notes, each open, addressed or declined (0.1.5)
         self.consent = None                  # an nl.consent.Register asked before every render (0.1.5)
+        self.vow = None                      # an nl.vow the review holds the cut to (0.1.5)
+        self.vow_reasons: dict[str, str] = {}   # why a rule of the vow was broken, by rule
         self.dissolves: dict[int, float] = {}   # cut number (1 = between shots 1 and 2) -> seconds
         self.sound_effects: dict[str, list[str]] = {}   # track -> named nl.dsp settings and rooms (0.1.3)
         self.grading: Grade | None = None        # an nl.grade.Grade for the whole cut; None = the theme's look (0.1.3)
@@ -661,7 +663,8 @@ class Timeline(Result):
         within one avartan), "khali", "tihai" (third landings only) or, for alaap and other music with no pulse,
         "nyas" (held notes, a resolved one preferred within 3 s; never even intervals). `tala` names the tala;
         without it the tala is heard, and while it is unsure the cuts stay where they are, with its question.
-        `follow="voice"` keeps every cut out of a sung line or taan: only its landing is offered (0.1.4)."""
+        `follow="voice"` keeps every cut out of a sung line or taan: only its landing is offered (0.1.4).
+        `to="against"` cuts between the beats instead, so picture and music collide rather than agree (0.1.5)."""
         if self.music is None:
             raise ValueError("snap needs a song: call song() first")
         from . import _tala
@@ -669,6 +672,10 @@ class Timeline(Result):
         if to in _tala.SNAPS:
             self._tala = tala
             grid, prefer, reach, why = _tala.snap_grid(self, to, tala)
+        elif to == "against":                         # midway between beats: montage as collision (0.1.5, #12)
+            beats, any_beats = self._heard("beat", follow)
+            grid = (beats[:-1] + beats[1:]) / 2 if len(beats) > 1 else np.zeros(0)
+            why = "no steady beat was found in it" if not any_beats else "it has too few beats"
         else:
             grid, any_beats = self._heard(to, follow)
             why = "no steady beat was found in it" if not any_beats else f"it has no {to}s after {self.music.start:.1f} s"
@@ -1330,6 +1337,42 @@ class Timeline(Result):
         from . import _proposals
         return _proposals.rhymes(self, shot, n)
 
+    def pada(self) -> Timeline:
+        """Music between the spoken parts, treated as each (0.1.5): the song drops to silence under every voice shot
+        and plays at full level between them, instead of ducking under the speech. Needs a song and voice shots."""
+        if self.music is None:
+            raise ValueError("pada needs a song: call song() first")
+        voiced = [i for i, s in enumerate(self.shots) if s.voice]
+        if not voiced:
+            raise ValueError("pada needs voice shots (add(..., voice=True)): the song plays between them")
+        starts = [0.0] + self.cuts()
+        for i in voiced:
+            self.cut_sound(at=starts[i], seconds=min(self.shots[i].seconds, self.duration - starts[i]),
+                           tracks=["music"])
+        return self
+
+    def look_state(self, cube, shots) -> Timeline:
+        """Light as a state (0.1.5): one look (a .cube) over a run of shots, `shots` = (first, last), 1-based, as a
+        lighting state holds across a scene. Each shot in the run takes it as its own LUT. Not yet: fading from one
+        state to the next over a count."""
+        from . import grade
+        first, last = shots
+        if not (isinstance(first, int) and isinstance(last, int) and 1 <= first <= last <= len(self.shots)):
+            raise ValueError(f"shots is (first, last), from 1 to {len(self.shots)}, not {shots!r}")
+        grade.shot_lut(cube)                                    # checked now, not at render time
+        for s in self.shots[first - 1:last]:
+            s.lut = str(Path(cube).expanduser().resolve())
+        return self
+
+    def drop_out(self, before: int, seconds: float = 1.0, *, to: str = "silence") -> Timeline:
+        """A named sound move (0.1.5): everything drops out for `seconds` before shot `before` (1-based) and comes back
+        on its first frame, so the shot lands in a held breath. `to="room tone"` keeps the clips' own sound, low."""
+        if not isinstance(before, int) or not 2 <= before <= len(self.shots):
+            raise ValueError(f"before is a shot from 2 to {len(self.shots)}, not {before!r}")
+        at = sum(s.seconds for s in self.shots[: before - 1])
+        seconds = min(float(seconds), at)
+        return self.cut_sound(at=round(at - seconds, 4), seconds=round(seconds, 4), to=to)
+
     def kuleshov(self, shot: int, neighbours, *, first: bool = False) -> dict:
         """The same shot beside different neighbours, to compare: a copy of the cut for each neighbour, with shot
         `shot` right after it (or right before, `first=True`) (0.1.5)."""
@@ -1669,7 +1712,9 @@ class Timeline(Result):
                 "grade": self.grading.to_dict() if self.grading is not None else None, "letterbox": self.bars,
                 **({"cues": [dict(c) for c in self.calls]} if self.calls else {}),
                 **({"client_notes": [dict(r) for r in self.client_notes]} if self.client_notes else {}),
-                **({"consent": self.consent.people} if self.consent is not None else {})}
+                **({"consent": self.consent.people} if self.consent is not None else {}),
+                **({"vow": {"rules": list(self.vow.rules), "reasons": dict(self.vow_reasons)}}
+                   if self.vow is not None else {})}
 
     @staticmethod
     def _check_still(src: Path) -> None:

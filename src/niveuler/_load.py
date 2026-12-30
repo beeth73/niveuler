@@ -246,6 +246,13 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
     if d.get("client_notes"):
         from . import _pipeline
         tl.client_notes = _pipeline.check_client_notes(d["client_notes"])
+    if d.get("vow") is not None:
+        v = d["vow"]
+        if not isinstance(v, dict) or not isinstance(v.get("rules"), list) or not isinstance(v.get("reasons", {}), dict):
+            raise ValueError("vow must be an object of rules (a list) and reasons (an object)")
+        from ._vow import vow
+        tl.vow = vow(*v["rules"])
+        tl.vow_reasons = {str(k)[:200]: str(x)[:500] for k, x in v.get("reasons", {}).items()}
     if d.get("consent") is not None:
         from .consent import Register
         tl.consent = Register.from_people(d["consent"])

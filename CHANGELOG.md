@@ -6,6 +6,13 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- Items from #21 that needed the timeline: `tl.vow = nl.vow(...)` binds a vow to the cut, so the review notes each
+  broken rule (a problem, or "look" once `tl.vow_reasons` gives why) and the cut saves it (#9); `tl.drop_out(before=n)`,
+  everything out for a second before a shot (#13); `nl.answer(voice, instrument)`, call and answer with the picture
+  on whoever is sounding (#16); `tl.snap("against")` cuts between beats, and the review notes "illustration" when
+  nine cuts in ten land on a beat (#12); `tl.pada()`, the song only between the spoken parts, and
+  `tl.look_state(cube, (first, last))`, one look held across a run of shots (#14). Not yet: a fade between looks over
+  a count, more than two performers in `answer`.
 - Critic tiers: each review issue rests on a basis, measured (a number from the file against a limit), rule (an
   editorial rule of thumb a film may break on purpose) or model (a model's opinion): `review.by_basis`, shown in the
   printed review and in its JSON; the issues table keeps its columns.

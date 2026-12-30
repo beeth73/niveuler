@@ -144,6 +144,25 @@ def review(tl):
     ends = tl._song_runs_out()
     if ends:
         rows.append((ends[0], tl.duration, "problem", "song ends", ends[1]))
+    cuts = tl.cuts()
+    if tl.music is not None and len(cuts) >= 6:      # picture and music always agreeing (0.1.5, #12)
+        try:
+            beats, _ = tl._heard("beat")
+        except Exception:
+            beats = np.zeros(0)
+        if len(beats) > 4:
+            near = np.min(np.abs(np.asarray(cuts)[:, None] - beats[None, :]), axis=1) <= 0.06
+            if near.mean() >= 0.9:
+                rows.append((0.0, tl.duration, "look", "illustration",
+                             f"{int(near.sum())} of {len(cuts)} cuts land on a beat: picture and music always agree, "
+                             f"which reads as illustration; tl.snap(\"against\") cuts between beats, or let some "
+                             f"cuts fall off the beat"))
+    if tl.vow is not None:                  # the maker's own rules, bound to the cut (0.1.5, #9)
+        for v in tl.vow.check(tl, tl.vow_reasons).rows:
+            if not v["kept"]:
+                why = f" (because {v['reason']})" if v["reason"] else "; give a reason with tl.vow_reasons, or keep it"
+                rows.append((0.0, tl.duration, "look" if v["reason"] else "problem", "vow broken",
+                             f"the vow \"{v['rule']}\" is broken: {v['found']}{why}"))
     issues = pd.DataFrame(rows, columns=COLS).sort_values("start_s", kind="stable").reset_index(drop=True)
     issues, held = _held(tl, issues)
     r = Review("(timeline, not rendered)", round(tl.duration, 3), [round(c, 3) for c in tl.cuts()], {},

@@ -118,3 +118,61 @@ def multicam(angles, *, sound=None, every: float = 4.0, size=(1920, 1080), fps: 
              f"{', '.join(f'{s:+.2f} s' for s in starts)}); render with theme fit=\"contain\" to keep every "
              f"angle whole, nobody cropped out")
     return tl
+
+
+def answer(voice, instrument, *, sound=None, shortest: float = 1.5, size=(1920, 1080), fps: float = 25.0):
+    """Jugalbandi, call and answer (#16, 0.1.5): two angles of one performance, synced by sound, and the picture on
+    whoever is sounding: each angle's own sound is read, smoothed over half a second, and the louder one shown, with
+    no shot shorter than `shortest` seconds (a quick reply stays with the one who called). The sound underneath
+    (`sound`, or the voice angle's) runs unedited. Not yet: more than two performers, or judging by the picture."""
+    from .effects import _video_info
+    from .timeline import Timeline
+    a, b = Path(voice).expanduser(), Path(instrument).expanduser()
+    ref = Path(sound).expanduser() if sound else a
+    eref = _envelope(ref)
+    starts = []
+    for p in (a, b):
+        off, conf = (0.0, 1.0) if p == ref else offset(eref, _envelope(p))
+        if conf < MIN_CONFIDENCE:
+            raise ValueError(f"{p.name} could not be synced to {ref.name} by sound (confidence {conf:.2f}); "
+                             f"is it the same performance?")
+        starts.append(off)
+    t0 = max(starts)
+    t1 = min(s + _video_info(p)["dur"] for s, p in zip(starts, (a, b)))
+    if t1 - t0 < 2 * shortest:
+        raise ValueError(f"the two angles overlap for only {max(0.0, t1 - t0):.1f} s")
+    env = []
+    k = ENV_RATE // 2
+    for s, p in zip(starts, (a, b)):                     # each angle's own loudness, on the reference's clock
+        from . import audio
+        x = audio.read(p, sr=READ_SR, channels=1, start=t0 - s, dur=t1 - t0)[:, 0]
+        step = READ_SR // ENV_RATE
+        x = x[: len(x) // step * step].reshape(-1, step)
+        e = np.convolve(np.sqrt((x ** 2).mean(1)), np.ones(k) / k, mode="same")
+        env.append(e)
+    n = min(len(e) for e in env)
+    who = (env[1][:n] > env[0][:n] * 1.12).astype(int)  # the instrument only when clearly louder
+    runs, i = [], 0                                       # (angle, start, end) in envelope steps
+    while i < n:
+        j = i
+        while j < n and who[j] == who[i]:
+            j += 1
+        runs.append([int(who[i]), i, j])
+        i = j
+    m = int(shortest * ENV_RATE)
+    merged: list[list[int]] = []
+    for r in runs:                                        # a run too short joins the shot before it
+        if merged and (r[2] - r[1] < m or merged[-1][0] == r[0]):
+            merged[-1][2] = r[2]
+        else:
+            merged.append(r)
+    if len(merged) > 1 and merged[0][2] - merged[0][1] < m:
+        merged[1][1] = merged[0][1]
+        merged.pop(0)
+    tl = Timeline(size=size, fps=fps)
+    for side, i, j in merged:
+        p, s = ((a, b)[side], starts[side])
+        tl.add(str(p), start=round(t0 + i / ENV_RATE - s, 3), seconds=round((j - i) / ENV_RATE, 3), sound=False)
+    tl.song(str(ref), start=round(t0, 3))
+    tl._note(f"answer: {len(merged)} shots between {a.name} and {b.name}, each on whoever is sounding")
+    return tl

@@ -1,0 +1,140 @@
+# SPDX-License-Identifier: MPL-2.0
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+"""Items from #21 that needed the timeline (0.1.5): a vow the review holds the cut to (#9), the drop-out before a shot
+(#13), and call and answer, the picture on whoever is sounding (#16)."""
+import subprocess
+
+import numpy as np
+import pytest
+
+import niveuler as nl
+
+from .conftest import needs_ffmpeg
+
+SR = 48000
+
+
+def _tl():
+    tl = nl.Timeline(size=(320, 180), fps=25)
+    for s in (2.0, 2.0, 2.0):
+        tl.add(nl.example("photo"), seconds=s)
+    return tl
+
+
+def test_the_review_holds_the_cut_to_its_vow():
+    tl = _tl()
+    tl.dissolve([2], seconds=0.5)
+    tl.vow = nl.vow("no dissolves")
+    row = tl.review().issues.query("kind == 'vow broken'").iloc[0]
+    assert row.severity == "problem" and "no dissolves" in row.detail
+    tl.vow_reasons = {"no dissolves": "the one memory in the film"}
+    row = tl.review().issues.query("kind == 'vow broken'").iloc[0]
+    assert row.severity == "look" and "the one memory" in row.detail     # still a break, with its reason
+
+
+def test_a_vow_and_its_reasons_are_saved_with_the_cut(tmp_path):
+    tl = _tl()
+    tl.vow = nl.vow("no dissolves")
+    tl.vow_reasons = {"no dissolves": "kept for the end"}
+    back = nl.Timeline.load(tl.save(tmp_path / "cut.json"))
+    assert back.vow.rules == tl.vow.rules and back.vow_reasons == tl.vow_reasons
+
+
+def test_a_kept_vow_says_nothing():
+    tl = _tl()
+    tl.vow = nl.vow("no dissolves")
+    assert "vow broken" not in list(tl.review().issues.kind)
+
+
+@needs_ffmpeg
+def test_drop_out_silences_the_second_before_a_shot():
+    tl = _tl()
+    tl.song(nl.example("song"))
+    tl.drop_out(before=3, seconds=1.0)
+    ts, dbs = tl.levels["music"] if "music" in tl.levels else next(iter(tl.levels.values()))
+    inside = float(np.interp(3.5, ts, dbs))
+    assert inside <= -59 and float(np.interp(4.05, ts, dbs)) > -1
+    with pytest.raises(ValueError, match="before"):
+        tl.drop_out(before=1)
+
+
+def _sounding(path, who, seconds=12.0):
+    """A clip whose own sound is loud where `who(t)` is true."""
+    t = np.arange(int(seconds * SR)) / SR
+    x = (np.sin(2 * np.pi * 300 * t) * np.where(who(t), 0.5, 0.02)).astype(np.float32)
+    wav = path.with_suffix(".wav")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", "1", "-i", "-", str(wav)],
+                   input=x.tobytes(), check=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=gray:size=160x90:rate=25:d={seconds}",
+                    "-i", str(wav), "-shortest", "-c:v", "mpeg4", "-c:a", "aac", str(path)], check=True)
+    return path
+
+
+@needs_ffmpeg
+def test_answer_shows_whoever_is_sounding(tmp_path):
+    turns = lambda t: (t // 3) % 2 == 0                         # noqa: E731  voice 0-3, 6-9; instrument 3-6, 9-12
+    v = _sounding(tmp_path / "voice.mp4", turns)
+    i = _sounding(tmp_path / "tabla.mp4", lambda t: ~turns(t))
+    mix = tmp_path / "hall.wav"
+    rng = np.random.default_rng(4)                                # a shared hall sound, so the two can be synced
+    hall = (rng.normal(0, 0.2, int(12 * SR)) * (rng.random(int(12 * SR) // 4800).repeat(4800) > 0.6)).astype(np.float32)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", "1", "-i", "-", str(mix)],
+                   input=hall.tobytes(), check=True)
+    import unittest.mock as um
+
+    from niveuler import _sync
+    with um.patch.object(_sync, "offset", lambda a, b: (0.0, 1.0)):   # same start: the sync itself is tested elsewhere
+        tl = nl.answer(v, i, sound=mix, shortest=1.0, size=(160, 90))
+    names = [s.source.rsplit("/", 1)[-1] for s in tl.shots]
+    assert names[:4] == ["voice.mp4", "tabla.mp4", "voice.mp4", "tabla.mp4"]
+    assert [round(s.seconds) for s in tl.shots] == [3, 3, 3, 3]
+    assert all(not s.sound for s in tl.shots) and tl.music.source == str(mix)
+
+
+def _beats_tl():
+    tl = nl.Timeline(size=(320, 180), fps=25)
+    for _ in range(8):
+        tl.add(nl.example("photo"), seconds=1.9)
+    tl.song(nl.example("song"))
+    return tl
+
+
+@needs_ffmpeg
+def test_cuts_on_every_beat_read_as_illustration_and_against_moves_them_between():
+    from niveuler import sound
+    tl = _beats_tl()
+    tl.snap("beat")
+    beats, _ = tl._heard("beat")
+    assert "illustration" in list(tl.review().issues.kind)
+    tl.snap("against")
+    mids = (beats[:-1] + beats[1:]) / 2
+    for c in tl.cuts():
+        assert np.min(np.abs(mids - c)) <= 1 / 25 + 1e-6
+    assert "illustration" not in list(tl.review().issues.kind)
+    assert sound is not None
+
+
+@needs_ffmpeg
+def test_pada_plays_the_song_between_the_spoken_parts():
+    tl = nl.Timeline(size=(320, 180), fps=25)
+    tl.add(nl.example("photo"), seconds=2.0)
+    tl.add(nl.example("clip"), seconds=2.0, voice=True)
+    tl.add(nl.example("photo"), seconds=2.0)
+    tl.song(nl.example("song"))
+    tl.pada()
+    ts, dbs = tl.levels["music"]
+    assert float(np.interp(3.0, ts, dbs)) <= -59                   # under the voice
+    assert float(np.interp(1.0, ts, dbs)) > -1 and float(np.interp(5.0, ts, dbs)) > -1
+
+
+def test_a_look_holds_across_a_run_of_shots(tmp_path):
+    cube = tmp_path / "night.cube"
+    lines = ["LUT_3D_SIZE 2"] + [f"{r * 0.5} {g * 0.5} {b * 0.8}" for b in (0, 1) for g in (0, 1) for r in (0, 1)]
+    cube.write_text("\n".join(lines) + "\n", encoding="ascii")
+    tl = _tl()
+    tl.look_state(cube, (2, 3))
+    assert tl.shots[0].lut is None and tl.shots[1].lut == tl.shots[2].lut == str(cube.resolve())
+    with pytest.raises(ValueError, match="first, last"):
+        tl.look_state(cube, (3, 9))
