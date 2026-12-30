@@ -24,8 +24,17 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 - CI runs on pushes to main and to `dev-ci`, the branch where the development branches are merged and checked
   before a pull request to main, and on pull requests; not on every push to a development branch.
 
+### Added
+
+- A table of the minimum version each feature needs, in docs/using/install.md.
+- A `sofa` extra: `pip install "niveuler[sofa]"` brings h5py, needed to read `.sofa` head responses. It is part
+  of `all`.
+
 ### Changed
 
+- README: claims narrowed to what is tested: one lossy generation (the sound may be encoded again from the lossless
+  mix); only the light effects are promised to add light only; the OpenTimelineIO exchange is tested by writing and
+  reading it back, not inside DaVinci Resolve.
 - README: the picture is encoded lossily once; the sound may be encoded again, always from its lossless mix, when
   AAC pushes its peaks over the ceiling. The colour sentence now says which FFmpeg converts HDR.
 

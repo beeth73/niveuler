@@ -169,7 +169,7 @@ and a head-shadow filter. That places sound clearly left and right. It has no ou
 at telling front from back and at height, and sound may seem to sit inside your head. Measured head responses
 (HRTFs) do better. niveuler includes none, but it uses your own: a folder of stereo WAVs named by angle
 (`30.wav`, `azi_-110.wav`), or a `.sofa` file, the standard most HRTF collections use (reading one needs
-`pip install h5py`). Each speaker takes the measurement nearest its angle:
+`pip install "niveuler[sofa]"`, which brings h5py). Each speaker takes the measurement nearest its angle:
 
 ```{code-block} python
 ears = nl.spatial.binaural(done.audio, "5.1", hrir="~/HRTF/my-head.sofa")

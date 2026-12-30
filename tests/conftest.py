@@ -96,6 +96,24 @@ needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None or shutil.which
                                   reason="ffmpeg/ffprobe not installed")
 
 
+def _reads_heic() -> bool:
+    """Whether this FFmpeg can decode the stored HEIC sample. Asked of FFmpeg itself, not of niveuler, so a fault
+    in niveuler still fails the tests where the decoder is able."""
+    if shutil.which("ffmpeg") is None:
+        return False
+    sample = Path(__file__).parent / "data" / "sample.heic"
+    return subprocess.run(["ffmpeg", "-v", "error", "-i", str(sample), "-frames:v", "1", "-f", "null", "-"],
+                          capture_output=True).returncode == 0
+
+
+_needs_heic = pytest.mark.skipif(not _reads_heic(), reason="this FFmpeg cannot read HEIC (it needs 7.1 or later)")
+
+
+def stored(name: str):
+    """A parameter naming a file in tests/data, skipped where this FFmpeg cannot read its format."""
+    return pytest.param(name, marks=_needs_heic) if name.endswith(".heic") else name
+
+
 @pytest.fixture(scope="session")
 def _examples_once(tmp_path_factory):
     """The example media, drawn once per test session (about 10 s since 0.1.2's drawn landscapes); each test then
