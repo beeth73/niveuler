@@ -25,7 +25,7 @@ niveuler is at 0.1.4 (*Indo-Gothic*): an alpha. This page says which names are m
 | Judging | `nl.critique.review`, `nl.picture.measure`, `nl.picture.drift`, `nl.look` | Stable |
 | Text | `nl.text.card`, `render`, `write_subtitles`, `read_subtitles`, `burn_plan`, `mux_subtitles_plan`; `nl.fonts` | Provisional |
 | Sound | `nl.sound.analyze`, `nl.sound.Mix`, `nl.sfx`, `nl.layouts` (`get`, `convert`, `matrix`, `fold_down`), theme `channels` and the `cinema` preset; `Mix.track`, `Mix.stems`, `place(pan=, track=)`, `layouts.pan_gains`, `MixResult.stems_plan`, `Timeline.stems_plan` | Provisional |
-| Speech | `nl.speech.transcribe` | Provisional |
+| Speech | `nl.speech.transcribe`, `nl.speech.by_script` (0.1.5) | Provisional |
 | Effects | `nl.effects` | Provisional |
 | Safety | `nl.plan.Plan`, `plan.protect`, `plan.unprotect`, `plan.protected`, `nl.config.media_roots`, `set_media_roots` | Stable |
 | Records | `nl.Manifest`, `nl.manifest.diff` | Stable |
@@ -44,6 +44,9 @@ niveuler is at 0.1.4 (*Indo-Gothic*): an alpha. This page says which names are m
 | Sound *(new in 0.1.4)* | `nl.audio.clean` and its `Cleaned` result | Provisional |
 | Judging *(new in 0.1.4)* | `nl.critique.same`, the "jump" check (`Rules(max_jump_lu=)`) | Provisional |
 | Scenes in Blender *(new in 0.1.4)* | `nl.scene.title`, `nl.scene.drawing`, `nl.scene.carved`, `Scene.render`, `Scene.key`. Experimental because the renders need Blender, which CI does not have: the recipes are tested there, the pictures only on a machine with Blender | Experimental |
+| Captions *(new in 0.1.5)* | `nl.captions` (`check`, `two_script`, `verses`) | Provisional |
+| Archive *(new in 0.1.5)* | `nl.archive` (`restoration`, `label`), `Manifest.add_restoration` | Provisional |
+| Consent *(new in 0.1.5)* | `nl.consent` (`Register`, `ConsentRefused`) | Provisional |
 | Command line | `niveuler cut`, `doctor`, `tools`, `mcp`, `protected`, `fonts`, `exports`, `help` | Provisional |
 
 ### What "experimental" means for models and connectors

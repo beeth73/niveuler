@@ -67,6 +67,8 @@ class Manifest(Result):
     accepted: list[dict] = field(default_factory=list)    # notes accepted with a reason (tl.accept, 0.1.4)
     altered: list[str] = field(default_factory=list)      # every way the cut changes what was filmed (0.1.4)
     created_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat(timespec="seconds"))
+    restorations: list[dict] = field(default_factory=list)  # what was done to old files (nl.archive, 0.1.5)
+    consent: list[dict] = field(default_factory=list)       # who in the cut agreed (nl.consent, 0.1.5)
 
     def add_shot(self, row, *, at_s: float, in_s: float = 0.0, out_s: float | None = None,
                  track: str = "picture", recipe: dict | None = None, note: str = "") -> Shot:
@@ -75,6 +77,13 @@ class Manifest(Result):
                  out_s=None if out_s is None else float(out_s), track=track, recipe=dict(recipe or {}), note=note)
         self.shots.append(s)
         return s
+
+    def add_restoration(self, record) -> dict:
+        """Write what was done to an old file into the manifest: a record from `nl.archive.restoration`."""
+        entry = record.to_dict()
+        entry = {k: entry[k] for k in ("original", "restored", "done")}
+        self.restorations.append(entry)
+        return entry
 
     def add_output(self, path: str | os.PathLike, *, preset: str = "") -> Output:
         """Record a rendered file with its checksum. Replaces an earlier record of the same path."""
@@ -143,7 +152,9 @@ class Manifest(Result):
         return {"kind": "manifest", "format": FORMAT, "name": self.name, "created_at": self.created_at, "notes": self.notes,
                 "shots": [asdict(s) for s in self.shots], "outputs": [asdict(o) for o in self.outputs],
                 **({"accepted": self.accepted} if self.accepted else {}),
-                **({"altered": self.altered} if self.altered else {})}
+                **({"altered": self.altered} if self.altered else {}),
+                **({"restorations": self.restorations} if self.restorations else {}),
+                **({"consent": self.consent} if self.consent else {})}
 
     def save(self, path: str | os.PathLike, *, overwrite: bool = False) -> Path:
         """Write the manifest. Never inside a folder of originals; replaces an earlier manifest, any other
@@ -162,7 +173,9 @@ class Manifest(Result):
         return cls(name=d["name"], created_at=d.get("created_at", ""), notes=d.get("notes", ""),
                    shots=[Shot(**s) for s in d["shots"]], outputs=[Output(**o) for o in d["outputs"]],
                    accepted=[dict(r) for r in d.get("accepted", []) if isinstance(r, dict)][:500],
-                   altered=[str(a)[:300] for a in d.get("altered", []) if isinstance(a, str)][:200])
+                   altered=[str(a)[:300] for a in d.get("altered", []) if isinstance(a, str)][:200],
+                   restorations=[dict(r) for r in d.get("restorations", []) if isinstance(r, dict)][:200],
+                   consent=[dict(r) for r in d.get("consent", []) if isinstance(r, dict)][:500])
 
 
 def diff(a: Manifest, b: Manifest) -> pd.DataFrame:

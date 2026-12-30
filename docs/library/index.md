@@ -23,6 +23,7 @@ look
 picture
 manifest
 cache
+archive
 ```
 
 ## Making a cut
@@ -40,6 +41,7 @@ scene
 text
 fonts
 terminal
+captions
 ```
 
 ## Sound
@@ -74,6 +76,7 @@ critique
 plan
 config
 result
+consent
 ```
 
 ## Agents, models and other programs

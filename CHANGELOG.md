@@ -6,6 +6,15 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- Consent (`nl.consent`): record yes or no per person, with their files; `Register.plan` refuses a cut that uses a file
+  marked no, and `Register.manifest` writes the records into the manifest. Only listed files are checked.
+- The archive (`nl.archive`): `restoration` records what was done to an old file and `Manifest.add_restoration` writes it
+  into the manifest; `label` shows a photograph whole with a museum label under it, nothing written over it.
+- `nl.speech.by_script` labels each segment of a mixed transcript by the script it is written in, as the language you
+  name for it (Marathi and English by default). It labels; it does not improve recognition.
+- Captions (`nl.captions`): `check` reads a subtitle file against the film (outside it, too fast, lines too long,
+  overlaps, across a cut); `two_script` writes two languages as one file, one line each; `verses` times your lines
+  from taps.
 - Holds and rhythm, the minimum viable #11: `tl.hold(shot, koma=48 | seconds= | until="spent", why=)` declares a
   hold (ma) the critic leaves alone, kept on the shot (`Shot.hold`) and saved; `until="spent"` holds a clip until
   its movement and sound die down; `tl.breathe()` does that for every clip; `tl.reveal(shot)` quickens the shots
