@@ -384,6 +384,7 @@ class Preview(Result):
 
     def _repr_png_(self):
         import io
+
         b = io.BytesIO()
         self.image.save(b, "PNG")
         return b.getvalue()
@@ -391,9 +392,19 @@ class Preview(Result):
     def save(self, path, *, overwrite: bool = False) -> Path:
         """Write the before | after picture to `path` (a .png or .jpg): never among originals, never over a file
         unless `overwrite=True`."""
+        import io
+
+        from PIL import Image
+
+        from .config import write_bytes_atomic
         from .plan import check_write
         p = check_write(path, overwrite=overwrite)
-        self.image.save(p)
+        b = io.BytesIO()
+        fmt = Image.registered_extensions().get(p.suffix.lower())
+        if fmt is None:
+            raise ValueError(f"save the preview as .png or .jpg, not {p.suffix or 'a name without an extension'!r}")
+        self.image.save(b, fmt)
+        write_bytes_atomic(p, b.getvalue())        # replaces a hard link, never writes through it (0.1.5)
         return p
 
 

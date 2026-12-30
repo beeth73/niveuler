@@ -24,6 +24,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from . import _color, _ff, picture
 from ._progress import progress
+from .config import write_bytes_atomic
 from .plan import Plan, Step
 from .result import Result
 
@@ -105,7 +106,7 @@ class ContactSheet(Result):
         data = self.to_png_bytes()
 
         def run():
-            out.write_bytes(data)
+            write_bytes_atomic(out, data)          # replaces a hard link, never writes through it (0.1.5)
             self.saved_to = str(out)
 
         return Plan(f"save a contact sheet of {len(self.items)} items", overwrite=overwrite,

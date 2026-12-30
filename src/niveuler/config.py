@@ -53,6 +53,21 @@ def load_entries(path: Path, cls, what: str) -> dict:
     return out
 
 
+def write_bytes_atomic(path: Path, data: bytes) -> None:
+    """Bytes written as write_text_atomic writes text: a new file beside it, renamed into place. The rename
+    replaces a hard link at `path` instead of writing through it into the file's other names, one of which may be
+    an original in a protected folder (found by the 0.1.5 path tests)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = new_temp(path.parent, f".{path.name}.", ".part")
+    try:
+        with open(tmp, "wb") as f:
+            f.write(data)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
 def write_text_atomic(path: Path, text: str) -> None:
     """Write a file in one step: a uniquely named temporary file beside it, then a rename, so readers never see
     half a file and two writers never share a temporary name (review finding 16). The text is written as given:
