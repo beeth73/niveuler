@@ -41,7 +41,7 @@ def test_denoise_keeps_the_sound_itself():
     x, clean = _tone_in_hiss()
     y = dsp.apply(x, [dsp.denoise()])
     on = slice(int(0.1 * SR), int(0.5 * SR))
-    assert abs(20 * np.log10(np.abs(y[on, 0]).max() / np.abs(clean[on, 0]).max())) < 2.0
+    assert abs(20 * np.log10(np.abs(y[on, 0]).max() / np.abs(clean[on, 0]).max())) < 1.0
 
 
 def test_wind_takes_out_the_rumble():

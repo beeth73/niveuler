@@ -87,11 +87,14 @@ def review(tl):
     rules, rows = Rules(), []
     W, H = tl.size
     starts = [0.0] + tl.cuts()
+    from . import _performance
+    wanted = {(min(x, y), max(x, y)) for x, y, _ in _performance.renditions(tl)}   # repeats meant (0.1.5)
     for i, s in enumerate(tl.shots):
         a, b = starts[i], starts[i] + s.seconds
         if s.seconds < rules.min_shot_s:
             rows.append((a, b, "problem", "flash", f"shot {i + 1} is {s.seconds:.2f} s; under {rules.min_shot_s} s reads as a flash"))
-        if i and tl.shots[i - 1].source == s.source:
+        if i and tl.shots[i - 1].source == s.source and (i, i + 1) not in wanted \
+                and not (s.freeze or tl.shots[i - 1].freeze):     # a frame held by tl.freeze is meant
             prev = tl.shots[i - 1]
             gap = s.start - (prev.start + prev.seconds)
             if s.still or abs(gap) < 3.0:
@@ -113,6 +116,8 @@ def review(tl):
         except Exception:
             pass
     for i, j in tl.repeats():
+        if (min(i, j), max(i, j)) in wanted:
+            continue
         rows.append((starts[j - 1], starts[j - 1], "look", "repeat", f"shot {j} shows the same picture as shot {i}"))
     for ti in tl._fitted_titles()[0]:
         crossed = [c for c in tl.cuts() if ti.at + 0.15 < c < ti.at + ti.seconds - 0.15]

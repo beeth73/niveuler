@@ -33,7 +33,8 @@ def _frame(shot) -> np.ndarray:
             small = ImageOps.exif_transpose(f).convert("RGB").resize((W, H), Image.Resampling.BOX)
         return np.asarray(small, np.float32) / 255.0
     from .effects import _frame_at
-    return _frame_at(Path(shot.source), shot.start + shot.seconds / 2, W, H)
+    middle = 0.0 if getattr(shot, "freeze", False) else shot.seconds * getattr(shot, "speed", 1.0) / 2
+    return _frame_at(Path(shot.source), shot.start + middle, W, H)
 
 
 def _lab(rgb) -> np.ndarray:
@@ -113,7 +114,7 @@ def propose_transitions(tl) -> TransitionProposals:
     for i, (a, b) in enumerate(zip(tl.shots, tl.shots[1:]), 1):
         kind, reason = "cut", "no sign that time passes"
         if a.source == b.source and not a.still:
-            gap = b.start - (a.start + a.seconds)
+            gap = b.start - (a.start + a.seconds * getattr(a, "speed", 1.0))
             if gap >= GAP_S:
                 kind, reason = "dissolve", f"the same clip, {gap:.0f} s later"
         elif a.source != b.source:

@@ -1366,6 +1366,18 @@ class Timeline(Result):
         from . import _pipeline
         return _pipeline.from_konte(csv_path, size, fps)
 
+    def integrity(self, transcripts):
+        """For each performer, what the cut did to their performance: lines cut inside, pauses shortened, takes
+        joined mid-line, lines left out (0.1.5). `transcripts` maps each voice clip to its transcript."""
+        from . import _performance
+        return _performance.integrity(self, transcripts)
+
+    def renditions(self) -> list[tuple[int, int, str]]:
+        """Pairs of shots (1-based) that repeat a performance on purpose, with why; the review does not flag them
+        as repeats or jump cuts (0.1.5)."""
+        from . import _performance
+        return _performance.renditions(self)
+
     def title_spot(self, seconds: float = 3.0, *, words: str | None = None, **options):
         """Where a title of `seconds` should go, with restraint (0.1.5): on a held note, off the film's peak, in the
         frame's emptiest third. Returns {"at", "position", "shot", "why"} and places nothing; given `words`, places

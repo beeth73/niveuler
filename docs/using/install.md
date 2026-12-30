@@ -39,7 +39,8 @@ The oldest version each feature can use. `niveuler doctor` checks what this mach
 |---|---|---|
 | The library and the `niveuler` command | Python 3.10 | |
 | Cuts, titles, sound, loudness checks and export | FFmpeg 6.0 | The oldest release niveuler supports: `doctor` warns below it. CI runs FFmpeg 8.0 and newer, so 6.x and 7.x are not tested there. The filters for dissolves (4.3), de-essing (4.2) and record cleaning (4.1) are all older |
-| HEIC photos | FFmpeg 7.1 | Phones write tiled HEIC. FFmpeg's changelog lists tiled HEIF in the `ffmpeg` command under 8.1, and niveuler's tests hold only an untiled sample |
+| HEIC photos | FFmpeg 7.1, untiled | niveuler's tests hold only an untiled sample |
+| Tiled HEIC, as phones write it | FFmpeg 8.1 | FFmpeg's changelog lists tiled HEIF in the `ffmpeg` command under 8.1; not tested by niveuler |
 | HDR and wide-gamut clips | FFmpeg 8 | Older FFmpeg cannot convert their colour, so they are refused when planning |
 | HEVC, AV1, VP9, MP3, Opus and animated WebP output | an FFmpeg built with that encoder's library | Depends on how FFmpeg was built, not on its version |
 | 3D titles, carved stone and ink drawings (`nl.scene`) | Blender 4.2 | |

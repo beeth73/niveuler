@@ -6,6 +6,10 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- Performance, the minimum viable #16: takes side by side, each script line beside what every take said, with no best
+  take chosen; a report of lines cut inside, pauses shortened, lines left out and takes joined mid-line; repeats of a
+  voice found as renditions (`nl.takes`, `tl.integrity`, `tl.renditions`); the review no longer flags a rendition, or
+  a frame held by `tl.freeze`, as a repeat or a jump cut. Not yet: aligning two nights' sound, jugalbandi, self-tapes.
 - The pipeline, the minimum viable #17: selects with ratings and tags kept in a CSV or JSON file you name, and a
   stringout of them; client notes imported from a CSV, each addressed or declined with a reason; the konte, the cut
   as a sheet with seconds+koma, and a cut built from such a sheet. Not yet: turnovers, delivery spec, dailies, A/B
@@ -60,6 +64,9 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- `niveuler doctor` lists tiled HEIC, as phones write it, on its own (FFmpeg 8.1), no longer reports stabilising or
+  zscale/tonemap, which niveuler does not use, and says HDR clips are refused where FFmpeg cannot convert them. The
+  docs now say exactly what is encoded once: the picture; lossy sound may be encoded again from the lossless mix.
 - Security: saving a contact sheet or a grade preview with `overwrite=True` over a hard link to an original wrote
   through the link and changed the original in its protected folder. Every save now writes a new file and renames
   it into place, which replaces the link (found by the 0.1.5 path tests on the second machine).

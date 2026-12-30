@@ -65,7 +65,8 @@ def test_freeze_holds_one_frame_and_the_critic_leaves_it(counter, tmp_path):
     f = _film(tl, tmp_path)
     assert abs(_lum(f, 2.3) - _lum(f, 3.7)) < 4                       # the same frame
     assert _lum(f, 4.5) > _lum(f, 2.3) + 5                            # and moving again after
-    assert "freeze" not in " ".join(tl.review().issues.kind)
+    kinds = " ".join(tl.review().issues.kind)
+    assert "freeze" not in kinds and "jump cut" not in kinds
 
 
 def test_changed_speed_mutes_the_clips_sound_with_a_note(counter, tmp_path):

@@ -55,14 +55,20 @@ def shoot(tmp_path):
 def test_offset_finds_where_one_recording_starts_in_another(shoot):
     from niveuler import _sync
     off, conf = _sync.offset(shoot["full"], shoot["close"])
-    assert off == pytest.approx(3.0, abs=0.05) and conf >= _sync.MIN_CONFIDENCE
+    assert off == pytest.approx(3.0, abs=0.02) and conf >= _sync.MIN_CONFIDENCE
+
+
+def test_an_offset_between_frames_is_found_to_the_hundredth(shoot, tmp_path):
+    from niveuler import _sync
+    c = _camera(shoot["full"], tmp_path / "odd.mp4", 1.37, 6.0, "red")
+    assert _sync.offset(shoot["full"], c)[0] == pytest.approx(1.37, abs=0.02)
 
 
 def test_sync_matches_cameras_to_the_recorder_and_reports_the_rest(shoot):
     r = nl.sync(shoot["cams"], shoot["rec"])
     got = {row.video: (row.audio, row.offset_s) for row in r.itertuples()}
-    assert got["wide.mp4"][0] == "recorder.wav" and got["wide.mp4"][1] == pytest.approx(0.0, abs=0.05)
-    assert got["close.mp4"][0] == "recorder.wav" and got["close.mp4"][1] == pytest.approx(3.0, abs=0.05)
+    assert got["wide.mp4"][0] == "recorder.wav" and got["wide.mp4"][1] == pytest.approx(0.0, abs=0.02)
+    assert got["close.mp4"][0] == "recorder.wav" and got["close.mp4"][1] == pytest.approx(3.0, abs=0.02)
     assert "stranger.mp4" in r.attrs["unmatched"]["videos"]
     assert "elsewhere.wav" in r.attrs["unmatched"]["audio"]
 

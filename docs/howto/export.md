@@ -125,7 +125,7 @@ From a terminal: `niveuler cut FOLDER --draft -o look.mp4`.
 
 ## Rendering again after an edit
 
-A cut of more than 24 shots is rendered in lossless pieces of a few shots each, which are joined and encoded once.
+A cut of more than 24 shots is rendered in lossless pieces of a few shots each, which are joined, and the picture is encoded once.
 niveuler keeps those pieces in its cache (`$NIVEULER_CACHE/shots`), each named by a fingerprint of the FFmpeg
 command that made it, with every file in it known by path, size and modification time. Render the cut again after
 replacing, trimming, inserting or removing a shot, and only the pieces round the change are made again; the notes

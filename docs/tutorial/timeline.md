@@ -96,5 +96,6 @@ p.apply()
 ```
 
 The pictures are fitted to the frame (the theme's `fit`: `contain`, `cover` or `blur`), joined in FFmpeg, the
-sound mixed in numpy at the theme's loudness, and the whole encoded once. Long cuts render in lossless pieces
-first, so there is still only one lossy encode.
+sound mixed in numpy at the theme's loudness, and the film encoded. Long cuts render in lossless pieces first, so
+the picture is still encoded lossily only once. Lossy sound whose peaks come out over the ceiling is encoded again
+from the lossless mix.

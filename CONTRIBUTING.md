@@ -35,7 +35,8 @@ to say so in an issue.
 
 1. **Originals are never touched.** Every write goes through a `Plan` that refuses to write inside a scanned folder.
    New features that write must use a plan.
-2. **One lossy encode.** Intermediate files are lossless; the delivery file is encoded once.
+2. **One lossy generation.** Intermediate files are lossless and the delivery's picture is encoded once. Lossy sound
+   may be encoded again, to hold its peaks, always from the lossless mix and with the picture copied untouched.
 3. **Nothing leaves the machine unless asked.** No network calls by default; media goes to a model only with
    `allow_media=True`; keys only from environment variables.
 4. **FFmpeg goes through `niveuler._ff.run`.** It keeps inputs to local files, outputs absolute, and puts a time

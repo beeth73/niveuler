@@ -50,6 +50,7 @@ niveuler is at 0.1.4 (*Indo-Gothic*): an alpha. This page says which names are m
 | Anchored cues *(new in 0.1.5)* | `Timeline.cue`, `Timeline.cue_sheet`, `Timeline.calls` | Provisional |
 | Proposals *(new in 0.1.5)* | `Timeline.propose_transitions`, `Timeline.accept_transitions`, `Timeline.rhymes`, `Timeline.colour_story` | Provisional |
 | Pipeline *(new in 0.1.5)* | `nl.select`, `nl.load_selects`, `nl.stringout`; `Timeline.notes_import`, `Timeline.address`, `Timeline.decline`, `Timeline.notes_table`, `Timeline.konte`, `Timeline.from_konte`, `Timeline.client_notes` | Provisional |
+| Performance *(new in 0.1.5)* | `nl.takes`; `Timeline.integrity`, `Timeline.renditions` (renditions are not flagged as repeats or jump cuts) | Provisional |
 | Command line | `niveuler cut`, `doctor`, `tools`, `mcp`, `protected`, `fonts`, `exports`, `help` | Provisional |
 
 ### What "experimental" means for models and connectors

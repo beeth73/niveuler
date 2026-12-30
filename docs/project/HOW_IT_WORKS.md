@@ -13,7 +13,7 @@ flowchart LR
     C -->|"snap, pace, dissolve"| C
     C -->|"review()"| R["Editor's notes<br/>before rendering"]
     C -->|"plan(path)"| P["Plan<br/>what will be written"]
-    P -->|"apply()"| F["Finished film<br/>one encode"]
+    P -->|"apply()"| F["Finished film<br/>picture encoded once"]
     F -->|"check()"| K["Checked result<br/>loudness, flashes, black, freezes"]
     C -->|"save / to_otio"| J["cut.json / cut.otio<br/>DaVinci Resolve"]
     C -->|"export(path, to)"| X["The same edit for each screen<br/>reel, post, web, 5.1 television"]
@@ -58,11 +58,11 @@ flowchart TD
     G --> T["titles: drawn as transparent cards<br/>(any script, shaped text)"]
     G2 --> T
     M["sound: song, voices and effects mixed in numpy,<br/>in stereo or 5.1, ducked under voices,<br/>at the target loudness, true peaks under the ceiling"] --> E
-    T --> E["encode once<br/>tagged BT.709"]
+    T --> E["encode picture once<br/>tagged BT.709"]
     E --> C["check(): cuts and dissolves, black, flashes, freezes,<br/>loudness and peaks measured on the file,<br/>speakers and fold-down in 5.1"]
 ```
 
-- Pictures are joined in FFmpeg; sound is mixed in numpy, where loudness can be measured and limited exactly (D20, D31). If a song cannot reach the target without passing the peak ceiling, it stays under the ceiling and a note says so. The film is encoded lossily once. Pieces in between are lossless, so long cuts do not lose quality (D45).
+- Pictures are joined in FFmpeg; sound is mixed in numpy, where loudness can be measured and limited exactly (D20, D31). If a song cannot reach the target without passing the peak ceiling, it stays under the ceiling and a note says so. The picture is encoded lossily once. Lossy sound is measured after encoding, and if its peaks are over the ceiling it is encoded again from the lossless mix, the picture copied untouched. Pieces in between are lossless, so long cuts do not lose quality (D45).
 - Memory stays flat on long cuts: 40 shots peak at 1.7 GB instead of 4.6 GB (T11).
 - Colour: stills are converted from their ICC profile to sRGB and clips from HDR or wide gamut to Rec.709 with FFmpeg 8 or later. Older FFmpeg converts the matrix only, so there an HDR or wide-gamut clip is refused when planning (`CannotConvertColour`, 0.1.5) instead of being tagged Rec.709 unconverted; untagged and Rec.709 clips render on any FFmpeg. The output is tagged BT.709, so players show it as made (D43).
 
