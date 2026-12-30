@@ -63,7 +63,7 @@ def frame(film: Path, t: float, out: Path) -> np.ndarray:
 
 
 def demo_film(folder: Path) -> Path:
-    """Two stills and a title from niveuler\x27s own examples: nothing to download."""
+    """Two stills and a title from niveuler's own examples: nothing to download."""
     import niveuler as nl
     tl = nl.Timeline(size=(640, 360), fps=25).add(nl.example("photo"), seconds=2).add(nl.example("portrait"), seconds=2)
     tl.title("reference", at=0.5, seconds=1.5)

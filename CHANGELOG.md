@@ -6,6 +6,10 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- The pipeline, the minimum viable #17: selects with ratings and tags kept in a CSV or JSON file you name, and a
+  stringout of them; client notes imported from a CSV, each addressed or declined with a reason; the konte, the cut
+  as a sheet with seconds+koma, and a cut built from such a sheet. Not yet: turnovers, delivery spec, dailies, A/B
+  openers.
 - How a release is judged (#5): pass criteria per feature in docs/project/RELEASE_JUDGING.md, and
   scripts/reference_frames.py, which compares frames of a film with stored ones by SSIM.
 - Proposals, the minimum viable #12: transitions proposed with a reason for each cut and applied only when accepted;
