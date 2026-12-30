@@ -15,6 +15,7 @@ one look and one loudness without repeating arguments. Explicit arguments always
 from __future__ import annotations
 
 import contextlib
+import contextvars
 from dataclasses import asdict, dataclass, fields, replace
 from typing import Any
 
@@ -201,12 +202,27 @@ def exports() -> str:
     return "\n".join(rows)
 
 
-_current = Theme()
+_session = Theme()   # set_theme outside any block: the style for every thread and task
+_block: contextvars.ContextVar[Theme | None] = contextvars.ContextVar("niveuler_theme_block", default=None)
+# Inside `with nl.theme(...)` the theme lives in this context variable, so a block belongs to the thread or asyncio
+# task that opened it; before 0.1.5 it was one process global, and a block in one thread changed another's render
+# (third-party audit, 30 Dec 2026).
 
 
 def get() -> Theme:
-    """The theme in force now: the last `set_theme`, or the one inside a `with nl.theme(...)` block."""
-    return _current
+    """The theme in force now: the one inside this thread's or task's `with nl.theme(...)` block, else the last
+    `set_theme`."""
+    return _block.get() or _session
+
+
+def _put(t: Theme) -> Theme:
+    """Make `t` the theme in force: the block's, inside a block, else the session's."""
+    global _session
+    if _block.get() is not None:
+        _block.set(t)
+    else:
+        _session = t
+    return t
 
 
 FITS = ("contain", "cover", "blur", "smart")
@@ -302,7 +318,6 @@ def set_theme(theme: Theme | str | None = None, *, recipe: str | None = None, **
     "vintage", "music video", "night" or "golden" (`nl.recipes()` says what each does). A recipe name alone, as
     the first argument, works too. `size` sets the frame by name or pixels, with that shape's frame rate, fit and
     safe area: "4:5", "instagram reel", "youtube shorts", "1080x1350" ... (`nl.sizes()` lists them; 0.1.3)."""
-    global _current
     if "size" in changes:                      # a named or WIDTHxHEIGHT size: its frame, rate, fit and safe area (0.1.3)
         sz = changes.pop("size")
         key = sz.strip().lower() if isinstance(sz, str) else None
@@ -326,16 +341,15 @@ def set_theme(theme: Theme | str | None = None, *, recipe: str | None = None, **
             raise ValueError(f"no preset called {theme!r}; presets are {', '.join(PRESETS)}")
         theme = replace(Theme(), **PRESETS[theme])
         if not changes:
-            _current = theme
-            return _current
+            return _put(theme)
     if theme is None and not changes:
-        _current = Theme()
+        return _put(Theme())
     else:
         unknown = set(changes) - {f.name for f in fields(Theme)}
         if unknown:
             raise TypeError(f"no theme setting called {', '.join(sorted(unknown))}; "
                             f"settings are {', '.join(f.name for f in fields(Theme))}")
-        new = replace(theme or _current, **changes)
+        new = replace(theme or get(), **changes)
         if new.fit not in FITS:
             raise ValueError(f"fit must be one of {', '.join(FITS)}, not {new.fit!r}")
         if new.dynamics not in DYNAMICS:
@@ -354,22 +368,23 @@ def set_theme(theme: Theme | str | None = None, *, recipe: str | None = None, **
         if new.audio_codec not in AUDIO_CODECS:
             raise ValueError(f"audio_codec must be one of {', '.join(AUDIO_CODECS)}, not {new.audio_codec!r}")
         _check(new)
-        _current = new
-    return _current
+        return _put(new)
+    return get()
 
 
 @contextlib.contextmanager
 def theme(preset: Theme | str | None = None, *, recipe: str | None = None, **changes):
-    """Change the house style inside a `with` block only (a preset or recipe name too)."""
-    global _current
-    before = _current
-    set_theme(preset, recipe=recipe, **changes)
+    """Change the house style inside a `with` block only (a preset or recipe name too). The block belongs to the
+    thread or asyncio task that opened it: other threads and tasks keep their own theme (0.1.5). A thread started
+    inside the block starts from the session's theme, as Python gives new threads a fresh context."""
+    token = _block.set(get())          # this thread's or task's own copy, until the block ends
     try:
-        yield _current
+        set_theme(preset, recipe=recipe, **changes)
+        yield get()
     finally:
-        _current = before
+        _block.reset(token)
 
 
 def pick(value, name: str):
     """An explicit argument if one was given, otherwise the theme's value."""
-    return getattr(_current, name) if value is None else value
+    return getattr(get(), name) if value is None else value

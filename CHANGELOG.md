@@ -10,6 +10,9 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
   naming the clip, what it is and the FFmpeg needed) instead of being converted by its matrix only and tagged
   Rec.709, which labelled HDR pixels as SDR. Untagged and Rec.709 clips render on any FFmpeg; a shot with its own
   camera LUT is the person's conversion and is not refused (third-party audit).
+- A `with nl.theme(...)` block now belongs to the thread or asyncio task that opened it. Before, the theme was
+  one process global, so a block in one thread changed the frame, frame rate and loudness of a render in another.
+  `set_theme` outside a block still sets the style for the whole session (third-party audit).
 
 ### Changed
 
