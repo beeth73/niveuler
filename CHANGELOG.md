@@ -21,6 +21,7 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- A table of the minimum version each feature needs, in docs/using/install.md.
 - A `sofa` extra: `pip install "niveuler[sofa]"` brings h5py, needed to read `.sofa` head responses. It is part
   of `all`.
 

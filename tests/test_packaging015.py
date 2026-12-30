@@ -26,3 +26,15 @@ def test_h5py_is_declared_as_the_sofa_extra_and_is_part_of_all():
     extras = tomllib.loads(text)["project"]["optional-dependencies"]
     assert [r for r in extras["sofa"] if r.startswith("h5py")]
     assert set(extras["sofa"]) <= set(extras["all"])
+
+
+def test_the_install_page_gives_each_feature_its_minimum_version():
+    root = Path(__file__).resolve().parents[1]
+    page = (root / "docs" / "using" / "install.md").read_text(encoding="utf-8")
+    table = page.split("## Minimum versions", 1)[1].split("\n## ", 1)[0]
+    blender = ".".join(map(str, nl.scene.MIN_BLENDER))
+    for need in ("FFmpeg 6.0", "FFmpeg 7.1", "FFmpeg 8", f"Blender {blender}", 'niveuler[sofa]'):
+        assert need in table, need
+    for name in ("README.md", "docs/using/install.md", "docs/tutorial/index.md"):    # a version, never "6+"
+        text = (root / name).read_text(encoding="utf-8")
+        assert "6 or later" not in text and "6+" not in text, name

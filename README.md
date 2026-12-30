@@ -41,7 +41,7 @@ conda install -c conda-forge niveuler
 
 conda-forge's Pillow is built without text layout, so under conda, titles in Indic, Arabic and similar scripts are refused (`niveuler doctor` says so); the pip install has it.
 
-niveuler needs **FFmpeg** (version 6 or later) for video and sound:
+Video and sound need **FFmpeg** 6.0 at least; HEIC photos need 7.1 and HDR or wide-gamut clips need 8 ([minimum version of each feature](https://github.com/beeth73/niveuler/blob/main/docs/using/install.md#minimum-versions)):
 
 | System | FFmpeg | For Indic, Arabic and Hebrew titles |
 |---|---|---|
