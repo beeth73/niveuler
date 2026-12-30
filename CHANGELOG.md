@@ -2,6 +2,20 @@
 
 All notable changes are recorded here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow semantic versioning from 0.1.0; see docs/project/API.md for what each level of stability promises.
 
+## [Unreleased]
+
+### Fixed
+
+- An HDR or wide-gamut clip on FFmpeg older than 8 is now refused when planning (`nl.grade.CannotConvertColour`,
+  naming the clip, what it is and the FFmpeg needed) instead of being converted by its matrix only and tagged
+  Rec.709, which labelled HDR pixels as SDR. Untagged and Rec.709 clips render on any FFmpeg; a shot with its own
+  camera LUT is the person's conversion and is not refused (third-party audit).
+
+### Changed
+
+- README: the picture is encoded lossily once; the sound may be encoded again, always from its lossless mix, when
+  AAC pushes its peaks over the ceiling. The colour sentence now says which FFmpeg converts HDR.
+
 ## [0.1.4] *Indo-Gothic* - 2026-12-30
 
 **Name:** *Indo-Gothic*, after its theme, the Gothic architecture of Bombay. Its notebook,

@@ -296,6 +296,8 @@ def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
                          f"{out.suffix or 'a name without an extension'!r}")
     if draft and out.suffix.lower() not in (".mp4", ".m4v", ".mov", ".mkv"):
         raise ValueError("a draft is written to .mp4, .mov or .mkv")
+    _color.check_convertible([s.source for s in tl.shots if not s.still and not s.lut]   # HDR that this FFmpeg
+                             + [x.source for x in tl.layers if not x.still])         # cannot convert (0.1.5)
     animated = out.suffix.lower() in ANIMATED
     if not draft:
         video_codec(out)                              # refused now if the file cannot carry it (0.1.3)

@@ -15,6 +15,7 @@ Everything is converted into it on the way in and tagged on the way out (critiqu
 from __future__ import annotations
 
 import io
+from pathlib import Path
 
 from PIL import Image, ImageCms
 
@@ -48,6 +49,31 @@ HDR_TRANSFERS = {"smpte2084", "arib-std-b67"}
 WIDE_PRIMARIES = {"bt2020", "smpte431", "smpte432"}
 
 _SRGB = ImageCms.createProfile("sRGB")
+
+
+class CannotConvertColour(RuntimeError):
+    """A clip is HDR or wide gamut and this FFmpeg's scale cannot convert primaries and transfer (before FFmpeg 8)."""
+
+
+def check_convertible(sources) -> None:
+    """Refuse, before anything is written, a clip this FFmpeg cannot bring to Rec.709 (0.1.5).
+
+    Older FFmpeg converts only the matrix, yet the frames are tagged Rec.709 (TAG_FRAMES), so an HDR clip would come
+    out labelled SDR with HDR pixels: washed out, and the label false (third-party audit, 30 Dec 2026). Untagged and
+    Rec.709 clips pass; nothing is probed at all where FFmpeg converts (the common case)."""
+    if full_conversion():
+        return
+    from . import _ff, _probe
+    for src in dict.fromkeys(str(s) for s in sources):
+        said = _probe.av_fields(src).get("color")
+        if said and (said.startswith("HDR") or said.startswith("wide gamut")):
+            v = _ff.version()
+            have = f"FFmpeg {v[0]}.{v[1]}" if v else "this FFmpeg"
+            raise CannotConvertColour(
+                f"{Path(src).name} is {said}, and {have} cannot convert colour primaries and transfer, so the film "
+                f"would be labelled Rec.709 with {said.split(' (')[0]} pixels (washed out). FFmpeg 8 or later converts "
+                f"it; `niveuler doctor` shows what this build can do. Or give the shot a camera LUT to Rec.709 "
+                f"(lut=...), which is your own conversion.")
 
 
 def profile_name(im: Image.Image) -> str | None:

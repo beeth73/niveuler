@@ -64,7 +64,7 @@ flowchart TD
 
 - Pictures are joined in FFmpeg; sound is mixed in numpy, where loudness can be measured and limited exactly (D20, D31). If a song cannot reach the target without passing the peak ceiling, it stays under the ceiling and a note says so. The film is encoded lossily once. Pieces in between are lossless, so long cuts do not lose quality (D45).
 - Memory stays flat on long cuts: 40 shots peak at 1.7 GB instead of 4.6 GB (T11).
-- Colour: stills are converted from their ICC profile to sRGB and clips from HDR or wide gamut to Rec.709 where FFmpeg can (older builds convert the matrix only). The output is tagged BT.709, so players show it as made (D43).
+- Colour: stills are converted from their ICC profile to sRGB and clips from HDR or wide gamut to Rec.709 with FFmpeg 8 or later. Older FFmpeg converts the matrix only, so there an HDR or wide-gamut clip is refused when planning (`CannotConvertColour`, 0.1.5) instead of being tagged Rec.709 unconverted; untagged and Rec.709 clips render on any FFmpeg. The output is tagged BT.709, so players show it as made (D43).
 
 ## The write rules
 

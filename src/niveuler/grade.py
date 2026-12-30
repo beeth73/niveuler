@@ -28,6 +28,9 @@ from pathlib import Path
 import numpy as np
 
 from . import cache
+from ._color import (
+    CannotConvertColour as CannotConvertColour,  # public here: raised when planning HDR on FFmpeg before 8 (0.1.5)
+)
 from .config import new_temp
 from .plan import Plan, Step
 from .result import Result
