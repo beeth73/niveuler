@@ -9,6 +9,8 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 - Security: saving a contact sheet or a grade preview with `overwrite=True` over a hard link to an original wrote
   through the link and changed the original in its protected folder. Every save now writes a new file and renames
   it into place, which replaces the link (found by the 0.1.5 path tests on the second machine).
+- A picture in a folder such as `50% off` was not read on FFmpeg 9 ("Option pattern_type not found"): the option
+  that stops a `%d` in a path being read as a frame pattern is now given only where FFmpeg would read one.
 - An HDR or wide-gamut clip on FFmpeg older than 8 is now refused when planning (`nl.grade.CannotConvertColour`,
   naming the clip, what it is and the FFmpeg needed) instead of being converted by its matrix only and tagged
   Rec.709, which labelled HDR pixels as SDR. Untagged and Rec.709 clips render on any FFmpeg; a shot with its own

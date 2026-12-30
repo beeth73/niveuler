@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import functools
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -35,6 +36,14 @@ def _sequence_risk(v: str) -> bool:
     return "%" in v and Path(v).suffix.lower().lstrip(".") in IMAGE2
 
 
+def _numbered(v: str) -> bool:
+    """Whether FFmpeg takes `v` for a frame pattern: exactly one %d (or %04d), any other % doubled. Only then is an
+    input read by the image2 demuxer, the one that knows `-pattern_type`; "50% off/p.png" is read by the format's
+    own demuxer, which refuses the option (0.1.5)."""
+    kinds = re.findall(r"%[0-9]*(.?)", v)
+    return kinds.count("d") == 1 and set(kinds) <= {"d", "%"}
+
+
 def _file(v: str) -> str:
     if v.startswith("file:"):
         return v
@@ -49,7 +58,7 @@ def harden(cmd: list) -> list[str]:
         *head, last = cmd                 # every niveuler ffprobe call ends with its input (review finding 13)
         if last == "-" or last.startswith("pipe:"):
             return cmd
-        extra = ["-pattern_type", "none"] if _sequence_risk(last) and "-pattern_type" not in head else []
+        extra = ["-pattern_type", "none"] if _sequence_risk(last) and _numbered(last) and "-pattern_type" not in head else []
         return [*head, "-protocol_whitelist", "file,pipe", *extra, _file(last)]
     if tool != "ffmpeg":
         return cmd
@@ -68,7 +77,8 @@ def harden(cmd: list) -> list[str]:
             if v == "-" or v.startswith("pipe:") or fmt in GENERATED:
                 out += [a, v]
             else:
-                extra = ["-pattern_type", "none"] if _sequence_risk(v) and fmt in (None, "image2") and not pat else []
+                extra = ["-pattern_type", "none"] if (_sequence_risk(v) and (fmt == "image2" or fmt is None and _numbered(v))
+                                                     and not pat) else []
                 out += ["-protocol_whitelist", "file,pipe", *extra, a, _file(v)]
             fmt, pat = None, False
             i += 2
