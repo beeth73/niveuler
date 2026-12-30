@@ -194,3 +194,28 @@ def transcribe(path: str | os.PathLike, *, language: str = "auto", words: bool =
                                               "segments": segs.to_dict(orient="records"), "notes": notes},
                                              ensure_ascii=False))
     return Transcript(str(src), fid, lang, mname, words, segs, notes=notes)
+
+
+def by_script(transcript, *, devanagari: str = "mr", latin: str = "en") -> pd.DataFrame:
+    """Mark each segment (or word, from transcribe(words=True)) of mixed speech with the script it was written in,
+    and the language you say that script stands for (0.1.5, #15). Returns the segments with `script` and `language`
+    columns; a segment holding both scripts is "mixed", one with neither (numbers, another script) is left empty.
+
+    This labels what the transcript says; it does not improve recognition. whisper.cpp takes one language per run, so
+    words of the other may come out translated or in the wrong script: read them before you use them. Devanagari
+    does not tell Marathi from Hindi, which is why you name the language.
+
+        >>> t = transcribe("talk.mp4", language="mr", words=True)
+        >>> by_script(t)[["text", "script", "language"]]"""
+    from . import fonts
+    segs = transcript.segments if hasattr(transcript, "segments") else transcript
+    out = segs.copy()
+    known = {"DEVANAGARI": devanagari, "LATIN": latin}
+    scripts, languages = [], []
+    for words in out.text:
+        found = [s for s in fonts.scripts(str(words)) if s != "EMOJI"]
+        both = len(found) > 1
+        scripts.append("mixed" if both else found[0].lower() if found else "")
+        languages.append("mixed" if both else known.get(found[0], "") if found else "")
+    out["script"], out["language"] = scripts, languages
+    return out

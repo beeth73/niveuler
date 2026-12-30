@@ -24,7 +24,7 @@ niveuler is at 0.1.4 (*Indo-Gothic*): an alpha. This page says which names are m
 | Judging | `nl.critique.review`, `nl.picture.measure`, `nl.picture.drift`, `nl.look` | Stable |
 | Text | `nl.text.card`, `render`, `write_subtitles`, `read_subtitles`, `burn_plan`, `mux_subtitles_plan`; `nl.fonts` | Provisional |
 | Sound | `nl.sound.analyze`, `nl.sound.Mix`, `nl.sfx`, `nl.layouts` (`get`, `convert`, `matrix`, `fold_down`), theme `channels` and the `cinema` preset; `Mix.track`, `Mix.stems`, `place(pan=, track=)`, `layouts.pan_gains`, `MixResult.stems_plan`, `Timeline.stems_plan` | Provisional |
-| Speech | `nl.speech.transcribe` | Provisional |
+| Speech | `nl.speech.transcribe`, `nl.speech.by_script` (0.1.5) | Provisional |
 | Effects | `nl.effects` | Provisional |
 | Safety | `nl.plan.Plan`, `plan.protect`, `plan.unprotect`, `plan.protected`, `nl.config.media_roots`, `set_media_roots` | Stable |
 | Records | `nl.Manifest`, `nl.manifest.diff` | Stable |
