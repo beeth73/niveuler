@@ -69,6 +69,8 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- The documentation claims only what is tested: no editor import has been tried, `.otio` needs no extra package, the
+  effect check samples frames, and the agent has eleven tools.
 - `niveuler doctor` lists tiled HEIC, as phones write it, on its own (FFmpeg 8.1), no longer reports stabilising or
   zscale/tonemap, which niveuler does not use, and says HDR clips are refused where FFmpeg cannot convert them. The
   docs now say exactly what is encoded once: the picture; lossy sound may be encoded again from the lossless mix.

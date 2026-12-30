@@ -17,12 +17,20 @@ re-encoded is a different file to it. `tl.plan()` on its own does not ask the re
 from __future__ import annotations
 
 import json
+import os
+from collections.abc import Iterable
 from datetime import date
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from .catalog import sha256
 from .notes import Note
 from .result import Result
+
+if TYPE_CHECKING:
+    from .manifest import Manifest
+    from .plan import Plan
+    from .timeline import Timeline
 
 FORMAT = 1
 
@@ -37,10 +45,10 @@ class Register(Result):
 
     kind = "consent_register"
 
-    def __init__(self, people: dict[str, dict] | None = None):
-        self.people: dict[str, dict] = people or {}
+    def __init__(self, people: dict[str, dict[str, Any]] | None = None):
+        self.people: dict[str, dict[str, Any]] = people or {}
 
-    def record(self, who: str, consent: bool, *, sources=(), note: str = "", on: str = "") -> Register:
+    def record(self, who: str, consent: bool, *, sources: str | os.PathLike[str] | Iterable[str | os.PathLike[str]] = (), note: str = "", on: str = "") -> Register:
         """Write down that `who` said yes (True) or no (False). `sources` are the files they are seen or heard in,
         added to any already listed; each is remembered by its content, so renaming it changes nothing."""
         if not isinstance(who, str) or not who.strip() or len(who) > 200:
@@ -49,7 +57,7 @@ class Register(Result):
             raise ValueError("consent is True (they said yes) or False (they said no)")
         if len(note) > 500:
             raise ValueError("a note is at most 500 characters")
-        if isinstance(sources, str | Path):
+        if isinstance(sources, str | os.PathLike):
             sources = [sources]
         files = {f["id"]: f for f in self.people.get(who.strip(), {}).get("files", [])}
         for s in sources:
@@ -62,37 +70,37 @@ class Register(Result):
                                     "note": note, "files": list(files.values())}
         return self
 
-    def check(self, timeline) -> list[Note]:
+    def check(self, timeline: Timeline) -> list[Note]:
         """A note for every person marked "no" whose file is in the cut: its shots, songs, sounds, narration and
         layers. An empty list means none of the files you listed as "no" is used."""
         used = _used(timeline)
         return [Note(f"{who} said no, and {Path(f['path']).name} is in the cut", "consent.refused", who=who)
                 for who, r in self.people.items() if r["consent"] == "no" for f in r["files"] if f["id"] in used]
 
-    def require(self, timeline) -> None:
+    def require(self, timeline: Timeline) -> None:
         """Raise ConsentRefused if `check` finds anything."""
         found = self.check(timeline)
         if found:
             raise ConsentRefused("; ".join(map(str, found)) + ". Take the file out, or record a new answer from them.")
 
-    def plan(self, timeline, *args, **kwargs):
+    def plan(self, timeline: Timeline, *args: Any, **kwargs: Any) -> Plan:
         """`timeline.plan(...)`, refused if the cut uses a file of someone who said no. The check is made when the
         plan is made: plan again after changing the cut."""
         self.require(timeline)
         return timeline.plan(*args, **kwargs)
 
-    def manifest(self, timeline, film=None, **kwargs):
+    def manifest(self, timeline: Timeline, film: str | os.PathLike[str] | None = None, **kwargs: Any) -> Manifest:
         """`timeline.manifest(...)` with the consent records of everyone whose files are in the cut. Refused as
         `plan` is."""
         self.require(timeline)
-        m = timeline.manifest(film, **kwargs)
+        m: Manifest = timeline.manifest(film, **kwargs)
         used = {s.file_id for s in m.shots} | _used(timeline)
         m.consent = [{"who": who, "consent": r["consent"], "on": r["on"], "note": r["note"],
                       "file_ids": [f["id"] for f in r["files"] if f["id"] in used]}
                      for who, r in self.people.items() if any(f["id"] in used for f in r["files"])]
         return m
 
-    def save(self, path, *, overwrite: bool = False) -> Path:
+    def save(self, path: str | os.PathLike[str], *, overwrite: bool = False) -> Path:
         """Write the register as JSON. It names people: keep it private. Never inside a folder of originals."""
         from . import config
         from .plan import check_write, json_with
@@ -102,7 +110,7 @@ class Register(Result):
         return p
 
     @classmethod
-    def load(cls, path) -> Register:
+    def load(cls, path: str | os.PathLike[str]) -> Register:
         """Read a saved register. Anything that is not clearly a yes is read as a no."""
         d = json.loads(Path(path).expanduser().read_text(encoding="utf-8"))
         if not isinstance(d, dict) or d.get("consent_format") != FORMAT or not isinstance(d.get("people"), dict):
@@ -126,7 +134,7 @@ class Register(Result):
                                       "files": files}
         return cls(people)
 
-    def _fields(self) -> dict:
+    def _fields(self) -> dict[str, Any]:
         return {"people": self.people}
 
     def __str__(self) -> str:
@@ -134,9 +142,9 @@ class Register(Result):
         return "\n".join([f"consent recorded for {len(self.people)}", *rows])
 
 
-def _used(timeline) -> set[str]:
+def _used(timeline: Timeline) -> set[str]:
     """The content fingerprint of every file the cut uses."""
-    items = [*timeline.shots, *timeline.songs, *timeline.cues, *timeline.voices, *timeline.layers]
+    items: list[Any] = [*timeline.shots, *timeline.songs, *timeline.cues, *timeline.voices, *timeline.layers]
     if timeline.music is not None:
         items.append(timeline.music)
     paths = {Path(x.source) for x in items}

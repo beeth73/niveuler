@@ -14,28 +14,34 @@ A mask is a float array, height x width, from 0 (left out) to 1 (kept).
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
+from typing import Any
 
 import numpy as np
+import numpy.typing as npt
 from PIL import Image, ImageColor, ImageDraw, ImageFilter
+
+Mask = npt.NDArray[np.float32]
 
 MAX_SIDE = 8192
 LUMA = np.array([0.2126, 0.7152, 0.0722], np.float32)      # Rec.709, on the sRGB values
 
 
-def _size(size) -> tuple[int, int]:
+def _size(size: Any) -> tuple[int, int]:
     w, h = size
     if not all(isinstance(v, (int, np.integer)) and 1 <= v <= MAX_SIDE for v in (w, h)):
         raise ValueError(f"size is (width, height) in whole pixels from 1 to {MAX_SIDE}, not {size!r}")
     return int(w), int(h)
 
 
-def _number(what: str, v, lo: float, hi: float) -> float:
+def _number(what: str, v: Any, lo: float, hi: float) -> float:
     if isinstance(v, bool) or not isinstance(v, (int, float, np.number)) or not math.isfinite(v) or not lo <= v <= hi:
         raise ValueError(f"{what} must be a number from {lo:g} to {hi:g}, not {v!r}")
     return float(v)
 
 
-def shape(size: tuple[int, int], kind: str = "ellipse", *, box=None, points=None, feather: float = 0.0) -> np.ndarray:
+def shape(size: tuple[int, int], kind: str = "ellipse", *, box: Sequence[float] | None = None,
+          points: Sequence[Sequence[float]] | None = None, feather: float = 0.0) -> Mask:
     """A mask of one shape with a smooth edge.
 
     - `size`: (width, height) of the mask, the picture\'s own size.
@@ -69,7 +75,7 @@ def shape(size: tuple[int, int], kind: str = "ellipse", *, box=None, points=None
     return np.asarray(im, np.float32) / 255.0
 
 
-def _rgba(image) -> np.ndarray:
+def _rgba(image: Any) -> Mask:
     """A picture (PIL, or an array of grey, RGB or RGBA; 8-bit or 0 to 1) as H x W x 4 floats from 0 to 1."""
     if isinstance(image, Image.Image):
         return np.asarray(image.convert("RGBA"), np.float32) / 255.0
@@ -86,24 +92,24 @@ def _rgba(image) -> np.ndarray:
     return a if a.shape[2] == 4 else np.concatenate([a, np.ones_like(a[..., :1])], axis=-1)
 
 
-def _ramp(outside: np.ndarray, soft: float) -> np.ndarray:
+def _ramp(outside: Mask, soft: float) -> Mask:
     """1 where `outside` (how far past the edge of the selection) is 0 or less, falling to 0 over `soft`."""
     if soft <= 0:
         return (outside <= 1e-6).astype(np.float32)
     return np.clip(1.0 - outside / soft, 0.0, 1.0).astype(np.float32)
 
 
-def luma_key(image, low: float, high: float, *, soft: float = 0.05) -> np.ndarray:
+def luma_key(image: Any, low: float, high: float, *, soft: float = 0.05) -> Mask:
     """A mask of the pixels whose brightness is between `low` and `high` (0 black, 1 white), fading out over `soft`
     beyond them. `1 - mask` keeps everything else."""
     low, high = _number("low", low, 0.0, 1.0), _number("high", high, 0.0, 1.0)
     if high < low:
         raise ValueError("low is at most high")
     y = _rgba(image)[..., :3] @ LUMA
-    return _ramp(np.maximum(low - y, y - high), _number("soft", soft, 0.0, 1.0))
+    return _ramp(np.asarray(np.maximum(low - y, y - high), np.float32), _number("soft", soft, 0.0, 1.0))
 
 
-def colour_key(image, colour, tolerance: float, *, soft: float = 0.05) -> np.ndarray:
+def colour_key(image: Any, colour: str | Sequence[float], tolerance: float, *, soft: float = 0.05) -> Mask:
     """A mask of the pixels close to `colour` (a name, "#rrggbb" or (r, g, b) in 0 to 255): within `tolerance`
     (0 the colour itself, 1 black to white), fading out over `soft` beyond it. To take a green screen away, keep
     `1 - mask`."""
@@ -112,10 +118,10 @@ def colour_key(image, colour, tolerance: float, *, soft: float = 0.05) -> np.nda
     if target.shape != (3,):
         raise ValueError("colour is a name, \"#rrggbb\" or (r, g, b)")
     far = np.linalg.norm(_rgba(image)[..., :3] - target, axis=-1) / math.sqrt(3.0)
-    return _ramp(far - _number("tolerance", tolerance, 0.0, 1.0), _number("soft", soft, 0.0, 1.0))
+    return _ramp(np.asarray(far - _number("tolerance", tolerance, 0.0, 1.0), np.float32), _number("soft", soft, 0.0, 1.0))
 
 
-def apply(image, mask, background=None) -> Image.Image:
+def apply(image: Any, mask: Any, background: Any = None) -> Image.Image:
     """The picture cut out by the mask, as an RGBA image.
 
     - `mask`: 0 to 1, the picture\'s height x width.
@@ -142,7 +148,7 @@ def apply(image, mask, background=None) -> Image.Image:
     return Image.fromarray(np.rint(np.clip(a, 0, 1) * 255).astype(np.uint8), "RGBA")
 
 
-def multiplane(layers, size: tuple[int, int], shift) -> list[dict]:
+def multiplane(layers: Sequence[tuple[Any, float]], size: tuple[int, int], shift: Sequence[float]) -> list[dict[str, Any]]:
     """The plan of a parallax move over stills: where each level goes, so nearer levels move faster. Nothing is
     rendered.
 

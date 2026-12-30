@@ -10,15 +10,22 @@ frame from the middle of each shot, as filmed: before the grade, the framing and
 """
 from __future__ import annotations
 
+from collections.abc import Iterable
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
+import numpy.typing as npt
 import pandas as pd
 from PIL import Image, ImageDraw, ImageOps
 
 from . import _decode, _probe
 from .result import Result
 
+if TYPE_CHECKING:
+    from .timeline import Shot, Timeline
+
+Array = npt.NDArray[Any]
 W, H = 64, 36
 GAP_S = 30.0          # one clip taken up this much later: time has passed
 HOURS_S = 3600.0      # two files taken this far apart: time has passed
@@ -26,18 +33,18 @@ ALIKE = 0.5           # share of colour in common at which two shots may be one 
 BREAKS = 15.0         # Lab distance from the film's median colour at which a shot breaks the palette
 
 
-def _frame(shot) -> np.ndarray:
+def _frame(shot: Shot) -> Array:
     """One frame of the shot as H x W x 3, 0 to 1."""
     if shot.still:
         with Image.open(_decode.as_png(shot.source)) as f:
             small = ImageOps.exif_transpose(f).convert("RGB").resize((W, H), Image.Resampling.BOX)
-        return np.asarray(small, np.float32) / 255.0
+        return np.asarray(np.asarray(small, np.float32) / 255.0, np.float32)
     from .effects import _frame_at
     middle = 0.0 if getattr(shot, "freeze", False) else shot.seconds * getattr(shot, "speed", 1.0) / 2
-    return _frame_at(Path(shot.source), shot.start + middle, W, H)
+    return np.asarray(_frame_at(Path(shot.source), shot.start + middle, W, H))
 
 
-def _lab(rgb) -> np.ndarray:
+def _lab(rgb: Any) -> Array:
     """CIE Lab (D65) of sRGB values 0 to 1."""
     c = np.asarray(rgb, np.float64)
     lin = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
@@ -47,14 +54,14 @@ def _lab(rgb) -> np.ndarray:
     return np.stack([116 * f[..., 1] - 16, 500 * (f[..., 0] - f[..., 1]), 200 * (f[..., 1] - f[..., 2])], axis=-1)
 
 
-def _colours(a: np.ndarray) -> np.ndarray:
+def _colours(a: Array) -> Array:
     """The share of the frame in each of 64 coarse colours."""
     q = np.minimum((a * 4).astype(int), 3)
     counts = np.bincount((q[..., 0] * 16 + q[..., 1] * 4 + q[..., 2]).ravel(), minlength=64)
     return counts / counts.sum()
 
 
-def _layout(a: np.ndarray) -> np.ndarray:
+def _layout(a: Array) -> Array:
     """Where the edges are: edge strength in a 16 x 9 grid, as a unit vector (all zeros for a flat frame)."""
     g = a @ np.array([0.299, 0.587, 0.114])
     e = np.zeros_like(g)
@@ -62,10 +69,10 @@ def _layout(a: np.ndarray) -> np.ndarray:
     e[:-1, :] += np.abs(np.diff(g, axis=0))
     grid = e.reshape(9, H // 9, 16, W // 16).mean(axis=(1, 3)).ravel()
     n = float(np.linalg.norm(grid))
-    return grid / n if n > 1e-3 else np.zeros_like(grid)
+    return np.asarray(grid / n if n > 1e-3 else np.zeros_like(grid))
 
 
-def _taken(shot):
+def _taken(shot: Shot) -> pd.Timestamp | None:
     """When the file was taken, or None."""
     try:
         read = _probe.photo_fields if shot.still else _probe.av_fields
@@ -75,12 +82,12 @@ def _taken(shot):
     return None if t is None or pd.isna(t) else t
 
 
-def _apart(a, b) -> float | None:
+def _apart(a: Shot, b: Shot) -> float | None:
     """Seconds between two capture times; None if either is unknown or only one names its time zone."""
     x, y = _taken(a), _taken(b)
     if x is None or y is None or (x.tzinfo is None) != (y.tzinfo is None):
         return None
-    return abs((y - x).total_seconds())
+    return float(abs((y - x).total_seconds()))
 
 
 class TransitionProposals(Result):
@@ -89,10 +96,10 @@ class TransitionProposals(Result):
 
     kind = "transition_proposals"
 
-    def __init__(self, proposals: list[dict], pairs: list[tuple[str, str]]):
+    def __init__(self, proposals: list[dict[str, Any]], pairs: list[tuple[str, str]]):
         self.proposals, self.pairs = proposals, pairs
 
-    def _fields(self) -> dict:
+    def _fields(self) -> dict[str, Any]:
         return {"proposals": [dict(p) for p in self.proposals]}
 
     def __str__(self) -> str:
@@ -100,13 +107,15 @@ class TransitionProposals(Result):
         return "\n".join([f"{len(rows)} cuts, proposed only", *rows])
 
 
-def propose_transitions(tl) -> TransitionProposals:
+def propose_transitions(tl: Timeline) -> TransitionProposals:
     """For each cut, a hard cut unless there is a reason for a dissolve: time passes in one clip, or two shots
     that share their colours (perhaps one place) were taken hours apart. A proposal knows colour and capture
     times, not what the pictures mean."""
-    out, pairs, seen = [], [], {}
+    out: list[dict[str, Any]] = []
+    pairs: list[tuple[str, str]] = []
+    seen: dict[str, Array] = {}
 
-    def colours(s):
+    def colours(s: Shot) -> Array:
         if s.id not in seen:
             seen[s.id] = _colours(_frame(s))
         return seen[s.id]
@@ -130,7 +139,8 @@ def propose_transitions(tl) -> TransitionProposals:
     return TransitionProposals(out, pairs)
 
 
-def accept_transitions(tl, proposals: TransitionProposals, cuts=None, *, seconds: float = 0.6):
+def accept_transitions(tl: Timeline, proposals: TransitionProposals, cuts: Iterable[int] | None = None, *,
+                       seconds: float = 0.6) -> Timeline:
     """Apply proposed dissolves: all of them, or those at `cuts`. A cut that was not proposed as a dissolve, or
     whose shots have changed since the proposal, is refused. Returns the timeline."""
     offered = {p["cut"]: proposals.pairs[p["cut"] - 1] for p in proposals.proposals if p["transition"] == "dissolve"}
@@ -151,10 +161,10 @@ class Rhymes(Result):
 
     kind = "rhymes"
 
-    def __init__(self, shot: int, matches: list[dict]):
+    def __init__(self, shot: int, matches: list[dict[str, Any]]):
         self.shot, self.matches = shot, matches
 
-    def _fields(self) -> dict:
+    def _fields(self) -> dict[str, Any]:
         return {"shot": self.shot, "matches": [dict(m) for m in self.matches]}
 
     def __str__(self) -> str:
@@ -163,7 +173,7 @@ class Rhymes(Result):
         return "\n".join([f"shots that rhyme with shot {self.shot}", *rows])
 
 
-def rhymes(tl, shot: int, n: int = 5) -> Rhymes:
+def rhymes(tl: Timeline, shot: int, n: int = 5) -> Rhymes:
     """Candidates for a match cut with `shot` (1 is the first): other files' shots that share a colour mass or
     have edges in the same places. It compares still frames, so it cannot see a shared movement."""
     if not isinstance(shot, int) or not 1 <= shot <= len(tl.shots):
@@ -205,7 +215,7 @@ class ColourStory(Result):
                 d.rectangle((x0, height - 8, x1, height - 1), fill="#ffffff")
         return out
 
-    def _fields(self) -> dict:
+    def _fields(self) -> dict[str, Any]:
         return {"colours": list(self.colours), "distance": list(self.distance), "odd": self.odd}
 
     def __str__(self) -> str:
@@ -214,7 +224,7 @@ class ColourStory(Result):
         return f"{len(self.colours)} shots: {' '.join(self.colours)}\n  {said}"
 
 
-def colour_story(tl) -> ColourStory:
+def colour_story(tl: Timeline) -> ColourStory:
     """The average colour of each shot, and the one that breaks the palette, if one does. A break may be the point:
     nothing is changed."""
     if not tl.shots:

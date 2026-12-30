@@ -3,7 +3,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-"""A Timeline as an OpenTimelineIO file that DaVinci Resolve and other editors open (decision D31)."""
+"""A Timeline as an OpenTimelineIO file for DaVinci Resolve and other editors (decision D31)."""
 from __future__ import annotations
 
 import hashlib
@@ -99,8 +99,8 @@ def markers(tl, *, titles: bool) -> list[dict]:
 
 
 def export(tl, path, *, name: str = "niveuler cut", handles: int = 0) -> Path:
-    """Write the timeline as OpenTimelineIO (.otio), which DaVinci Resolve, Premiere (via plug-in),
-    Avid and others import: V1 the shots, layers and title cards (transparent PNGs) on tracks above, A1 the song,
+    """Write the timeline as OpenTimelineIO (.otio), the interchange format of DaVinci Resolve, Premiere (via
+    plug-in), Avid and others (tested by reading it back, not inside those editors): V1 the shots, layers and title cards (transparent PNGs) on tracks above, A1 the song,
     and the shots' own sound on audio tracks of its own, starting before or running past each picture where the
     cut has J and L cuts (several tracks where those overlap, as they do in the render). Sound effects and
     narration are timeline markers at their times. Written by niveuler itself (plain JSON in OTIO's published

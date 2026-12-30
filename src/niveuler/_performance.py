@@ -13,12 +13,17 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Iterable, Mapping
 from difflib import SequenceMatcher
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
 from .result import Result
+
+if TYPE_CHECKING:
+    from .timeline import Shot, Timeline
 
 TAKES = ["line", "text", "take", "start_s", "end_s", "heard", "match"]
 INTEGRITY = ["shot", "source", "line", "what", "detail"]
@@ -27,14 +32,14 @@ NEW_LINE = 0.7       # a pause this long starts a new line in a word-by-word tra
 SHORTER = 0.1        # a pause must lose this much to be reported
 
 
-def _table(transcript) -> pd.DataFrame:
-    t = transcript.segments if hasattr(transcript, "segments") else transcript
+def _table(transcript: Any) -> pd.DataFrame:
+    t: pd.DataFrame = transcript.segments if hasattr(transcript, "segments") else transcript
     if any(c not in getattr(t, "columns", ()) for c in ("start_s", "end_s", "text")):
         raise ValueError("a transcript is what nl.speech.transcribe returns, or a table with start_s, end_s, text")
     return t.sort_values("start_s")
 
 
-def _lines(transcript) -> list[tuple[float, float, str]]:
+def _lines(transcript: Any) -> list[tuple[float, float, str]]:
     """The transcript's lines: its segments, or, word by word, the words between pauses and sentence ends."""
     rows = [(float(r.start_s), float(r.end_s), str(r.text).strip()) for r in _table(transcript).itertuples()]
     rows = [r for r in rows if r[2]]
@@ -54,7 +59,7 @@ def _plain(word: str) -> str:
     return "".join(c for c in word.casefold() if unicodedata.category(c)[0] in "LMN")
 
 
-def _words(transcript) -> list[tuple[str, str, float, float]]:
+def _words(transcript: Any) -> list[tuple[str, str, float, float]]:
     """(plain, as heard, start, end) for every word. Inside a segment the times are shared out by the words'
     lengths, so they are close, not exact; a word-by-word transcript has its own."""
     out = []
@@ -76,14 +81,14 @@ class Takes(Result):
 
     kind = "takes"
 
-    def __init__(self, rows: list[dict]):
+    def __init__(self, rows: list[dict[str, Any]]):
         self.rows = rows
 
     def table(self) -> pd.DataFrame:
         """One row per line per take."""
         return pd.DataFrame(self.rows, columns=TAKES)
 
-    def _fields(self) -> dict:
+    def _fields(self) -> dict[str, Any]:
         return {"rows": [dict(r) for r in self.rows]}
 
     def __str__(self) -> str:
@@ -98,7 +103,7 @@ class Takes(Result):
         return "\n".join(out)
 
 
-def takes(transcripts, script=None) -> Takes:
+def takes(transcripts: Mapping[str, Any] | Iterable[Any], script: str | Path | Iterable[str] | None = None) -> Takes:
     """Put takes side by side, line by line, for a person to choose.
 
     - `transcripts`: one per take, from `nl.speech.transcribe`, as a list or a dict of name to transcript.
@@ -122,7 +127,7 @@ def takes(transcripts, script=None) -> Takes:
     wanted = [(i, _plain(w)) for i, line in enumerate(lines) for w in line.split() if _plain(w)]
     if not wanted:
         raise ValueError("there are no lines to match")
-    found: dict[tuple[int, str], dict] = {}
+    found: dict[tuple[int, str], dict[str, Any]] = {}
     for name, transcript in named:
         words = _words(transcript)
         matcher = SequenceMatcher(None, [w for _, w in wanted], [w[0] for w in words], autojunk=False)
@@ -150,14 +155,14 @@ class Integrity(Result):
 
     kind = "integrity"
 
-    def __init__(self, rows: list[dict], unchecked: list[int]):
+    def __init__(self, rows: list[dict[str, Any]], unchecked: list[int]):
         self.rows, self.unchecked = rows, unchecked
 
     def table(self) -> pd.DataFrame:
         """One row per finding."""
         return pd.DataFrame(self.rows, columns=INTEGRITY)
 
-    def _fields(self) -> dict:
+    def _fields(self) -> dict[str, Any]:
         return {"rows": [dict(r) for r in self.rows], "unchecked": list(self.unchecked)}
 
     def __str__(self) -> str:
@@ -169,12 +174,12 @@ class Integrity(Result):
                                   for r in self.rows)])
 
 
-def _span(shot) -> tuple[float, float]:
+def _span(shot: Shot) -> tuple[float, float]:
     """The stretch of the source a shot plays."""
     return shot.start, shot.start + shot.seconds * getattr(shot, "speed", 1.0)
 
 
-def integrity(tl, transcripts) -> Integrity:
+def integrity(tl: Timeline, transcripts: Mapping[str, Any] | Iterable[Any]) -> Integrity:
     """For each voice shot: lines cut inside, pauses shortened, lines left out, and takes joined in the middle of a
     line.
 
@@ -182,9 +187,10 @@ def integrity(tl, transcripts) -> Integrity:
       transcript.
 
     Held and reversed shots are not performances played, and are passed over."""
-    pairs = transcripts.items() if isinstance(transcripts, dict) else [(t.path, t) for t in transcripts]
+    listed: Iterable[Any] = () if isinstance(transcripts, Mapping) else transcripts
+    pairs = transcripts.items() if isinstance(transcripts, Mapping) else [(t.path, t) for t in listed]
     heard = {str(Path(p).expanduser().resolve()): _lines(t) for p, t in pairs}
-    rows: list[dict] = []
+    rows: list[dict[str, Any]] = []
     unchecked: list[int] = []
     said = []                                    # per voice shot: (number, shot, lines, at in the film, mid in, mid out)
     at = 0.0
@@ -236,7 +242,7 @@ def integrity(tl, transcripts) -> Integrity:
     return Integrity(sorted(rows, key=lambda r: r["shot"]), unchecked)
 
 
-def renditions(tl) -> list[tuple[int, int, str]]:
+def renditions(tl: Timeline) -> list[tuple[int, int, str]]:
     """Voice shots that play the same stretch of a file again: taken as meant (once more), as (shot, shot, why),
     so a review can leave them be."""
     out = []

@@ -81,8 +81,8 @@ again = nl.Timeline.load("cut.json")
 print(again.duration == tl.duration)
 ```
 
-`tl.to_otio("cut.otio")` writes the same cut for DaVinci Resolve and other editors (it needs the
-`opentimelineio` package).
+`tl.to_otio("cut.otio")` writes the same cut as OpenTimelineIO, for DaVinci Resolve and other editors (no extra
+package; not yet tried inside Resolve).
 
 ## Rendering
 

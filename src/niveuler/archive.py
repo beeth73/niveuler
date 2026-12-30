@@ -13,7 +13,9 @@ label beside it and nothing written over it.
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
+from typing import Any
 
 from PIL import Image, ImageOps
 
@@ -24,7 +26,7 @@ from .result import Result
 FIELD = 200        # characters in one field of a label or one line of a record
 
 
-def _words(name: str, value) -> str:
+def _words(name: str, value: object) -> str:
     if not isinstance(value, str) or len(value) > FIELD:
         raise ValueError(f"{name} is text of at most {FIELD} characters")
     return " ".join(value.split())
@@ -36,10 +38,10 @@ class Restoration(Result):
 
     kind = "restoration"
 
-    def __init__(self, original: dict, restored: dict, done: list[str]):
+    def __init__(self, original: dict[str, Any], restored: dict[str, Any], done: list[str]):
         self.original, self.restored, self.done = original, restored, done
 
-    def _fields(self) -> dict:
+    def _fields(self) -> dict[str, Any]:
         return {"original": dict(self.original), "restored": dict(self.restored), "done": list(self.done)}
 
     def __str__(self) -> str:
@@ -47,7 +49,7 @@ class Restoration(Result):
                           *(f"  {d}" for d in self.done)])
 
 
-def restoration(original, restored, *done) -> Restoration:
+def restoration(original: str | os.PathLike[str], restored: str | os.PathLike[str], *done: object) -> Restoration:
     """Record a restoration: which file it came from, which file came out, and what was done.
 
     Each step is text ("speed corrected from 76 to 78 rpm") or the result of a niveuler step, such as what
@@ -69,9 +71,9 @@ def restoration(original, restored, *done) -> Restoration:
     return Restoration(files[0], files[1], steps)
 
 
-def label(title: str, photo=None, *, date: str = "", place: str = "", source: str = "", credit: str = "",
-          frame: tuple[int, int] = (1920, 1080), like=None, ground="#f2efe8", ink="#1c1b19",
-          language: str | None = None, font=None) -> Image.Image:
+def label(title: str, photo: str | os.PathLike[str] | None = None, *, date: str = "", place: str = "", source: str = "", credit: str = "",
+          frame: tuple[int, int] = (1920, 1080), like: Any = None, ground: str = "#f2efe8", ink: str = "#1c1b19",
+          language: str | None = None, font: Any = None) -> Image.Image:
     """A museum label as a picture: the photograph (if given) on a plain ground, whole and as it is, and under it
     the title, the date and place, then the source and the credit. Nothing is written over the photograph, nothing
     is graded, and it is never enlarged.

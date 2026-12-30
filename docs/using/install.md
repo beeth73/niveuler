@@ -59,7 +59,7 @@ niveuler finds these by itself when they are installed, and works without them:
 |---|---|
 | [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and one of its models | speech to text, subtitles |
 | [Blender](https://www.blender.org) | light effects rendered as real light |
-| DaVinci Resolve | opening cuts exported as OpenTimelineIO (needs `pip install opentimelineio`) |
+| DaVinci Resolve | finishing a cut exported as OpenTimelineIO (no extra package; not yet tried inside Resolve) |
 
 ## Checking
 

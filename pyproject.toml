@@ -62,6 +62,21 @@ where = ["src"]
 [tool.setuptools.package-data]
 niveuler = ["py.typed"]
 
+# Modules written for 0.1.5 are held to mypy --strict's rules (`strict` itself cannot be set per module).
+[[tool.mypy.overrides]]
+module = ["niveuler.captions", "niveuler.archive", "niveuler.consent", "niveuler.masks", "niveuler._proposals", "niveuler._pipeline", "niveuler._performance"]
+disallow_any_generics = true
+disallow_subclassing_any = true
+disallow_untyped_calls = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+check_untyped_defs = true
+disallow_untyped_decorators = true
+warn_return_any = true
+warn_unused_ignores = true
+strict_equality = true
+implicit_reexport = false
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = ["slow: over about 4.5 s; left out of the fast tier (pytest -m 'not slow'), always run in CI"]

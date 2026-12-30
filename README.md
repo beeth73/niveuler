@@ -201,7 +201,7 @@ tools.describe()                                   # tool names, descriptions, J
 tools.call("find", {"folder": "~/Movies/MyYear/media", "kind": "photo", "limit": 5})
 ```
 
-The nine tools find, look, measure, compare a grade with its original (drift), review, verify a film against its manifest, transcribe, map songs and propose cuts. They take JSON and return JSON, and mistakes come back as explained errors, never exceptions. An agent reads only your media folders (Movies, Videos, Pictures, Music, or the ones you set with `nl.config.set_media_roots`). It never writes your files: a proposed cut is JSON that you choose to render.
+The eleven tools find, look, measure, compare a grade with its original (drift), review, verify a film against its manifest, transcribe, map songs, propose cuts, edit them and render a small draft. They take JSON and return JSON, and mistakes come back as explained errors, never exceptions. An agent reads only your media folders (Movies, Videos, Pictures, Music, or the ones you set with `nl.config.set_media_roots`). It never writes your files: a proposed cut is JSON that you choose to render.
 
 ## Models and connectors (experimental)
 
@@ -215,7 +215,7 @@ nl.mcp.add_connector("canva", preset="canva")                           # sign-i
 
 ## What niveuler promises
 
-Tests enforce each of these; [QA.md](https://github.com/beeth73/niveuler/blob/main/docs/project/QA.md) lists them all.
+Tests enforce the first four and review holds the fifth; [QA.md](https://github.com/beeth73/niveuler/blob/main/docs/project/QA.md) lists the rules and what holds each.
 
 1. **Your originals are never written.** Anything that writes is planned first and refused inside a folder you have scanned, however its name is spelled.
 2. **One lossy generation.** Intermediates are lossless and the picture is encoded lossily once. The sound may be encoded again, to hold its peaks, always from the lossless mix. The finished file is checked against its plan.

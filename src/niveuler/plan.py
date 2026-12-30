@@ -88,7 +88,7 @@ def check_write(path, *, overwrite: bool = False, ours=None) -> Path:
     return p
 
 
-def json_with(*keys):
+def json_with(*keys: str) -> Callable[[Path], bool]:
     """A test for check_write's `ours`: the file is a JSON object holding all of `keys`."""
     def test(p: Path) -> bool:
         try:

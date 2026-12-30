@@ -8,7 +8,7 @@
     >>> leak = render("leak", seconds=3.0)                       # Blender, headless; cached by recipe
     >>> p = overlay_plan("clip.mp4", leak, "clip_leak.mov", at_s=1.2)
     >>> print(p); p.apply()                                      # one encode; the source is only read
-    >>> print(p.check)                                           # outside the effect: unchanged; inside: only brighter
+    >>> print(p.check)                                           # sampled frames: unchanged outside, not darker inside
 
 Effects: "leak" (flowing film light sweeping across), "glint" (a star of light travelling between two
 points), "rings" (soft rings of light opening from a point). Each is emitted light on black, so a
@@ -308,7 +308,7 @@ def _frame_at(path: Path, t: float, w: int, h: int) -> np.ndarray:
 
 
 def check_overlay(source, output, at_s: float, seconds: float, *, still: bool = False) -> OverlayCheck:
-    """Compare output with source: unchanged outside the effect, never darker inside it."""
+    """Compare a few scaled-down frames of output and source: unchanged outside the effect, not darker inside it."""
     src, dst = Path(source), Path(output)
     w, h = 320, 180
     end = at_s + seconds
