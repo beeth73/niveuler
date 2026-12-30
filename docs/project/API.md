@@ -44,6 +44,7 @@ niveuler is at 0.1.4 (*Indo-Gothic*): an alpha. This page says which names are m
 | Judging *(new in 0.1.4)* | `nl.critique.same`, the "jump" check (`Rules(max_jump_lu=)`) | Provisional |
 | Scenes in Blender *(new in 0.1.4)* | `nl.scene.title`, `nl.scene.drawing`, `nl.scene.carved`, `Scene.render`, `Scene.key`. Experimental because the renders need Blender, which CI does not have: the recipes are tested there, the pictures only on a machine with Blender | Experimental |
 | Captions *(new in 0.1.5)* | `nl.captions` (`check`, `two_script`, `verses`) | Provisional |
+| Archive *(new in 0.1.5)* | `nl.archive` (`restoration`, `label`), `Manifest.add_restoration` | Provisional |
 | Command line | `niveuler cut`, `doctor`, `tools`, `mcp`, `protected`, `fonts`, `exports`, `help` | Provisional |
 
 ### What "experimental" means for models and connectors

@@ -23,6 +23,7 @@ look
 picture
 manifest
 cache
+archive
 ```
 
 ## Making a cut

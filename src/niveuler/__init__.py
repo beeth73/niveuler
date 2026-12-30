@@ -18,6 +18,7 @@ __version__ = "0.1.4"  # set first: modules read it while the package loads
 
 from . import (
     accessor,
+    archive,
     audio,
     captions,
     catalog,

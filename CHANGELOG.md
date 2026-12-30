@@ -6,6 +6,8 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- The archive (`nl.archive`): `restoration` records what was done to an old file and `Manifest.add_restoration` writes it
+  into the manifest; `label` shows a photograph whole with a museum label under it, nothing written over it.
 - `nl.speech.by_script` labels each segment of a mixed transcript by the script it is written in, as the language you
   name for it (Marathi and English by default). It labels; it does not improve recognition.
 - Captions (`nl.captions`): `check` reads a subtitle file against the film (outside it, too fast, lines too long,
