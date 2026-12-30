@@ -23,6 +23,9 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
   what did not match instead of guessing; `nl.multicam([wide, mid, close], sound=)` syncs the angles by sound and
   cuts between them in turn over one continuous, unedited sound, the angles' own sound unused. Not yet: choosing
   angles by what is in them; keeping accompanists in frame by detection (render with fit="contain" for now).
+- Sound cleanup with no model, part of #10: `nl.dsp.denoise(amount_db=12)` and `nl.dsp.wind(hz=120)`, and the
+  named settings "denoise" and "wind". The denoiser measures the sound's own noise floor first (FFmpeg's spectral
+  denoiser removes nothing when told the wrong floor); `nl.dsp.removed` shows what each took away.
 
 ### Fixed
 

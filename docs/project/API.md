@@ -32,7 +32,7 @@ niveuler is at 0.1.4 (*Indo-Gothic*): an alpha. This page says which names are m
 | Models and connectors | `nl.models` (`add`, `ask`, `describe`, `ExperimentalWarning` (0.1.5)), `nl.mcp.connect`, `nl.mcp.add_connector`, the Canva preset | Experimental |
 | Delivery *(new in 0.1.3)* | `Timeline.export`, `Timeline.copy`, `nl.exports`, `nl.sizes`, `nl.size`, safe areas in titles; theme `audio_codec`, `video`, `quality` | Provisional |
 | Looks *(new in 0.1.3)* | `nl.recipes`, theme `recipe=`, `Timeline.grade`, `Timeline.letterbox`, `nl.grade` (`make`, `describe`, `read_cube`, `bars`); `nl.grade.CannotConvertColour` (0.1.5) | Provisional |
-| Voices and effects *(new in 0.1.3)* | `Timeline.narrate`, J and L cuts (`lead=`, `tail=`), `Timeline.sound`, `Timeline.effects`, `Timeline.volume`, `Timeline.room`, `Timeline.repeats`, `Timeline.subtitles_plan`; `nl.dsp` (EQ, compressor, gate, de-esser, delay, reverb, `chain`) | Provisional |
+| Voices and effects *(new in 0.1.3)* | `Timeline.narrate`, J and L cuts (`lead=`, `tail=`), `Timeline.sound`, `Timeline.effects`, `Timeline.volume`, `Timeline.room`, `Timeline.repeats`, `Timeline.subtitles_plan`; `nl.dsp` (EQ, compressor, gate, de-esser, delay, reverb, `chain`; `denoise`, `wind`, `noise_floor_db` in 0.1.5) | Provisional |
 | Spatial sound *(new in 0.1.3)* | `nl.spatial` (`binaural`, `hrirs`, `head_response`, `ambisonics`, `encode`, `decode`, `write_ambix_plan`) | Provisional |
 | Files *(new in 0.1.3)* | `nl.audio` (`read`, `info`, `loudness`, `peak_db`, `write_plan`), `nl.picture.info`, `nl.fonts.google`, `nl.terminal` | Provisional |
 | Editing *(new in 0.1.4)* | `Timeline.split`, `trim`, `move`, `swap`, `insert`, `replace`, `remove`, `nudge`, `Timeline.edits`, `nl.timecode` | Provisional |

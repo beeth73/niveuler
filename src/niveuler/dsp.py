@@ -35,6 +35,7 @@ class Effect:
     name: str
     af: str | None = None                                     # an FFmpeg filter chain, run as one pass
     room: dict | None = field(default=None, compare=False)    # reverb settings, run in numpy
+    adaptive: tuple | None = None                             # ("denoise", dB, extra): set from the sound itself
 
     def __str__(self) -> str:
         return self.name
@@ -102,6 +103,22 @@ def deesser(amount: float = 0.5) -> Effect:
     if not 0 <= amount <= 1:
         raise ValueError("deesser amount must be from 0 to 1")
     return Effect(f"de-esser {amount:g}", af=f"deesser=i={amount}")
+
+
+def denoise(amount_db: float = 12) -> Effect:
+    """Take steady noise down (hiss, hum's broadband part, air conditioning) by `amount_db`, with no model: FFmpeg's
+    spectral denoiser, which learns the noise as it goes (0.1.5). `nl.dsp.removed(x, [denoise()])` shows what it took."""
+    if not 1 <= amount_db <= 40:
+        raise ValueError(f"denoise amount_db must be from 1 to 40, not {amount_db:g}")
+    return Effect(f"denoise {amount_db:g} dB", adaptive=("denoise", float(amount_db), ""))
+
+
+def wind(hz: float = 120) -> Effect:
+    """Take wind and handling rumble out: a steep cut below `hz`, where wind on a microphone lives, then a gentle
+    denoise for the gusts above it (0.1.5). Voices sit above it; a deep voice may want hz=90."""
+    hz = _hz(hz, "wind")
+    return Effect(f"wind cut below {hz:g} Hz", adaptive=("denoise", 8.0, f"highpass=f={hz:g}:poles=2,"
+                                                                          f"highpass=f={hz:g}:poles=2,"))
 
 
 def delay(ms: float = 350, *, feedback: float = 0.35, mix: float = 0.3) -> Effect:
@@ -179,6 +196,8 @@ SETTINGS: dict[str, tuple[str, list[Effect]]] = {
                              [eq(2500, -4, 0.7), eq(400, -1.5, 1.0)]),
     "music bright": ("more air and punch for a song", [high_shelf(10000, 2.5), compressor(-14, ratio=2)]),
     "noise gate": ("quieten hiss and room tone between sounds", [gate(-45)]),
+    "denoise": ("steady hiss and hum taken down 12 dB, with no model", [denoise(12)]),
+    "wind": ("wind and handling rumble cut, gusts softened", [wind(120)]),
     "slapback": ("a single quick echo, as on 1950s records", [delay(110, feedback=0.15, mix=0.3)]),
     "echo": ("repeating echoes", [delay(380, feedback=0.4, mix=0.3)]),
 }
@@ -276,6 +295,24 @@ def _ffmpeg(x: np.ndarray, af: str, sr: int, lay: layouts.Layout) -> np.ndarray:
     return y[: len(x)].copy()
 
 
+def noise_floor_db(x: np.ndarray, sr: int = audio.SR) -> float:
+    """The level of the quietest stretches (the 10th percentile of 50 ms blocks), in dBFS: where steady noise sits."""
+    b = max(1, int(0.05 * sr))
+    n = len(x) // b
+    if not n:
+        return -80.0
+    e = (np.asarray(x[: n * b], np.float64).reshape(n, b, -1) ** 2).mean((1, 2))
+    return float(10 * np.log10(np.percentile(e, 10) + 1e-20))
+
+
+def _adaptive_af(spec: tuple, x: np.ndarray, sr: int) -> str:
+    """FFmpeg's spectral denoiser needs to be told where the noise sits; a floor guessed wrong removes nothing (found
+    testing 0.1.5: told -60 dB, hiss at -34 dB went untouched). So the floor is measured on the sound itself first."""
+    kind, amount, before = spec
+    floor = min(-20.0, max(-80.0, noise_floor_db(x, sr) + 3.0))
+    return f"{before}afftdn=nr={amount:g}:nf={floor:.1f}:nt=w"
+
+
 def apply(x: np.ndarray, effects, sr: int = audio.SR) -> np.ndarray:
     """Run `effects` (an Effect, a setting's name, or a list of either) over audio shaped (samples,) or (samples,
     channels), in order, and return float32 (samples, channels) of the same length. Neighbouring FFmpeg effects
@@ -285,8 +322,15 @@ def apply(x: np.ndarray, effects, sr: int = audio.SR) -> np.ndarray:
         x = x[:, None]
     lay = layouts.detect(x)
     fx = chain(effects)
-    y, run = x, []
+    y = x
+    run: list[str] = []
     for e in fx + [None]:
+        if e is not None and e.adaptive is not None:
+            if run:                                  # measure the sound as it is at this point in the chain
+                y = _ffmpeg(y, ",".join(run), sr, lay)
+                run = []
+            run.append(_adaptive_af(e.adaptive, y, sr))
+            continue
         if e is not None and e.af is not None:
             run.append(e.af)
             continue
