@@ -170,6 +170,25 @@ def stringout(selects: str | os.PathLike[str] | pd.DataFrame, by: str = "file", 
     return tl
 
 
+# ------------------------------------------------------------ openers
+
+def openers(tl: Timeline, shots: Iterable[int]) -> dict[int, Timeline]:
+    """Versions of the cut that each open on another shot, to watch side by side: for every number in `shots`
+    (1 is the first), a copy with that shot moved to the front. The cut itself is not changed, and none is chosen.
+    Cuts that were snapped to the music are not snapped again."""
+    wanted = list(dict.fromkeys(shots))
+    if not 1 <= len(wanted) <= 6:
+        raise ValueError("give 1 to 6 shots to try as openings")
+    bad = [n for n in wanted if isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= len(tl.shots)]
+    if bad:
+        raise ValueError(f"there is no shot {bad[0]}: shots are 1 to {len(tl.shots)}")
+    out = {}
+    for n in wanted:
+        version = tl.copy()
+        out[n] = version if n == 1 else version.move(n, 1)
+    return out
+
+
 # ------------------------------------------------------------ client notes
 
 def _seconds(raw: str) -> float:

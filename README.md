@@ -148,6 +148,9 @@ tl.plan("film-5.1.mp4").apply()
 print(nl.critique.review("film-5.1.mp4"))                # surround checks too: rears out of phase, a silent centre to look at
 ```
 
+The `cinema` theme is 24 fps, but a cut keeps the rate it was made at. To deliver at 24, render `tl.copy(fps=24)` in its
+place; clips shot at another rate then repeat or drop frames.
+
 The [surround guide](https://github.com/beeth73/niveuler/blob/main/docs/howto/surround.md), [narration](https://github.com/beeth73/niveuler/blob/main/docs/howto/narration.md) and [exporting for any screen](https://github.com/beeth73/niveuler/blob/main/docs/howto/export.md) go further.
 
 ## A whole film, step by step: Indo-Gothic

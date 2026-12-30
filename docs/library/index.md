@@ -43,6 +43,7 @@ fonts
 terminal
 captions
 masks
+cuesheet
 ```
 
 ## Sound
@@ -78,6 +79,7 @@ plan
 config
 result
 consent
+vow
 ```
 
 ## Agents, models and other programs
