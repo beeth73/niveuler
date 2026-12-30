@@ -68,6 +68,7 @@ class Manifest(Result):
     altered: list[str] = field(default_factory=list)      # every way the cut changes what was filmed (0.1.4)
     created_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat(timespec="seconds"))
     restorations: list[dict] = field(default_factory=list)  # what was done to old files (nl.archive, 0.1.5)
+    consent: list[dict] = field(default_factory=list)       # who in the cut agreed (nl.consent, 0.1.5)
 
     def add_shot(self, row, *, at_s: float, in_s: float = 0.0, out_s: float | None = None,
                  track: str = "picture", recipe: dict | None = None, note: str = "") -> Shot:
@@ -152,7 +153,8 @@ class Manifest(Result):
                 "shots": [asdict(s) for s in self.shots], "outputs": [asdict(o) for o in self.outputs],
                 **({"accepted": self.accepted} if self.accepted else {}),
                 **({"altered": self.altered} if self.altered else {}),
-                **({"restorations": self.restorations} if self.restorations else {})}
+                **({"restorations": self.restorations} if self.restorations else {}),
+                **({"consent": self.consent} if self.consent else {})}
 
     def save(self, path: str | os.PathLike, *, overwrite: bool = False) -> Path:
         """Write the manifest. Never inside a folder of originals; replaces an earlier manifest, any other
@@ -172,7 +174,8 @@ class Manifest(Result):
                    shots=[Shot(**s) for s in d["shots"]], outputs=[Output(**o) for o in d["outputs"]],
                    accepted=[dict(r) for r in d.get("accepted", []) if isinstance(r, dict)][:500],
                    altered=[str(a)[:300] for a in d.get("altered", []) if isinstance(a, str)][:200],
-                   restorations=[dict(r) for r in d.get("restorations", []) if isinstance(r, dict)][:200])
+                   restorations=[dict(r) for r in d.get("restorations", []) if isinstance(r, dict)][:200],
+                   consent=[dict(r) for r in d.get("consent", []) if isinstance(r, dict)][:500])
 
 
 def diff(a: Manifest, b: Manifest) -> pd.DataFrame:

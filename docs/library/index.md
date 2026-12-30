@@ -76,6 +76,7 @@ critique
 plan
 config
 result
+consent
 ```
 
 ## Agents, models and other programs

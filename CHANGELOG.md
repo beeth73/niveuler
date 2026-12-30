@@ -6,6 +6,8 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- Consent (`nl.consent`): record yes or no per person, with their files; `Register.plan` refuses a cut that uses a file
+  marked no, and `Register.manifest` writes the records into the manifest. Only listed files are checked.
 - The archive (`nl.archive`): `restoration` records what was done to an old file and `Manifest.add_restoration` writes it
   into the manifest; `label` shows a photograph whole with a museum label under it, nothing written over it.
 - `nl.speech.by_script` labels each segment of a mixed transcript by the script it is written in, as the language you

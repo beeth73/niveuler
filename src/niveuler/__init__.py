@@ -23,6 +23,7 @@ from . import (
     captions,
     catalog,
     config,
+    consent,
     critique,
     dsp,
     effects,
