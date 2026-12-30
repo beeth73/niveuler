@@ -28,11 +28,11 @@ Each is held by tests; breaking one is a release blocker, whatever else the chan
 | # | Rule | Held by |
 |---|---|---|
 | 2.1 | Originals are never written: no output inside a scanned or protected folder; protection survives a cache wipe | `test_plan.py` |
-| 2.2 | One lossy encode: intermediates are lossless; the finished file is checked against its plan | `test_theme_quick.py` (pieces equal one graph frame for frame), `verify` tests |
+| 2.2 | One lossy generation: intermediates are lossless and the picture is encoded once; lossy sound may be encoded again from the lossless mix to hold its peaks; the finished file is checked against its plan | `test_theme_quick.py` (pieces equal one graph frame for frame), `verify` tests |
 | 2.3 | FFmpeg reads only local files given to it, with a time limit; no URL, `concat:` or protocol trick | `test_formats.py` |
 | 2.4 | Nothing leaves the machine unless asked: no media to a model without `allow_media=True`; keys only from environment variables, never across hosts or over plain http | `test_models_mcp.py` |
 | 2.5 | Agents read only media folders; tool results mark file text as data and cap it | `test_tools.py` |
-| 2.6 | Colour: sRGB / Rec.709 in, BT.709 tags out, HDR brought to SDR or flagged | `test_formats.py`, `test_critique.py` |
+| 2.6 | Colour: sRGB / Rec.709 in, BT.709 tags out, HDR brought to SDR (FFmpeg 8 or later) or refused | `test_formats.py`, `test_critique.py` |
 | 2.7 | Text is never drawn wrongly: missing fonts or shaping are refused with the fix named | `test_text.py` |
 | 2.8 | Sound meets its loudness target within 1 LU and never exceeds the true-peak ceiling; when material cannot reach the target without passing the ceiling, it stays under the ceiling and a note says so | `test_sound*.py`, `test_theme_quick.py` |
 | 2.9 | Every automatic choice says why (notes on results, plan steps) | review, plus the tool-format tests |

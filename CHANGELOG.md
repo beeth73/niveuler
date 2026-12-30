@@ -47,6 +47,9 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- `niveuler doctor` lists tiled HEIC, as phones write it, on its own (FFmpeg 8.1), no longer reports stabilising or
+  zscale/tonemap, which niveuler does not use, and says HDR clips are refused where FFmpeg cannot convert them. The
+  docs now say exactly what is encoded once: the picture; lossy sound may be encoded again from the lossless mix.
 - Security: saving a contact sheet or a grade preview with `overwrite=True` over a hard link to an original wrote
   through the link and changed the original in its protected folder. Every save now writes a new file and renames
   it into place, which replaces the link (found by the 0.1.5 path tests on the second machine).

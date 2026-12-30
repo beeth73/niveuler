@@ -162,7 +162,6 @@ def _detect() -> list[Tool]:
 
 NEEDED_ENCODERS = {"prores_ks": ".mov masters", "aac": "sound in .mp4", "png": "title cards"}
 NEEDED_FILTERS = {"xfade": "dissolves", "ebur128": "loudness checks", "overlay": "titles", "showinfo": "cut checks"}
-OPTIONAL_FILTERS = {"zscale": "HDR to SDR conversion", "tonemap": "HDR to SDR conversion", "vidstab": "stabilising"}
 
 
 def _ffmpeg_note() -> str:
@@ -173,8 +172,8 @@ def _ffmpeg_note() -> str:
     if v and v < (6, 0):
         notes.append(f"FFmpeg {v[0]}.{v[1]} is old: newer releases fix many file-parsing security bugs; please upgrade")
     if not _ff.scale_converts_colour():
-        notes.append("this FFmpeg's scale cannot convert colour primaries: HDR clips will not be brought to SDR "
-                     "(FFmpeg 8 or later can)")
+        notes.append("this FFmpeg's scale cannot convert colour primaries: HDR and wide-gamut clips are refused "
+                     "(FFmpeg 8 or later converts them)")
     enc, flt = _ff.encoders(), _ff.filters()
     if enc:
         try:
@@ -186,9 +185,6 @@ def _ffmpeg_note() -> str:
         notes += [f"no {n} encoder: {why} will fail" for n, why in NEEDED_ENCODERS.items() if n not in enc]
     if flt:
         notes += [f"no {n} filter: {why} will fail" for n, why in NEEDED_FILTERS.items() if n not in flt]
-        missing = sorted({why for n, why in OPTIONAL_FILTERS.items() if n not in flt})
-        if missing:
-            notes.append("optional, missing: " + ", ".join(missing))
     return "; ".join(notes)
 
 
@@ -214,6 +210,7 @@ def _features() -> list[dict]:
 
     add("cuts, sound and export", ff, no_ffmpeg)
     add("HEIC photos", ff and (not v or v >= (7, 1)), "FFmpeg 7.1 or later" if ff else no_ffmpeg)
+    add("tiled HEIC, as phones write it", ff and (not v or v >= (8, 1)), "FFmpeg 8.1 or later" if ff else no_ffmpeg)
     add("HDR and wide-gamut clips", ff and _ff.scale_converts_colour(), "FFmpeg 8 or later" if ff else no_ffmpeg)
     for feature, names in (("HEVC output", ("libx265",)), ("AV1 output", ("libsvtav1", "libaom-av1")),
                            ("VP9 output", ("libvpx-vp9",)), ("MP3 output", ("libmp3lame",)),

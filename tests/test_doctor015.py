@@ -34,6 +34,7 @@ def test_an_older_ffmpeg_loses_only_the_features_that_need_a_newer_one(monkeypat
     assert got["cuts, sound and export"]["works"] is True
     assert got["HEIC photos"]["works"] is False and "7.1" in got["HEIC photos"]["needs"]
     assert got["HDR and wide-gamut clips"]["works"] is False and "FFmpeg 8" in got["HDR and wide-gamut clips"]["needs"]
+    assert got["tiled HEIC, as phones write it"]["works"] is False
     assert got["MP3 output"]["works"] is False and "libmp3lame" in got["MP3 output"]["needs"]
 
 
