@@ -46,6 +46,7 @@ niveuler is at 0.1.4 (*Indo-Gothic*): an alpha. This page says which names are m
 | Captions *(new in 0.1.5)* | `nl.captions` (`check`, `two_script`, `verses`) | Provisional |
 | Archive *(new in 0.1.5)* | `nl.archive` (`restoration`, `label`), `Manifest.add_restoration` | Provisional |
 | Consent *(new in 0.1.5)* | `nl.consent` (`Register`, `ConsentRefused`) | Provisional |
+| Proposals *(new in 0.1.5)* | `propose_transitions`, `accept_transitions`, `rhymes`, `colour_story` (in `niveuler._proposals` until the `Timeline` methods are added) | Provisional |
 | Command line | `niveuler cut`, `doctor`, `tools`, `mcp`, `protected`, `fonts`, `exports`, `help` | Provisional |
 
 ### What "experimental" means for models and connectors

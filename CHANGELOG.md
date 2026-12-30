@@ -6,6 +6,9 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- Proposals, the minimum viable #12: transitions proposed with a reason for each cut and applied only when accepted;
+  shots that rhyme with one you name (colour mass or edge layout); a colour story strip that names the shot breaking
+  the palette. Not yet: collisions and kuleshov, movement matches, grading along an arc.
 - Consent (`nl.consent`): record yes or no per person, with their files; `Register.plan` refuses a cut that uses a file
   marked no, and `Register.manifest` writes the records into the manifest. Only listed files are checked.
 - The archive (`nl.archive`): `restoration` records what was done to an old file and `Manifest.add_restoration` writes it
