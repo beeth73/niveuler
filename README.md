@@ -30,7 +30,7 @@ Status: alpha (0.1.4, *Indo-Gothic*). Names marked stable in the [public API](ht
 
 ```bash
 pip install niveuler                 # the library and the `niveuler` command
-pip install "niveuler[all]"          # plus progress bars, camera RAW and OpenCV for face scoring
+pip install "niveuler[all]"          # plus progress bars, camera RAW, SOFA files and OpenCV for face scoring
 ```
 
 Or, once the conda-forge package is accepted, with conda, which brings FFmpeg along:
@@ -49,7 +49,7 @@ niveuler needs **FFmpeg** (version 6 or later) for video and sound:
 | Ubuntu, Debian | `sudo apt install ffmpeg` | `sudo apt install libfribidi0` |
 | Windows | `winget install Gyan.FFmpeg` | the FriBiDi library on the PATH (see Pillow's installation notes) |
 
-Without FriBiDi, titles in those scripts are refused rather than drawn wrongly. `niveuler doctor` lists what this machine has and what each missing piece would add. Optional extras: `progress` (tqdm bars), `raw` (camera RAW via LibRaw), `faces` (face-aware shot scoring with OpenCV; it also needs OpenCV's small YuNet face model, downloaded once by hand: `niveuler doctor` says where from and where to put it). Transcripts use [whisper.cpp](https://github.com/ggml-org/whisper.cpp), and light effects use Blender, both found automatically if installed.
+Without FriBiDi, titles in those scripts are refused rather than drawn wrongly. `niveuler doctor` lists what this machine has and what each missing piece would add. Optional extras: `progress` (tqdm bars), `raw` (camera RAW via LibRaw), `sofa` (measured head responses from `.sofa` files, with h5py), `faces` (face-aware shot scoring with OpenCV; it also needs OpenCV's small YuNet face model, downloaded once by hand: `niveuler doctor` says where from and where to put it). Transcripts use [whisper.cpp](https://github.com/ggml-org/whisper.cpp), and light effects use Blender, both found automatically if installed.
 
 ## A first look
 

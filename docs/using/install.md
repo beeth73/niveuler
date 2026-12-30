@@ -6,7 +6,7 @@ niveuler needs Python 3.10 or later.
 
 ```bash
 pip install niveuler                 # the library and the `niveuler` command
-pip install "niveuler[all]"          # plus progress bars, camera RAW and OpenCV for face scoring
+pip install "niveuler[all]"          # plus progress bars, camera RAW, SOFA files and OpenCV for face scoring
 ```
 
 The optional extras, alone or together:
@@ -16,7 +16,8 @@ The optional extras, alone or together:
 | `progress` | progress bars on long scans and renders (tqdm) |
 | `raw` | camera RAW photos, through LibRaw (rawpy) |
 | `faces` | face-aware shot scoring with OpenCV; it also needs OpenCV's small YuNet face model, fetched once by hand (`niveuler doctor` says where from and where to put it) |
-| `all` | all three |
+| `sofa` | measured head responses from `.sofa` files for headphone sound (h5py) |
+| `all` | all four |
 
 ## FFmpeg
 

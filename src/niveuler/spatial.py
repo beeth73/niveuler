@@ -183,7 +183,7 @@ def hrirs(path, *, sr: int = audio.SR, left_positive: bool = False) -> HRIRs:
       files at 0 elevation, or with none, are used. Angles count as niveuler's (negative to the left) unless
       `left_positive=True`, as many measured sets count them.
     - a .sofa file (the AES69 standard most HRIR collections use, SimpleFreeFieldHRIR), read with h5py if it is
-      installed (`pip install h5py`): the measurements nearest the ear's height, SOFA's angles (left positive)
+      installed (`pip install "niveuler[sofa]"`): the measurements nearest the ear's height, SOFA's angles (left positive)
       turned into niveuler's.
 
     Responses are resampled to `sr` when they were measured at another rate."""
@@ -214,8 +214,8 @@ def hrirs(path, *, sr: int = audio.SR, left_positive: bool = False) -> HRIRs:
         try:
             import h5py
         except ImportError:
-            raise ImportError("reading a .sofa file needs h5py (pip install h5py); or export the responses as a "
-                              "folder of WAV files named by angle") from None
+            raise ImportError("reading a .sofa file needs h5py (pip install 'niveuler[sofa]'); or export the responses "
+                              "as a folder of WAV files named by angle") from None
         with h5py.File(src, "r") as h:
             d = h.get("Data.IR")
             if not isinstance(d, h5py.Dataset) or d.ndim != 3 or d.shape[1] != 2:

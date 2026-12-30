@@ -19,6 +19,11 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
   of one request and 50 requests in a batch (`mcp.MAX_REQUEST`, `MAX_BATCH`), answers the rest with an error and
   keeps serving. Before, results were capped but arguments were not (review input).
 
+### Added
+
+- A `sofa` extra: `pip install "niveuler[sofa]"` brings h5py, needed to read `.sofa` head responses. It is part
+  of `all`.
+
 ### Changed
 
 - README: the picture is encoded lossily once; the sound may be encoded again, always from its lossless mix, when
