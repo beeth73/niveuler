@@ -51,6 +51,9 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- `niveuler doctor` ends with a line for each feature: whether it works on this machine, and what it needs if not
+  (`integrations.available().features`).
+- A first-hour page for newcomers: docs/using/first-hour.md.
 - CI runs tests it used to skip: CJK fonts in the fast job, FriBiDi on Windows, h5py, OpenCV and brotli in the `dev`
   extra, and an optional Blender 4.5 job. `NIVEULER_REQUIRE` fails a run whose installs no longer give what it names.
 - A table of the minimum version each feature needs, in docs/using/install.md.

@@ -2,7 +2,7 @@
 # This Source Code Form is subject to the terms of the Mozilla Public
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
-"""The documentation's examples run as written: every ```python block in the tutorial and the how-to guides is
+"""The documentation's examples run as written: every ```python block in the tutorial, the how-to guides and the first-hour page is
 executed, page by page in one namespace, in an empty folder. Blocks meant only to be read (they need your own
 media, a model or a program that may be missing) use MyST's ```{code-block} python instead and are skipped."""
 import contextlib
@@ -16,7 +16,7 @@ import pytest
 from .conftest import needs_ffmpeg
 
 DOCS = Path(__file__).resolve().parents[1] / "docs"
-PAGES = sorted([*DOCS.glob("tutorial/*.md"), *DOCS.glob("howto/*.md")])
+PAGES = sorted([*DOCS.glob("tutorial/*.md"), *DOCS.glob("howto/*.md"), DOCS / "using" / "first-hour.md"])
 BLOCK = re.compile(r"^```python\n(.*?)^```", re.DOTALL | re.MULTILINE)
 
 
