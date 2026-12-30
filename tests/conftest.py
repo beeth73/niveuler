@@ -4,6 +4,7 @@
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 """Test media made on the fly: no real photos or videos in the repo."""
+import importlib
 import os
 import shutil
 import subprocess
@@ -83,6 +84,29 @@ def pytest_sessionstart(session):
     import os
     if os.environ.get("NIVEULER_REQUIRE_FFMPEG") == "1" and not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
         pytest.exit("NIVEULER_REQUIRE_FFMPEG=1 but ffmpeg/ffprobe are not installed", returncode=3)
+    missing = missing_requirements(os.environ.get("NIVEULER_REQUIRE", ""))
+    if missing:
+        pytest.exit(f"NIVEULER_REQUIRE asks for what is not here: {', '.join(missing)}", returncode=3)
+
+
+def _imports(module: str) -> bool:
+    try:
+        importlib.import_module(module)
+    except ImportError:
+        return False
+    return True
+
+
+def missing_requirements(asked: str) -> list[str]:
+    """Which of the comma-separated capabilities in NIVEULER_REQUIRE this machine lacks. CI names what each job
+    installs, so an install that stops working fails the run instead of turning its tests into skips (#22). A name
+    nobody knows counts as missing, so a typing mistake cannot pass."""
+    from niveuler import integrations
+    probes = {"shaping": _can_shape, "heic": _reads_heic,
+              "blender": lambda: integrations.blender_path() is not None,
+              "h5py": lambda: _imports("h5py"), "cv2": lambda: _imports("cv2"), "brotli": lambda: _imports("brotli")}
+    names = [n.strip() for n in asked.split(",") if n.strip()]
+    return [n for n in names if n not in probes or not probes[n]()]
 
 
 def _can_shape():
