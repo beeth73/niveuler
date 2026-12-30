@@ -13,8 +13,11 @@ from __future__ import annotations
 import csv
 import io
 import json
+import os
 import re
+from collections.abc import Callable, Iterable
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
@@ -22,6 +25,9 @@ from . import _probe, config
 from .catalog import sha256
 from .plan import check_write, json_with
 from .result import Result
+
+if TYPE_CHECKING:
+    from .timeline import Timeline
 
 SELECT = ["path", "id", "start", "end", "rating", "tags"]
 KONTE = ["number", "file", "start", "seconds", "koma", "sound", "voice", "hold", "speed", "reverse", "freeze"]
@@ -37,7 +43,7 @@ def _read_csv(path: Path) -> list[list[str]]:
     return [r for r in csv.reader(io.StringIO(text)) if any(c.strip() for c in r)]
 
 
-def _write_csv(path: Path, header: list[str], rows: list[list]) -> None:
+def _write_csv(path: Path, header: list[str], rows: list[list[Any]]) -> None:
     out = io.StringIO()
     w = csv.writer(out, lineterminator="\n")
     w.writerow(header)
@@ -45,7 +51,7 @@ def _write_csv(path: Path, header: list[str], rows: list[list]) -> None:
     config.write_text_atomic(path, out.getvalue())
 
 
-def _number(name: str, raw, lo: float, hi: float, *, lo_open: bool = False) -> float:
+def _number(name: str, raw: Any, lo: float, hi: float, *, lo_open: bool = False) -> float:
     from .timeline import _num
     try:
         value = float(raw)
@@ -56,7 +62,7 @@ def _number(name: str, raw, lo: float, hi: float, *, lo_open: bool = False) -> f
 
 # ------------------------------------------------------------ selects
 
-def _check_select(row: dict, what: str) -> dict:
+def _check_select(row: dict[str, Any], what: str) -> dict[str, Any]:
     from .timeline import MAX_AT
     start = _number(f"{what} start", row.get("start"), 0.0, MAX_AT)
     end = _number(f"{what} end", row.get("end"), start, MAX_AT, lo_open=True)
@@ -73,7 +79,7 @@ def _check_select(row: dict, what: str) -> dict:
             "rating": int(rating), "tags": tags}
 
 
-def load_selects(path) -> pd.DataFrame:
+def load_selects(path: str | os.PathLike[str]) -> pd.DataFrame:
     """The selects in a .csv or .json file that `select` wrote (or you did)."""
     p = Path(path).expanduser()
     if p.suffix.lower() == ".json":
@@ -98,7 +104,8 @@ def _is_selects(p: Path) -> bool:
         return False
 
 
-def select(selects, media, start: float, end: float, *, rating: int = 0, tags=()) -> pd.DataFrame:
+def select(selects: str | os.PathLike[str] | pd.DataFrame | None, media: Any, start: float, end: float, *, rating: int = 0,
+           tags: str | Iterable[str] = ()) -> pd.DataFrame:
     """Mark a range of a file as worth keeping, and return all the selects.
 
     - `selects`: the .csv or .json file to keep them in (made if missing), a table of selects to add to, or None.
@@ -108,14 +115,14 @@ def select(selects, media, start: float, end: float, *, rating: int = 0, tags=()
     - `tags`: words to group by.
 
         >>> select("selects.csv", "interview.mp4", 12.0, 19.5, rating=4, tags=["answer"])"""
-    path = media if isinstance(media, str | Path) else media["path"]
+    path = media if isinstance(media, str | os.PathLike) else media["path"]
     p = Path(path).expanduser()
     if not p.is_file():
         raise FileNotFoundError(f"{p}: no such file")
     row = _check_select({"path": str(p.resolve()), "id": sha256(p), "start": start, "end": end, "rating": rating,
                          "tags": [tags] if isinstance(tags, str) else list(tags)}, "the select")
     target = None
-    if isinstance(selects, str | Path):
+    if isinstance(selects, str | os.PathLike):
         target = Path(selects).expanduser()
         if target.suffix.lower() not in (".csv", ".json"):
             raise ValueError("selects are kept in a .csv or .json file")
@@ -132,12 +139,12 @@ def select(selects, media, start: float, end: float, *, rating: int = 0, tags=()
     return pd.DataFrame(rows, columns=SELECT)
 
 
-def _ordered(rows: list[dict], by: str) -> list[dict]:
+def _ordered(rows: list[dict[str, Any]], by: str) -> list[dict[str, Any]]:
     """The selects in stringout order."""
     first: dict[str, int] = {}
     for i, r in enumerate(rows):
         first.setdefault(r["path"], i)
-    place = {"file": lambda r: (first[r["path"]], r["start"]),
+    place: dict[str, Callable[[dict[str, Any]], Any]] = {"file": lambda r: (first[r["path"]], r["start"]),
              "rating": lambda r: (-r["rating"], first[r["path"]], r["start"]),
              "tag": lambda r: (not r["tags"], r["tags"][:1], first[r["path"]], r["start"])}
     if by not in place:
@@ -145,12 +152,13 @@ def _ordered(rows: list[dict], by: str) -> list[dict]:
     return sorted(rows, key=place[by])
 
 
-def stringout(selects, by: str = "file", *, size: tuple[int, int] = (1920, 1080), fps: float | None = None):
+def stringout(selects: str | os.PathLike[str] | pd.DataFrame, by: str = "file", *, size: tuple[int, int] = (1920, 1080),
+              fps: float | None = None) -> Timeline:
     """A Timeline of the selected ranges end to end, grouped: by "file" (as first selected, then by time), by
     "rating" (best first) or by "tag" (each select once, under its first tag; untagged last). `selects` is the
     file or the table."""
     from .timeline import MAX_SHOTS, Timeline
-    table = load_selects(selects) if isinstance(selects, str | Path) else selects
+    table = load_selects(selects) if isinstance(selects, str | os.PathLike) else selects
     rows = _ordered(table.to_dict("records"), by)
     if not rows:
         raise ValueError("there are no selects")
@@ -176,7 +184,7 @@ def _seconds(raw: str) -> float:
     return _number("time", total, 0.0, MAX_AT)
 
 
-def check_client_notes(raw) -> list[dict]:
+def check_client_notes(raw: object) -> list[dict[str, Any]]:
     """`tl.client_notes` as read from a saved timeline, every field checked."""
     from .timeline import MAX_AT
     if not isinstance(raw, list) or len(raw) > MAX_NOTES:
@@ -199,14 +207,14 @@ class ClientNotes(Result):
 
     kind = "client_notes"
 
-    def __init__(self, notes: list[dict]):
+    def __init__(self, notes: list[dict[str, Any]]):
         self.notes = notes
 
     def table(self) -> pd.DataFrame:
         """One row per note."""
         return pd.DataFrame(self.notes, columns=NOTE)
 
-    def _fields(self) -> dict:
+    def _fields(self) -> dict[str, Any]:
         return {"notes": [dict(r) for r in self.notes],
                 **{s: sum(r["status"] == s for r in self.notes) for s in ("open", "addressed", "declined")}}
 
@@ -219,12 +227,12 @@ class ClientNotes(Result):
                           *rows])
 
 
-def notes_table(tl) -> ClientNotes:
+def notes_table(tl: Any) -> ClientNotes:
     """The client notes kept on the cut."""
     return ClientNotes([dict(r) for r in getattr(tl, "client_notes", [])])
 
 
-def notes_import(tl, csv_path) -> ClientNotes:
+def notes_import(tl: Any, csv_path: str | os.PathLike[str]) -> ClientNotes:
     """Add a client's notes to the cut as open notes, from rows of time,note[,who] (a header row is allowed).
     Times are seconds, m:ss or h:mm:ss into the film. Nothing is added unless every row can be read."""
     p = Path(csv_path).expanduser()
@@ -247,22 +255,23 @@ def notes_import(tl, csv_path) -> ClientNotes:
     return notes_table(tl)
 
 
-def _answer(tl, n: int, status: str, words: str):
+def _answer(tl: Any, n: int, status: str, words: str) -> Timeline:
     have = getattr(tl, "client_notes", [])
     if isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= len(have):
         raise ValueError(f"there is no client note {n}: there are {len(have)}")
     if not isinstance(words, str) or not words.strip() or len(words) > 500:
         raise ValueError("say how or why, in up to 500 characters")
     have[n - 1].update(status=status, answer=words.strip())
-    return tl
+    done: Timeline = tl
+    return done
 
 
-def address(tl, n: int, how: str):
+def address(tl: Timeline, n: int, how: str) -> Timeline:
     """Mark client note `n` as addressed, saying how. Returns the timeline."""
     return _answer(tl, n, "addressed", how)
 
 
-def decline(tl, n: int, why: str):
+def decline(tl: Timeline, n: int, why: str) -> Timeline:
     """Mark client note `n` as declined, saying why. Returns the timeline."""
     return _answer(tl, n, "declined", why)
 
@@ -275,21 +284,21 @@ class Konte(Result):
 
     kind = "konte"
 
-    def __init__(self, rows: list[dict], fps: float):
+    def __init__(self, rows: list[dict[str, Any]], fps: float):
         self.rows, self.fps = rows, fps
 
     def table(self) -> pd.DataFrame:
         """One row per cut."""
         return pd.DataFrame(self.rows, columns=KONTE)
 
-    def save(self, path, *, overwrite: bool = False) -> Path:
+    def save(self, path: str | os.PathLike[str], *, overwrite: bool = False) -> Path:
         """Write the sheet as CSV. Never inside a folder of originals; another file only with overwrite=True."""
         out = check_write(path, overwrite=overwrite)
         _write_csv(out, KONTE, [[("yes" if r[c] else "no") if c in FLAGS else r[c] for c in KONTE]
                                 for r in self.rows])
         return out
 
-    def _fields(self) -> dict:
+    def _fields(self) -> dict[str, Any]:
         return {"fps": self.fps, "rows": [dict(r) for r in self.rows]}
 
     def __str__(self) -> str:
@@ -299,7 +308,7 @@ class Konte(Result):
         return "\n".join([f"konte: {len(rows)} cuts, seconds+koma at {self.fps:g} a second", *rows])
 
 
-def konte(tl) -> Konte:
+def konte(tl: Timeline) -> Konte:
     """The cut's konte. Lengths in seconds+koma are counted from the film's start, so they add up to its frames."""
     base = round(tl.fps)
     rows, t, done = [], 0.0, 0
@@ -325,7 +334,7 @@ def _yes(raw: str, what: str, default: bool) -> bool:
     raise ValueError(f"{what} is yes or no, not {raw!r}")
 
 
-def from_konte(csv_path, size: tuple[int, int], fps: float):
+def from_konte(csv_path: str | os.PathLike[str], size: tuple[int, int], fps: float) -> Timeline:
     """A Timeline from a konte sheet. Needs the columns file and seconds or koma; start, sound, voice and hold are
     optional; speed, reverse and freeze too; rows are cuts in order. Every value is checked as Timeline.load checks it, and every file must exist
     (a relative path is from the sheet's folder). It holds the shots only: no titles, song or dissolves."""

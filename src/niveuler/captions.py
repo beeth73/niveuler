@@ -12,8 +12,11 @@ verses from taps. The words are always the ones you give; nothing here transcrib
 """
 from __future__ import annotations
 
+import os
 import unicodedata
+from collections.abc import Iterable
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
@@ -21,14 +24,17 @@ from . import _probe, text
 from .notes import Note
 from .result import Result
 
+if TYPE_CHECKING:
+    from .timeline import Timeline
+
 EDGE = 0.04        # seconds: about a frame, the slack given to a cue that ends on a cut or with the film
 
 
-def _cues(source) -> pd.DataFrame:
+def _cues(source: Any) -> pd.DataFrame:
     """start_s, end_s, text from an .srt or .vtt file, a transcript, or a table."""
     if isinstance(source, str | Path):
         return text.read_subtitles(source)
-    table = source.segments if hasattr(source, "segments") else source
+    table: pd.DataFrame = source.segments if hasattr(source, "segments") else source
     missing = [c for c in ("start_s", "end_s", "text") if c not in getattr(table, "columns", ())]
     if missing:
         raise ValueError(f"captions are an .srt or .vtt file, a transcript, or a table with start_s, end_s and "
@@ -47,7 +53,7 @@ class CaptionCheck(Result):
 
     kind = "caption_check"
 
-    def __init__(self, cues: int, notes: list[Note], limits: dict):
+    def __init__(self, cues: int, notes: list[Note], limits: dict[str, Any]):
         self.cues, self.notes, self.limits = cues, notes, limits
 
     @property
@@ -55,7 +61,7 @@ class CaptionCheck(Result):
         """True when no cue drew a note."""
         return not self.notes
 
-    def _fields(self) -> dict:
+    def _fields(self) -> dict[str, Any]:
         return {"cues": self.cues, "ok": self.ok, "limits": self.limits, "notes": [n.to_dict() for n in self.notes]}
 
     def __str__(self) -> str:
@@ -64,7 +70,8 @@ class CaptionCheck(Result):
         return "\n".join([head, *(f"  {n}" for n in self.notes[:20]), *more])
 
 
-def check(subtitles, film=None, *, cuts=None, max_cps: float = 17.0, max_line: int = 42, max_lines: int = 2,
+def check(subtitles: Any, film: str | os.PathLike[str] | Timeline | None = None, *,
+          cuts: Iterable[float] | None = None, max_cps: float = 17.0, max_line: int = 42, max_lines: int = 2,
           min_s: float = 1.0) -> CaptionCheck:
     """Check captions against a film and against what a viewer can read.
 
@@ -77,7 +84,7 @@ def check(subtitles, film=None, *, cuts=None, max_cps: float = 17.0, max_line: i
     line, 2 lines, on screen for a second at least."""
     table = _cues(subtitles)
     duration = None
-    if film is not None and hasattr(film, "shots"):
+    if film is not None and not isinstance(film, str | os.PathLike):
         duration, cuts = film.duration, film.cuts() if cuts is None else cuts
     elif film is not None:
         duration = _probe.av_fields(Path(film).expanduser()).get("dur_s")
@@ -89,7 +96,7 @@ def check(subtitles, film=None, *, cuts=None, max_cps: float = 17.0, max_line: i
     for i, (a, b, words) in enumerate(rows, 1):
         where = f"caption {i} at {a:.2f} s"
 
-        def note(kind: str, what: str, cue: int = i, where: str = where, **data) -> None:
+        def note(kind: str, what: str, cue: int = i, where: str = where, **data: Any) -> None:
             notes.append(Note(f"{where}: {what}", f"captions.{kind}", cue=cue, **data))
 
         if b <= a:
@@ -126,7 +133,7 @@ class TwoScript(Result):
     def __init__(self, path: str, cues: int, notes: list[Note]):
         self.path, self.cues, self.notes = path, cues, notes
 
-    def _fields(self) -> dict:
+    def _fields(self) -> dict[str, Any]:
         return {"path": self.path, "cues": self.cues, "notes": [n.to_dict() for n in self.notes]}
 
     def __str__(self) -> str:
@@ -134,14 +141,14 @@ class TwoScript(Result):
                           *(f"  {n}" for n in self.notes[:20])])
 
 
-def two_script(first, second, path, *, overwrite: bool = False) -> TwoScript:
+def two_script(first: Any, second: Any, path: str | os.PathLike[str], *, overwrite: bool = False) -> TwoScript:
     """Write two subtitle tracks of one film as one .srt or .vtt: each cue shows `first`'s line above `second`'s,
     say Marathi above English. A cue of `second` goes with the cue of `first` that is on screen at its middle, and
     takes that cue's times. Each script keeps to one line, so no word or conjunct is broken. A cue with no partner
     is kept alone, with a note. Never inside a folder of originals; an existing file only with overwrite=True."""
     top, under = _cues(first), _cues(second)
 
-    def one_line(words) -> str:
+    def one_line(words: object) -> str:
         return " ".join(str(words).split())
 
     partners: dict[int, list[str]] = {}
@@ -168,7 +175,7 @@ def two_script(first, second, path, *, overwrite: bool = False) -> TwoScript:
     return TwoScript(str(out), len(table), notes)
 
 
-def verses(lines, taps, *, end: float | None = None, hold: float = 4.0) -> pd.DataFrame:
+def verses(lines: str | os.PathLike[str] | Iterable[str], taps: Iterable[float], *, end: float | None = None, hold: float = 4.0) -> pd.DataFrame:
     """Time verses from taps: one tap when each line begins, and the line stays until the next one does.
 
     lines: the verse lines, or a text file with one line each (blank lines are skipped). Your text: a machine
@@ -177,7 +184,7 @@ def verses(lines, taps, *, end: float | None = None, hold: float = 4.0) -> pd.Da
     end:   when the last line ends, if no extra tap says so; otherwise it is held `hold` seconds.
 
     Returns a table for `nl.text.write_subtitles`, or `nl.text.burn_plan`."""
-    if isinstance(lines, str | Path):
+    if isinstance(lines, str | os.PathLike):
         lines = Path(lines).expanduser().read_text(encoding="utf-8-sig").splitlines()
     words = [str(ln).strip() for ln in lines if str(ln).strip()]
     times = [float(t) for t in taps]
