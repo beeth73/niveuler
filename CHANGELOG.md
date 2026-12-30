@@ -51,6 +51,7 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- CI builds the wheel, installs it alone and makes a film with the stable API only (scripts/consumer_test.py).
 - `niveuler doctor` ends with a line for each feature: whether it works on this machine, and what it needs if not
   (`integrations.available().features`).
 - A first-hour page for newcomers: docs/using/first-hour.md.
