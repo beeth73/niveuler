@@ -56,6 +56,7 @@ from . import theme as _theme_module
 from ._performance import takes
 from ._pipeline import load_selects, select, stringout
 from ._sync import multicam, sync
+from ._vow import vow
 from .catalog import scan
 from .examples import example
 from .look import look, strip
@@ -77,4 +78,4 @@ def help(topic=None, *, open: bool = False):  # noqa: A001 - nl.help, as the roa
     from ._help import text
     return text(topic)
 
-__all__ = ["help", "scan", "sync", "multicam", "select", "load_selects", "stringout", "takes", "look", "strip", "Manifest", "title", "subtitle", "light", "example", "set_theme", "recipes", "size", "sizes", "exports", "theme", "Theme", "examples", "quick", "Timeline", "timeline", "terminal", "plan", "tools", "integrations", "speech", "audio", "sound", "sfx", "effects", "fonts", "layouts", "scene", "spatial", "dsp", "grade", "text", "models", "mcp", "config", "catalog", "picture", "critique", "manifest", "scoring", "notes", "timecode", "__version__"]
+__all__ = ["help", "scan", "sync", "multicam", "select", "load_selects", "stringout", "takes", "look", "strip", "Manifest", "title", "subtitle", "light", "example", "set_theme", "recipes", "size", "sizes", "exports", "theme", "Theme", "examples", "quick", "Timeline", "timeline", "terminal", "plan", "tools", "integrations", "speech", "audio", "sound", "sfx", "effects", "fonts", "layouts", "scene", "spatial", "dsp", "grade", "text", "models", "mcp", "config", "catalog", "picture", "critique", "manifest", "scoring", "notes", "timecode", "__version__", "archive", "captions", "consent", "masks", "vow"]

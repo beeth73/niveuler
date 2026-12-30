@@ -143,10 +143,7 @@ SEVERITY = {"layer": "look", "black": "look", "flash": "problem", "freeze": "pro
 # against a stated limit (loudness, peaks, black, frozen or too-short pictures, channel levels, titles touching);
 # "rule" is an editorial rule of thumb a film may break on purpose (jump cuts, repeats, a wall of music, titles over a
 # cut); "model" is a model's opinion. A kind not listed is a rule.
-BASIS = {k: "measured" for k in (
-    "black", "flash", "freeze", "loudness", "peak", "colour", "jump", "silent channel", "phase", "fold-down", "lfe",
-    "fold-down clip", "fold-down peak", "song ends", "titles collide", "title over lettering", "small", "letterbox",
-    "layer")}
+BASIS = dict.fromkeys(("black", "flash", "freeze", "loudness", "peak", "colour", "jump", "silent channel", "phase", "fold-down", "lfe", "fold-down clip", "fold-down peak", "song ends", "titles collide", "title over lettering", "small", "letterbox", "layer"), "measured")
 BASES = ("measured", "rule", "model")
 
 

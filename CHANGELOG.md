@@ -9,6 +9,11 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 - Critic tiers: each review issue rests on a basis, measured (a number from the file against a limit), rule (an
   editorial rule of thumb a film may break on purpose) or model (a model's opinion): `review.by_basis`, shown in the
   printed review and in its JSON; the issues table keeps its columns.
+- A vow (`nl.vow`), the minimum viable first half of #9: rules such as "no dissolves" or "no shot under 4 s", saved
+  and shared, and each reported kept or broken with your reason. Not yet: binding builders and agents, or the manifest.
+- `nl.archive.by_year` (#19): photographs in order of the year in your captions, else the camera date.
+- Openers (#17): copies of a cut that each open on another shot, to compare.
+- The README says how to deliver the cinema theme's 24 fps (#6).
 - Masks without a model (`nl.masks`), the minimum viable #18: soft shapes, luma and colour keys, cut-outs to use
   as layers, and the positions of a multiplane parallax move. Not yet: moving masks on video, selective grade,
   depth and subject models.

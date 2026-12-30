@@ -14,12 +14,15 @@ label beside it and nothing written over it.
 from __future__ import annotations
 
 import os
+import re
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
+import pandas as pd
 from PIL import Image, ImageOps
 
-from . import _color, _decode, text
+from . import _color, _decode, _probe, text
 from .catalog import sha256
 from .result import Result
 
@@ -47,6 +50,38 @@ class Restoration(Result):
     def __str__(self) -> str:
         return "\n".join([f"{Path(self.restored['path']).name} restored from {Path(self.original['path']).name}:",
                           *(f"  {d}" for d in self.done)])
+
+
+def by_year(photos: Iterable[str | os.PathLike[str]],
+            captions: Mapping[str, str] | None = None) -> pd.DataFrame:
+    """Photographs in the order of their years, for material with no camera date.
+
+    - `captions`: your captions, by file name or full path. The first year in a caption (1800 to 2099) dates the
+      picture, ahead of the file's own date, since a scan is dated when it was scanned.
+    - Without a year in the caption, the camera date is used, if there is one.
+
+    Returns path, year and dated_by ("caption", "camera" or empty), oldest first; undated pictures come last, in the
+    order given. Nothing in any file is changed."""
+    said = captions or {}
+    rows: list[dict[str, Any]] = []
+    for item in photos:
+        p = Path(item).expanduser()
+        if not p.is_file():
+            raise FileNotFoundError(f"{p}: no such photograph")
+        year, how = None, ""
+        found = re.search(r"(?<!\d)(1[89]\d\d|20\d\d)(?!\d)", said.get(str(item)) or said.get(p.name) or "")
+        if found:
+            year, how = int(found[1]), "caption"
+        else:
+            try:
+                taken = str(_probe.photo_fields(p).get("taken_at") or "")
+            except Exception:  # a file that cannot be read is undated, not a reason to stop
+                taken = ""
+            if taken[:4].isdigit():
+                year, how = int(taken[:4]), "camera"
+        rows.append({"path": str(p), "year": year, "dated_by": how})
+    rows.sort(key=lambda r: (r["year"] is None, r["year"] or 0))
+    return pd.DataFrame(rows, columns=["path", "year", "dated_by"]).astype({"year": "Int64"})
 
 
 def restoration(original: str | os.PathLike[str], restored: str | os.PathLike[str], *done: object) -> Restoration:
