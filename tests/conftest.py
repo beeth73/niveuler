@@ -204,3 +204,22 @@ def media(tmp_path):
                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", str(d / "trip" / "clip.mp4"))
         ffmpeg("-f", "lavfi", "-i", "sine=frequency=220:duration=1", "-ar", "48000", str(d / "tone.wav"))
     return d
+
+
+def too_many_skips(skipped: int, limit: str | None) -> str:
+    """Why a run skipped more tests than NIVEULER_MAX_SKIPS allows, or "" (0.1.5, #22): a quietly growing skip
+    count is an install that stopped working, so CI names the limit and fails instead of passing on less."""
+    if not limit:
+        return ""
+    n = int(limit)
+    return f"{skipped} tests skipped, over NIVEULER_MAX_SKIPS={n}: see the skip reasons (-ra)" if skipped > n else ""
+
+
+def pytest_sessionfinish(session, exitstatus):
+    tr = session.config.pluginmanager.get_plugin("terminalreporter")
+    if tr is None or hasattr(session.config, "workerinput"):     # xdist workers: the controller counts
+        return
+    why = too_many_skips(len(tr.stats.get("skipped", [])), os.environ.get("NIVEULER_MAX_SKIPS"))
+    if why and session.exitstatus == 0:
+        tr.write_line(why, red=True)
+        session.exitstatus = 1

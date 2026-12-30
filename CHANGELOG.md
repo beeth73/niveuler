@@ -6,6 +6,8 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- CI fails on a rising skip count (#22): `NIVEULER_MAX_SKIPS` makes a run with more skipped tests than the limit fail,
+  naming it; the fast Linux job sets 15 until the first dev-ci run measures what Linux skips.
 - Turnovers and delivery, part of #17: `tl.textless()` (the cut with no titles or captions), `tl.stems_plan(folder,
   mne=True)` (music and effects, everything but dialogue, in one file), and `tl.deliver(folder)`, one plan writing the
   film, its textless version and `qc.json`, the review of the finished film with each issue's basis. Not yet: slate,
