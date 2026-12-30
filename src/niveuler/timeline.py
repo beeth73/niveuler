@@ -1815,8 +1815,8 @@ class Timeline(Result):
 
     @classmethod
     def from_otio(cls, path, *, size=None, fps: float | None = None, from_agent: bool = False) -> Timeline:
-        """Read a cut from OpenTimelineIO (.otio), as DaVinci Resolve, Premiere and Avid write it, or niveuler's own
-        `to_otio` (0.1.4). V1's clips become the shots, its dissolves the cut's dissolves, the first audio track's
+        """Read a cut from OpenTimelineIO (.otio), the format editors such as DaVinci Resolve export, or niveuler's own
+        `to_otio` (0.1.4; tested on files niveuler writes and on the OTIO format itself, not on an editor's export). V1's clips become the shots, its dissolves the cut's dissolves, the first audio track's
         one clip the song, and niveuler's own title tracks its titles. A sound clip in sync with a shot is that
         shot's own sound, and where it starts before or runs past the picture becomes a J or L cut. niveuler's own
         markers bring their sound effects and narration back at the markers' times. A cut that comes back unchanged
@@ -1832,11 +1832,12 @@ class Timeline(Result):
         return _otio.read(cls, path, size=size, fps=fps, from_agent=from_agent)
 
     def to_otio(self, path, *, name: str = "niveuler cut", overwrite: bool = False, handles: int = 0) -> Path:
-        """Write the cut as an OpenTimelineIO file (.otio) for DaVinci Resolve and other editors (see _otio).
+        """Write the cut as an OpenTimelineIO file (.otio), a format editors such as DaVinci Resolve read (see _otio;
+        tested by writing and reading it back, not by importing it into an editor).
         Same rules as save(): never among originals; replaces an earlier .otio, other files only with overwrite.
         Shots, layers, titles, songs and the shots' own sound with their J and L cuts are carried; sound effects
         and narration are timeline markers. OTIO carries no colour: a grade on the cut is written beside it as a
-        .cube of the same name (load it on the timeline's node in Resolve), and shots' own LUTs are listed in the
+        .cube of the same name (for a colour node in an editor that loads .cube LUTs), and shots' own LUTs are listed in the
         notes. `handles` (frames) goes into each clip's metadata, leaving the cut's timing alone (see _otio)."""
         from . import _otio
         return _otio.to_otio(self, path, name=name, overwrite=overwrite, handles=handles)

@@ -6,6 +6,9 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- Critic tiers: each review issue rests on a basis, measured (a number from the file against a limit), rule (an
+  editorial rule of thumb a film may break on purpose) or model (a model's opinion): `review.by_basis`, shown in the
+  printed review and in its JSON; the issues table keeps its columns.
 - Masks without a model (`nl.masks`), the minimum viable #18: soft shapes, luma and colour keys, cut-outs to use
   as layers, and the positions of a multiplane parallax move. Not yet: moving masks on video, selective grade,
   depth and subject models.
@@ -69,6 +72,12 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- A timed-out or interrupted FFmpeg run now ends what FFmpeg started too: each run is its own process group and the
+  group is killed (`taskkill /T` on Windows); before, only FFmpeg itself was killed. Found by the new MCP boundary
+  tests (`tests/test_mcp_boundary015.py`: paths, symlinks, timeline paths, process trees, prompt injection in file
+  names, speech and metadata).
+- The OTIO docstrings and the agent tool `propose_cut` no longer say a cut "opens in DaVinci Resolve": the files are
+  tested by writing and reading back, not inside an editor.
 - The documentation claims only what is tested: no editor import has been tried, `.otio` needs no extra package, the
   effect check samples frames, and the agent has eleven tools.
 - `niveuler doctor` lists tiled HEIC, as phones write it, on its own (FFmpeg 8.1), no longer reports stabilising or

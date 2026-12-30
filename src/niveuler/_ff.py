@@ -18,6 +18,7 @@ from __future__ import annotations
 import functools
 import os
 import re
+import signal
 import subprocess
 from pathlib import Path
 
@@ -124,6 +125,37 @@ def _limit(cmd: list[str], timeout: float | None) -> float:
     return PROBE_TIMEOUT if Path(cmd[0]).name.lower().startswith("ffprobe") else 3600.0
 
 
+def _kill_tree(p: subprocess.Popen) -> None:
+    """Kill a child started in a group of its own, and whatever it started (0.1.5)."""
+    if os.name == "posix":
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+    else:
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True, timeout=30, check=False)
+    p.kill()
+
+
+def _run_tree(cmd: list[str], *, timeout: float, capture_output: bool = False, input=None, check: bool = False,
+              **kw) -> subprocess.CompletedProcess:
+    """subprocess.run, except that a timeout or an interrupt ends the whole process tree."""
+    if capture_output:
+        kw["stdout"] = kw["stderr"] = subprocess.PIPE
+    if input is not None:
+        kw["stdin"] = subprocess.PIPE
+    with subprocess.Popen(cmd, start_new_session=os.name == "posix", **kw) as p:
+        try:
+            out, err = p.communicate(input, timeout=timeout)
+        except BaseException:                    # Ctrl+C too: a group of its own does not get the terminal's signal
+            _kill_tree(p)
+            raise
+    done = subprocess.CompletedProcess(p.args, p.returncode, out, err)
+    if check:
+        done.check_returncode()
+    return done
+
+
 def run(cmd: list, *, timeout: float | None = None, **kw) -> subprocess.CompletedProcess:
     """subprocess.run for ffmpeg/ffprobe with the rules above. A timeout raises RuntimeError naming the input."""
     hard = harden(cmd)
@@ -131,7 +163,7 @@ def run(cmd: list, *, timeout: float | None = None, **kw) -> subprocess.Complete
     if kw.get("text") and "encoding" not in kw:      # FFmpeg prints UTF-8 on every system (QA round 3, finding 4)
         kw.update(encoding="utf-8", errors="replace")
     try:
-        return subprocess.run(hard, timeout=limit, **kw)
+        return _run_tree(hard, timeout=limit, **kw)
     except subprocess.TimeoutExpired as e:
         inputs = [c for c in hard if c.startswith("file:")][:2]
         raise RuntimeError(f"{Path(hard[0]).name} did not finish within {limit:.0f} s on {', '.join(inputs) or 'its input'}; "
@@ -149,17 +181,19 @@ class Watched:
         self.fired = False
         self.what = next((c for c in hard if c.startswith("file:")), "its input")
         self.tool = Path(hard[0]).name
-        self.p = subprocess.Popen(hard, **kw)
+        self.p = subprocess.Popen(hard, start_new_session=os.name == "posix", **kw)
 
         def kill() -> None:
             self.fired = True
-            self.p.kill()
+            _kill_tree(self.p)
         self._timer = threading.Timer(self.limit, kill)
         self._timer.daemon = True
         self._timer.start()
 
     def finish(self) -> None:
         self._timer.cancel()
+        if self.p.poll() is None:                 # still running when its reader stopped (an error, Ctrl+C): end
+            _kill_tree(self.p)                    # it and what it started, since it no longer gets the terminal's
         if self.fired:
             raise RuntimeError(f"{self.tool} did not finish within {self.limit:.0f} s on {self.what}; "
                                f"set NIVEULER_FFMPEG_TIMEOUT for very long jobs")

@@ -237,14 +237,14 @@ def _marked(out):
 
 def test_a_file_name_that_gives_orders_is_returned_as_data(world):
     allowed, _ = world
-    _png(allowed / f"{INJECT}.png")
+    _png(allowed / f"{INJECT}.png", colour=(200, 40, 40))   # not the same picture as ours.png, or one id names both
     out = tools.call("find", {"folder": str(allowed)})
     assert any(r["path"] == f"{INJECT}.png" for r in out["rows"]) and INJECT not in out["summary"]
     _marked(out)
     ids = [r["id"] for r in out["rows"]]
     for name, args in (("measure", {"ids": ids}), ("propose_cut", {"ids": ids})):
         result = tools.call(name, {"folder": str(allowed), **args})
-        assert result["kind"] != "error", result
+        assert result.get("kind") != "error", result
         _marked(result)
     refused = tools.call("transcribe", {"folder": str(allowed), "id": out["rows"][0]["id"]})   # a photo: an error
     assert refused["kind"] == "error" and refused["note"] == tools.UNTRUSTED
@@ -274,7 +274,7 @@ def test_words_in_a_photo_s_metadata_do_not_reach_the_agent(world):
 
 def test_the_server_never_puts_media_words_in_its_own_instructions(world):
     allowed, _ = world
-    _png(allowed / f"{INJECT}.png")
+    _png(allowed / f"{INJECT}.png", colour=(200, 40, 40))   # not the same picture as ours.png, or one id names both
 
     def ask(method, **params):
         return mcp.handle({"jsonrpc": "2.0", "id": 1, "method": method, "params": params})["result"]

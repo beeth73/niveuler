@@ -303,7 +303,8 @@ def propose_cut(folder: str, ids: list, song: str = "", song_start: float = 0.0,
 
     Use when: you are asked to make or suggest a cut; this writes no media. Show the person the timeline and
     review, change it if asked, and hand back the timeline JSON: `nl.Timeline.load(json, from_agent=True).plan(path).apply()`
-    renders it, and `to_otio` opens it in DaVinci Resolve.
+    renders it, and `to_otio` writes it as OpenTimelineIO for editors such as DaVinci Resolve (not tried inside an
+    editor).
 
     Args:
         folder: the media folder (only read).
