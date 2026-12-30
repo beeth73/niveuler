@@ -1366,6 +1366,38 @@ class Timeline(Result):
         from . import _pipeline
         return _pipeline.from_konte(csv_path, size, fps)
 
+    def book(self, shot: int, levels, *, shift=(60, 0), on: int = 1) -> Timeline:
+        """A parallax move over a still, like a pop-up book (0.1.5): `levels` are [(png, depth), ...], cut from one
+        picture with `nl.masks.apply(...).save(...)` (the farthest usually the whole photo), depth 1 nearest. Each
+        level becomes a layer over shot `shot`, moving `shift` pixels (as seen at depth 1), nearer levels further;
+        `on` > 1 moves on twos or threes. All levels are added or none. The layers do not follow a later edit that
+        moves the shot: build the book last. Where a cut-out slides over the photo it was cut from, a second copy
+        of it shows behind; a note says how far."""
+        from PIL import Image
+
+        from . import _layers, masks
+        from ._holds import _shot
+        s = _shot(self, shot)
+        paths = [Path(p).expanduser() for p, _ in levels]
+        if len(self.layers) + len(paths) > _layers.MAX_LAYERS:
+            raise ValueError(f"the book needs {len(paths)} layers and the cut has room for "
+                             f"{_layers.MAX_LAYERS - len(self.layers)} (at most {_layers.MAX_LAYERS})")
+        pics = []
+        for p in paths:
+            with Image.open(p) as im:
+                pics.append(im.copy())
+        plan = masks.multiplane([(im, d) for im, (_, d) in zip(pics, levels)], self.size, shift)
+        at = sum(x.seconds for x in self.shots[: shot - 1])
+        for e in plan:
+            self.layer(str(paths[e["layer"]]), at=at, seconds=s.seconds, x=([0, s.seconds], list(e["x"])),
+                       y=([0, s.seconds], list(e["y"])), scale=e["scale"], steps=on, ease="in out",
+                       name=f"book {e['depth']:g}")
+        ghost = max((e["uncovers"] for e in plan), default=0)
+        if ghost > 4:
+            self._note(f"the book over shot {shot}: a cut-out slides {ghost:.0f} px over the picture behind it; where "
+                       f"that is the photo it was cut from, a second copy shows (fill the hole behind it to hide it)")
+        return self
+
     def integrity(self, transcripts):
         """For each performer, what the cut did to their performance: lines cut inside, pauses shortened, takes
         joined mid-line, lines left out (0.1.5). `transcripts` maps each voice clip to its transcript."""

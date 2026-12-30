@@ -6,6 +6,11 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- Masks without a model (`nl.masks`), the minimum viable #18: soft shapes, luma and colour keys, cut-outs to use
+  as layers, and the positions of a multiplane parallax move. Not yet: moving masks on video, selective grade,
+  depth and subject models.
+  `tl.book(shot, [(png, depth), ...], shift=, on=)` lays the levels as layers over a shot for a parallax move,
+  all or none, with a note when a cut-out slides over the photo it was cut from.
 - Performance, the minimum viable #16: takes side by side, each script line beside what every take said, with no best
   take chosen; a report of lines cut inside, pauses shortened, lines left out and takes joined mid-line; repeats of a
   voice found as renditions (`nl.takes`, `tl.integrity`, `tl.renditions`); the review no longer flags a rendition, or
