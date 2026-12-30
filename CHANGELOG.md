@@ -4,6 +4,15 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+### Added
+
+- Holds and rhythm, the minimum viable #11: `tl.hold(shot, koma=48 | seconds= | until="spent", why=)` declares a
+  hold (ma) the critic leaves alone, kept on the shot (`Shot.hold`) and saved; `until="spent"` holds a clip until
+  its movement and sound die down; `tl.breathe()` does that for every clip; `tl.reveal(shot)` quickens the shots
+  before a reveal and holds it, keeping the film's length; `tl.rhythm()` gives shot lengths beside the song's
+  energy as a table; `tl.intensity([times, values])` lengthens and quickens shots along a drawn curve and says
+  where the footage cannot reach it. Not yet: the curve moving music level, silences and colour; rhythm per act.
+
 ### Fixed
 
 - Security: saving a contact sheet or a grade preview with `overwrite=True` over a hard link to an original wrote
@@ -24,8 +33,8 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 - Experimental parts now say so when used: a cloud endpoint for `nl.models` or sound generation, and
   `nl.mcp.connect`, each give one `nl.models.ExperimentalWarning` a session. Endpoints on this machine stay quiet.
   Models and connectors are frozen (no new features) until tested against a real service (second outside review).
-- CI runs on pushes to main and to `dev-ci`, the branch where the development branches are merged and checked
-  before a pull request to main, and on pull requests; not on every push to a development branch.
+- CI runs on pushes to main and on pull requests, not on every push to a development branch; `dev-ci`, where
+  the development branches are merged before a pull request to main, gets CI back when the work is stable.
 
 ### Added
 

@@ -1,11 +1,11 @@
 # Tests on Linux, macOS and Windows with FFmpeg installed; a missing FFmpeg fails the run (critique P4, Q2).
 name: ci
 on:
-  # main, dev-ci and every pull request (0.1.5). dev-ci exists only to run CI on merged work: dev-mac and dev-lenovo
-  # are merged into it, and only a green dev-ci gets a pull request to main, so main always passes. The device
-  # branches are pushed every few minutes as a crash backup, checked on their machine, with no CI.
+  # main and every pull request (0.1.5). The development branches (dev-mac, dev-lenovo, dev-ci) are pushed often as
+  # a crash backup and checked on the Mac, with no CI; dev-ci is added back here when the work is stable enough to
+  # inspect, and only a green dev-ci gets a pull request to main, so main always passes.
   push:
-    branches: [main, dev-ci]
+    branches: [main]
   pull_request:
 permissions:
   contents: read

@@ -73,6 +73,8 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
         s.tail = _num(f"shot {i} tail", s.tail, 0.0, 30.0)
         if not isinstance(s.id, str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", s.id):
             raise ValueError(f"shot {i}: id must be 1 to 64 letters, digits, dots, dashes or underscores")
+        if not isinstance(s.hold, str) or len(s.hold) > 500:
+            raise ValueError(f"shot {i}: hold is the reason for a hold, text of at most 500 characters")
         if s.lut is not None:
             from . import grade
             if not isinstance(s.lut, str):

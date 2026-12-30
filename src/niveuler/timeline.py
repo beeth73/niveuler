@@ -51,6 +51,7 @@ class Shot:
     lead: float = 0.0           # seconds its sound starts before its picture: a J cut (0.1.3)
     tail: float = 0.0           # seconds its sound runs on under the next shot: an L cut (0.1.3)
     id: str = ""                # stable through edits, so tl.diff can say what moved (0.1.4); made when empty
+    hold: str = ""              # a declared hold and why (tl.hold, tl.reveal; 0.1.5): the critic leaves it alone
 
     def __post_init__(self):
         if not self.id:
@@ -758,6 +759,43 @@ class Timeline(Result):
             s.seconds = round(want, 3)
             t += s.seconds
         return self
+
+    def hold(self, shot: int, *, koma: int | None = None, seconds: float | None = None, until: str | None = None,
+             why: str | None = None) -> Timeline:
+        """Declare a hold (ma, 0.1.5): shot `shot` (1 = the first) runs `koma` frames, `seconds`, or `until="spent"`,
+        until its movement and sound die down. The critic then leaves a frozen picture inside it alone, and `why`
+        (or a plain description) is kept with the shot and saved.
+
+            >>> tl.hold(3, koma=48)                    # two seconds at 24 fps, on purpose
+            >>> tl.hold(5, until="spent")"""
+        from . import _holds
+        return _holds.hold(self, shot, koma=koma, seconds=seconds, until=until, why=why)
+
+    def breathe(self) -> Timeline:
+        """Hold every clip until its movement and sound are spent (stills and declared holds keep their length)."""
+        from . import _holds
+        return _holds.breathe(self)
+
+    def reveal(self, shot: int, *, before: int = 2, quicken: float = 0.6, why: str | None = None) -> Timeline:
+        """A page turn: the `before` shots ahead of shot `shot` quicken (to `quicken` of their length) and the reveal
+        holds for the time saved, so the film keeps its length."""
+        from . import _holds
+        return _holds.reveal(self, shot, before=before, quicken=quicken, why=why)
+
+    def rhythm(self):
+        """The cut's rhythm as a table: each shot's start and length beside the song's energy there (0 to 1), and
+        whether it is a declared hold. Needs a song."""
+        from . import _holds
+        return _holds.rhythm(self)
+
+    def intensity(self, curve, *, calm: float = 1.6, tense: float = 0.5) -> Timeline:
+        """Follow a drawn intensity curve, `[times, values]` with values from 0 (calm) to 1 (tense): shots lengthen
+        where it is calm (up to `calm` times) and quicken where it is tense (down to `tense` times). Declared holds
+        stay. A note says where a clip is too short to hold as the curve asks. (Shot lengths only, for now.)
+
+            >>> tl.intensity([[0, 30, 60], [0.2, 0.9, 0.1]])"""
+        from . import _holds
+        return _holds.intensity(self, curve, calm=calm, tense=tense)
 
     def best_moments(self, *, faces: bool = False) -> Timeline:
         """Start each clip at its best stretch for its length (nl.scoring: sharp, well exposed, steady,

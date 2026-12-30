@@ -65,9 +65,13 @@ def _held(tl, iss):
     Both reviews use it: the timeline's before rendering and the film's after (the first had ignored it)."""
     from . import notes as notes_mod
     held, keep = [], []
+    starts = [0.0] + tl.cuts()
+    holds = [(starts[i], starts[i] + s.seconds, s.hold) for i, s in enumerate(tl.shots) if s.hold]
     for row in iss.itertuples(index=False):
         kind = notes_mod.review_kind(row.kind)
         why = next((a["why"] for a in tl.accepted if notes_mod.accepts(a, notes_mod.Note(row.detail, kind))), None)
+        if why is None and str(row.kind) in ("freeze", "frozen"):     # a declared hold is ma, not a fault (0.1.5)
+            why = next((h for a, b, h in holds if a - 0.25 <= row.start_s and row.end_s <= b + 0.25), None)
         keep.append(why is None)
         if why is not None:
             held.append({"kind": kind, "words": row.detail, "at_s": float(row.start_s), "why": why})
