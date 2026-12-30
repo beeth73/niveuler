@@ -91,8 +91,8 @@ An agent is treated as a careful but untrusted caller. It can look at media and 
 
 ```mermaid
 flowchart LR
-    A["AI agent"] -->|"JSON-RPC over stdio"| M["MCP server<br/>malformed messages get errors"]
-    M --> C["tools.call<br/>arguments checked against the schema"]
+    A["AI agent"] -->|"JSON-RPC over stdio"| M["MCP server<br/>malformed, oversized (8 MB) or huge<br/>batches (50+) get errors"]
+    M --> C["tools.call<br/>arguments checked against the schema<br/>and sized: lists, strings, depth, 4 MB"]
     C --> F{"inside the agent folders?<br/>Movies, Videos, Pictures, Music<br/>(or nl.config.set_media_roots)"}
     F -->|"no"| E["error result, cleaned and capped"]
     F -->|"yes"| T["find, look, measure, drift, review,<br/>verify, transcribe, song, propose_cut"]
@@ -102,6 +102,7 @@ flowchart LR
 ```
 
 - File names, transcripts and tags come from media. An agent could be tricked by them (prompt injection), so every result says they are data, and long or invisible text is removed or cut short (S5, D47, D49).
+- What an agent sends is bounded before any work starts: lists of at most 2,000 entries, strings of at most 8,192 characters, 12 levels of nesting, 4 MB in all, and `limit` at most 500 (`find`) or 200 (`look`). A request over a limit is an error the agent can correct, never a crash (0.1.5). There is no time limit on a call yet: a long transcription runs to the end.
 - The agent folders never include where the server was started, a whole disk, `~/Library`, or hidden folders (S4, D49).
 - Programs niveuler starts for MCP connectors get only the environment they need, never your API keys (D49).
 

@@ -38,6 +38,8 @@ from . import __version__, _net, config, tools
 
 PROTOCOL = "2025-06-18"
 MAX_REPLY = 32 * 1024 * 1024   # bytes in one reply from a connector (review finding 16)
+MAX_REQUEST = 8 * 1024 * 1024  # characters in one request to niveuler's own server (0.1.5): read no further
+MAX_BATCH = 50                 # requests in one JSON-RPC batch (0.1.5)
 SUPPORTED = {"2024-11-05", "2025-03-26", "2025-06-18"}
 
 PRESETS = {
@@ -139,18 +141,31 @@ def _dispatch(mid, method: str, params: dict) -> dict:
 def serve(stdin=None, stdout=None) -> None:
     """Run the stdio server until stdin closes. Logs go to stderr; stdout carries only protocol messages."""
     stdin, stdout = stdin or sys.stdin, stdout or sys.stdout
-    for line in stdin:
+    while True:
+        line = stdin.readline(MAX_REQUEST + 1)       # never more than the limit in memory at once
+        if not line:
+            break
+        if len(line) > MAX_REQUEST:
+            while line and not line.endswith("\n"):   # skip the rest of the oversized request
+                line = stdin.readline(1 << 20)
+            out: object = _error(None, -32600, f"invalid request: too large (over {MAX_REQUEST:,} characters)")
+            stdout.write(json.dumps(out) + "\n")
+            stdout.flush()
+            continue
         line = line.strip()
         if not line:
             continue
         try:
             msg = json.loads(line)
         except (json.JSONDecodeError, RecursionError):
-            out: object = _error(None, -32700, "parse error")
+            out = _error(None, -32700, "parse error")
         else:
             if isinstance(msg, list):
                 if not msg:
                     out = _error(None, -32600, "invalid request: empty batch")
+                elif len(msg) > MAX_BATCH:
+                    out = _error(None, -32600, f"invalid request: a batch may hold at most {MAX_BATCH} requests, "
+                                               f"not {len(msg)}")
                 else:
                     replies = [r for r in (handle(m) for m in msg) if r is not None]
                     out = replies or None

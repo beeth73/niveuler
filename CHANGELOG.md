@@ -13,6 +13,11 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 - A `with nl.theme(...)` block now belongs to the thread or asyncio task that opened it. Before, the theme was
   one process global, so a block in one thread changed the frame, frame rate and loudness of a render in another.
   `set_theme` outside a block still sets the style for the whole session (third-party audit).
+- What an agent sends is now bounded before any work starts: `limit` at most 500 (`find`) or 200 (`look`), lists
+  at most 2,000 entries, strings at most 8,192 characters, 12 levels of nesting and 4 MB of arguments in all
+  (`tools.MAX_IDS`, `MAX_ARG_TEXT`, `MAX_DEPTH`, `MAX_ARGS_BYTES`, `MAX_SHEET`). The MCP server reads at most 8 MB
+  of one request and 50 requests in a batch (`mcp.MAX_REQUEST`, `MAX_BATCH`), answers the rest with an error and
+  keeps serving. Before, results were capped but arguments were not (review input).
 
 ### Changed
 

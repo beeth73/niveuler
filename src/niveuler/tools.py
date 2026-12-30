@@ -53,6 +53,12 @@ MAX_SHOT_S = 600.0     # longest shot a tool may propose, in seconds
 MAX_TEXT = 2000        # characters in any one string of a result (a transcript, a tag, a caption)
 MAX_ITEMS = 500        # entries in any one list of a result
 MAX_RESULT = 200_000   # characters in the whole result, as JSON
+# what an agent may send (0.1.5): before, only results were capped, so one call could ask for a million thumbnails
+MAX_IDS = 2000         # entries in any one list of arguments (a timeline holds at most this many shots)
+MAX_ARG_TEXT = 8192    # characters in any one string of arguments (a path, a title, a filter)
+MAX_DEPTH = 12         # lists and objects inside each other (a timeline needs about five)
+MAX_ARGS_BYTES = 4_000_000   # the whole call's arguments, as JSON
+MAX_SHEET = 200        # thumbnails on one `look` contact sheet
 
 
 def _clip(v, notes: list):
@@ -588,9 +594,28 @@ def describe() -> list[dict]:
     return out
 
 
+def _check_size(args: dict) -> None:
+    """Refuse arguments too big or too deep to be a real request, before any tool runs (0.1.5)."""
+    stack = [(k, v, 1) for k, v in args.items()]
+    while stack:                                 # no recursion: a deep value cannot overflow the stack
+        key, v, depth = stack.pop()
+        if depth > MAX_DEPTH:
+            raise ToolError(f"{key} is nested more than {MAX_DEPTH} levels deep")
+        if isinstance(v, str) and len(v) > MAX_ARG_TEXT:
+            raise ToolError(f"{key} is {len(v):,} characters; a string may have at most {MAX_ARG_TEXT:,}")
+        if isinstance(v, (list, dict)):
+            if len(v) > MAX_IDS:
+                raise ToolError(f"{key} has {len(v):,} entries; a list or object may have at most {MAX_IDS:,}")
+            stack += [(key, x, depth + 1) for x in (v.values() if isinstance(v, dict) else v)]
+    size = len(json.dumps(args, default=str))
+    if size > MAX_ARGS_BYTES:
+        raise ToolError(f"the arguments are too large: {size:,} characters as JSON, over the {MAX_ARGS_BYTES:,} limit")
+
+
 def _check_args(fn, args: dict) -> dict:
     """Arguments checked and converted to the types the tool's schema promises (review finding 14)."""
     import math
+    _check_size(args)
     hints = typing.get_type_hints(fn)
     out: dict = {}
     for key, v in args.items():
@@ -627,8 +652,10 @@ def _check_args(fn, args: dict) -> dict:
             raise ToolError(f"{key} {v!r} is not allowed; use \"auto\" or a language code such as \"en\" or \"hi\"")
         if key in NONEMPTY and not v:
             raise ToolError(f"{key} is empty: give at least one id from `find`")
-    if "limit" in out and out["limit"] < 1:
-        raise ToolError(f"limit must be 1 or more, not {out['limit']}")
+    if "limit" in out:
+        top = MAX_SHEET if fn.__name__ == "look" else MAX_ITEMS
+        if not 1 <= out["limit"] <= top:
+            raise ToolError(f"limit must be 1 or more and at most {top}, not {out['limit']}")
     return out
 
 
