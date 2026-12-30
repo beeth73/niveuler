@@ -52,6 +52,7 @@ niveuler is at 0.1.4 (*Indo-Gothic*): an alpha. This page says which names are m
 | Masks *(new in 0.1.5)* | `nl.masks` (`shape`, `luma_key`, `colour_key`, `apply`, `multiplane`) | Provisional |
 | Vow *(new in 0.1.5)* | `nl.vow` (`Vow`, `VowCheck`) | Provisional |
 | Photographs by year, openers *(new in 0.1.5)* | `nl.archive.by_year`; `openers` (in `niveuler._pipeline` until the public names are added) | Provisional |
+| Kuleshov, hardware encoders *(new in 0.1.5)* | `kuleshov` (in `niveuler._proposals` until the public name is added), `integrations.parse_hardware_encoders` | Provisional |
 | Command line | `niveuler cut`, `doctor`, `tools`, `mcp`, `protected`, `fonts`, `exports`, `help` | Provisional |
 
 ### What "experimental" means for models and connectors

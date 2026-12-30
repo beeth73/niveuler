@@ -3,12 +3,14 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-"""Small items of 0.1.5: the vow (#9), openers (#17) and photographs by year (#19).
+"""Small items of 0.1.5: the vow (#9), openers (#17), kuleshov (#12) and photographs by year (#19).
 None of these needs media: the files are empty stand-ins and the timelines are put together by hand."""
 import pytest
 
 import niveuler as nl
 from niveuler._pipeline import openers
+from niveuler._proposals import kuleshov
+from niveuler.integrations import parse_hardware_encoders
 from niveuler.timeline import Shot
 
 
@@ -55,3 +57,36 @@ def test_photographs_are_ordered_by_the_year_in_their_captions(tmp_path):
     out = nl.archive.by_year(photos, {"a.jpg": "The harbour, about 1952", "c.jpg": "Wedding, 12.5.1931"})
     assert [p[-5:] for p in out.path] == ["c.jpg", "a.jpg", "b.jpg"]
     assert list(out.year[:2]) == [1931, 1952] and out.dated_by[2] == ""
+
+
+def test_kuleshov_puts_one_shot_beside_each_neighbour():
+    tl = _cut(1.0, 2.0, 3.0, 4.0)
+    after = kuleshov(tl, 2, [1, 3, 4])
+    assert {n: [s.seconds for s in v.shots] for n, v in after.items()} == \
+        {1: [1.0, 2.0, 3.0, 4.0], 3: [1.0, 3.0, 2.0, 4.0], 4: [1.0, 3.0, 4.0, 2.0]}
+    before = kuleshov(tl, 3, [1, 4], first=True)
+    assert [s.seconds for s in before[1].shots] == [3.0, 1.0, 2.0, 4.0]
+    assert [s.seconds for s in before[4].shots] == [1.0, 2.0, 3.0, 4.0]
+    assert [s.seconds for s in tl.shots] == [1.0, 2.0, 3.0, 4.0]
+    with pytest.raises(ValueError, match="its own neighbour"):
+        kuleshov(tl, 2, [2])
+
+
+ENCODERS = """Encoders:
+ V..... = Video
+ ------
+ V....D libx264              libx264 H.264 (codec h264)
+ V....D h264_nvenc           NVIDIA NVENC H.264 encoder (codec h264)
+ V....D h264_videotoolbox    VideoToolbox H.264 Encoder (codec h264)
+ V....D hevc_vaapi           H.265/HEVC (VAAPI) (codec hevc)
+ A....D aac_at               aac (AudioToolbox) (codec aac)
+"""
+
+
+def test_hardware_encoders_are_read_from_ffmpeg_s_list():
+    found = {h["api"]: h for h in parse_hardware_encoders(ENCODERS)}
+    assert list(found) == ["videotoolbox", "nvenc", "vaapi"]
+    assert found["nvenc"]["encoders"] == ["h264_nvenc"] and all(not h["used"] for h in found.values())
+    without = parse_hardware_encoders(ENCODERS.replace("libx264 ", "libnone "))
+    assert without[0]["used"] == ["h264_videotoolbox"]
+    assert parse_hardware_encoders("") == []

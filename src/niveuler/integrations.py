@@ -231,13 +231,39 @@ def _features() -> list[dict]:
     return out
 
 
+HARDWARE = ("videotoolbox", "nvenc", "qsv", "vaapi", "amf")   # FFmpeg's names for hardware encoding interfaces
+
+
+def _by_hardware(names: frozenset[str]) -> list[dict]:
+    """The hardware encoders among FFmpeg's encoder names, by interface: {"api", "encoders", "used"}, where `used`
+    lists those niveuler would pick on this build (only ever as a stand-in for a software encoder it lacks)."""
+    from . import _ff
+    from .effects import VIDEO_ENCODERS
+    picked = [next((n for n, _ in choices if n in names), None) for choices in (_ff.H264, VIDEO_ENCODERS["hevc"])]
+    out = []
+    for api in HARDWARE:
+        have = sorted(n for n in names if n.endswith(f"_{api}"))
+        if have:
+            out.append({"api": api, "encoders": have, "used": [n for n in have if n in picked]})
+    return out
+
+
+def parse_hardware_encoders(text: str) -> list[dict]:
+    """The hardware video encoders in what `ffmpeg -encoders` printed, by interface (videotoolbox, nvenc, qsv,
+    vaapi, amf): {"api", "encoders", "used"}. A build listing an encoder does not mean this machine has the
+    hardware for it: nothing is tried."""
+    rows = (line.split() for line in text.splitlines())
+    return _by_hardware(frozenset(p[1] for p in rows if len(p) >= 2 and len(p[0]) == 6 and p[0][0] == "V"))
+
+
 class Toolbox(Result):
     """The outside tools niveuler found on this machine, with roles, versions and whether each is enabled."""
 
     kind = "toolbox"
 
-    def __init__(self, tools: list[Tool], features: list[dict] | None = None):
+    def __init__(self, tools: list[Tool], features: list[dict] | None = None, hardware: list[dict] | None = None):
         self.tools = tools
+        self.hardware = hardware or []      # hardware encoders FFmpeg lists here: api, encoders, used
         self.features = features or []      # what works here, feature by feature: feature, works, needs
 
     def __getitem__(self, name: str) -> Tool:
@@ -253,7 +279,7 @@ class Toolbox(Result):
         return pd.DataFrame([asdict(t) for t in self.tools])
 
     def _fields(self) -> dict:
-        return {"tools": [asdict(t) for t in self.tools], "features": self.features}
+        return {"tools": [asdict(t) for t in self.tools], "features": self.features, "hardware": self.hardware}
 
     def __str__(self) -> str:
         lines = ["tools on this machine:"]
@@ -271,10 +297,17 @@ class Toolbox(Result):
             lines.append("features on this machine:")
             lines += [f"  {'yes' if f['works'] else 'no':<4}{f['feature']}" + (f": needs {f['needs']}" if f["needs"] else "")
                       for f in self.features]
+        if self.hardware:
+            lines.append("hardware encoders this FFmpeg lists (not tried on this machine):")
+            for h in self.hardware:
+                use = f"niveuler uses {', '.join(h['used'])}" if h["used"] else "niveuler does not use them yet"
+                lines.append(f"  {h['api']}: {', '.join(h['encoders'])} ({use})")
         return "\n".join(lines)
 
 
 def available() -> Toolbox:
     """Detect the outside tools niveuler can use. Nothing is installed or enabled by this call.
     Paths can be pinned with NIVEULER_WHISPER_CLI, NIVEULER_WHISPER_MODEL and NIVEULER_BLENDER."""
-    return Toolbox(_detect(), _features())
+    from . import _ff
+    listed = _by_hardware(_ff.encoders()) if shutil.which("ffmpeg") else []
+    return Toolbox(_detect(), _features(), listed)

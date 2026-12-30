@@ -23,4 +23,12 @@ fonts
 resolve
 tala
 models
+sync
+leading-sound
+holds
+speed
+title-spots
+cues
+consent
+book
 ```

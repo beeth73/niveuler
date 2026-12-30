@@ -194,6 +194,28 @@ def rhymes(tl: Timeline, shot: int, n: int = 5) -> Rhymes:
     return Rhymes(shot, [{k: v for k, v in m.items() if k != "best"} for m in found[: max(0, n)]])
 
 
+def kuleshov(tl: Timeline, shot: int, neighbours: Iterable[int], *, first: bool = False) -> dict[int, Timeline]:
+    """The same shot beside different neighbours, to compare what each makes of it (the Kuleshov effect): for every
+    number in `neighbours`, a copy of the cut in which shot `shot` (1 is the first) comes right after that
+    neighbour, or right before it with `first=True`. The cut itself is not changed, and none is chosen. Returns a
+    dict of neighbour to copy. Cuts that were snapped to the music are not snapped again."""
+    wanted = list(dict.fromkeys(neighbours))
+    if not 1 <= len(wanted) <= 6:
+        raise ValueError("give 1 to 6 neighbouring shots to try")
+    bad = [n for n in (shot, *wanted) if isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= len(tl.shots)]
+    if bad:
+        raise ValueError(f"there is no shot {bad[0]}: shots are 1 to {len(tl.shots)}")
+    if shot in wanted:
+        raise ValueError(f"shot {shot} cannot be its own neighbour")
+    out = {}
+    for n in wanted:
+        at = n - (shot < n)                       # where the neighbour sits once the shot is taken out
+        to = at if first else at + 1
+        version = tl.copy()
+        out[n] = version if to == shot else version.move(shot, to)
+    return out
+
+
 class ColourStory(Result):
     """Each shot's average colour, in order. `odd` is the shot furthest from the film's median colour if it is far
     enough to break the palette, else None; `distance` holds every shot's distance from the median (Lab)."""
