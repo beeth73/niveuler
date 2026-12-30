@@ -6,6 +6,8 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- How a release is judged (#5): pass criteria per feature in docs/project/RELEASE_JUDGING.md, and
+  scripts/reference_frames.py, which compares frames of a film with stored ones by SSIM.
 - Proposals, the minimum viable #12: transitions proposed with a reason for each cut and applied only when accepted;
   shots that rhyme with one you name (colour mass or edge layout); a colour story strip that names the shot breaking
   the palette. Not yet: collisions and kuleshov, movement matches, grading along an arc.
