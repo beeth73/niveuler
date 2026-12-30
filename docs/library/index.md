@@ -43,7 +43,6 @@ fonts
 terminal
 captions
 masks
-cuesheet
 ```
 
 ## Sound

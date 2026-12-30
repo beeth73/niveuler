@@ -3,13 +3,13 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-"""Small items of 0.1.5: the vow (#9), the music cue sheet (#14), openers (#17) and photographs by year (#19).
+"""Small items of 0.1.5: the vow (#9), openers (#17) and photographs by year (#19).
 None of these needs media: the files are empty stand-ins and the timelines are put together by hand."""
 import pytest
 
 import niveuler as nl
 from niveuler._pipeline import openers
-from niveuler.timeline import Shot, Song
+from niveuler.timeline import Shot
 
 
 def _cut(*seconds):
@@ -37,19 +37,6 @@ def test_a_vow_refuses_what_it_cannot_check(tmp_path):
         nl.vow("no titles").check(_cut(1.0), reasons={"no music": "x"})
     p = nl.vow("no grade").save(tmp_path / "vow.json")
     assert type(nl.vow("no grade")).load(p).rules == ["no grade"]
-
-
-def test_the_cue_sheet_lists_each_song_and_counts_a_crossfade_twice(tmp_path):
-    tl = _cut(10.0, 10.0, 10.0)
-    tl.music = Song(source="/m/first.wav", start=4.0)
-    tl.songs = [Song(source="/m/second.wav", at=12.0, fade=2.0), Song(source="/m/late.wav", at=99.0)]
-    sheet = nl.cuesheet.music(tl, {"second.wav": {"title": "Second", "by": "B", "licence": "CC BY 4.0"}})
-    assert [(r["title"], r["in_s"], r["out_s"], r["source_from_s"]) for r in sheet.rows] == \
-        [("first", 0.0, 14.0, 4.0), ("Second", 12.0, 30.0, 0.0)]
-    assert "0:12-0:30  Second, B [CC BY 4.0]" in str(sheet)
-    assert sheet.save(tmp_path / "cues.csv").read_text(encoding="utf-8").startswith("number,title,by,licence")
-    with pytest.raises(ValueError, match="no song"):
-        nl.cuesheet.music(tl, {"other.wav": {}})
 
 
 def test_openers_move_one_shot_to_the_front_of_a_copy():

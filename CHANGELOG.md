@@ -8,7 +8,6 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 - A vow (`nl.vow`), the minimum viable first half of #9: rules such as "no dissolves" or "no shot under 4 s", saved
   and shared, and each reported kept or broken with your reason. Not yet: binding builders and agents, or the manifest.
-- A music cue sheet (`nl.cuesheet.music`, #14): each song, when it comes in and goes out, and the credit you give.
 - `nl.archive.by_year` (#19): photographs in order of the year in your captions, else the camera date.
 - Openers (#17): copies of a cut that each open on another shot, to compare.
 - The README says how to deliver the cinema theme's 24 fps (#6).
