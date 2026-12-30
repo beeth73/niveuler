@@ -91,6 +91,24 @@ jobs:
         run: niveuler doctor
       - name: Tests
         run: python -m pytest -q -ra -n auto --cov=niveuler --cov-report=term --cov-fail-under=84
+  consumer:
+    # The wheel as a user gets it: built, installed alone, and used through the stable API only
+    needs: fast
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg libfribidi0 fonts-noto-core
+      - name: Build, install and use the wheel
+        env:
+          PIP_CONSTRAINT: constraints/build.txt
+        run: python scripts/consumer_test.py
   blender:
     # The scene, effect and golden tests skip without Blender. Optional for now: it downloads about 350 MB and renders
     # on the CPU, so a failure here is shown but does not block (#22).
