@@ -236,6 +236,19 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
         a = _num(f"caption {i} start", c[0], 0.0, MAX_AT)
         b = _num(f"caption {i} end", c[1], a, MAX_AT, lo_open=True)
         tl.captions.append((a, b, c[2]))
+    cues = d.get("cues", [])
+    if not isinstance(cues, list) or len(cues) > 5000:
+        raise ValueError("cues must be a list of at most 5000")
+    for i, c in enumerate(cues, 1):
+        if not isinstance(c, dict) or set(c) - {"name", "on", "frames", "kind"}:
+            raise ValueError(f"cue {i} must be an object of name, on, frames and kind")
+        tl.cue(c.get("name"), on=c.get("on", ""), frames=c.get("frames", 0), kind=c.get("kind", "cue"))
+    if d.get("client_notes"):
+        from . import _pipeline
+        tl.client_notes = _pipeline.check_client_notes(d["client_notes"])
+    if d.get("consent") is not None:
+        from .consent import Register
+        tl.consent = Register.from_people(d["consent"])
     amb = d.get("room")
     if amb is not None:
         if not isinstance(amb, dict) or set(amb) - {"level_db", "room", "tracks"}:

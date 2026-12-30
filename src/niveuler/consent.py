@@ -107,11 +107,23 @@ class Register(Result):
         d = json.loads(Path(path).expanduser().read_text(encoding="utf-8"))
         if not isinstance(d, dict) or d.get("consent_format") != FORMAT or not isinstance(d.get("people"), dict):
             raise ValueError(f"{path}: not a consent register this niveuler reads")
+        return cls.from_people(d["people"])
+
+    @classmethod
+    def from_people(cls, raw) -> Register:
+        """A register from its `people` mapping, as saved (also inside a timeline, 0.1.5). Anything that is not
+        clearly a yes is read as a no."""
+        if not isinstance(raw, dict) or len(raw) > 10000:
+            raise ValueError("consent people must be an object of at most 10000 people")
         people = {}
-        for who, r in d["people"].items():
-            files = [{"id": str(f["id"]), "path": str(f.get("path", ""))} for f in r.get("files", [])]
-            people[str(who)] = {"consent": "yes" if r.get("consent") == "yes" else "no", "on": str(r.get("on", "")),
-                                "note": str(r.get("note", "")), "files": files}
+        for who, r in raw.items():
+            if not isinstance(r, dict) or not isinstance(r.get("files", []), list) or len(r.get("files", [])) > 10000:
+                raise ValueError(f"consent for {str(who)[:40]!r} must be an object with a list of files")
+            files = [{"id": str(f["id"]), "path": str(f.get("path", ""))} for f in r.get("files", [])
+                     if isinstance(f, dict) and "id" in f]
+            people[str(who)[:200]] = {"consent": "yes" if r.get("consent") == "yes" else "no",
+                                      "on": str(r.get("on", ""))[:100], "note": str(r.get("note", ""))[:2000],
+                                      "files": files}
         return cls(people)
 
     def _fields(self) -> dict:

@@ -46,9 +46,10 @@ niveuler is at 0.1.4 (*Indo-Gothic*): an alpha. This page says which names are m
 | Scenes in Blender *(new in 0.1.4)* | `nl.scene.title`, `nl.scene.drawing`, `nl.scene.carved`, `Scene.render`, `Scene.key`. Experimental because the renders need Blender, which CI does not have: the recipes are tested there, the pictures only on a machine with Blender | Experimental |
 | Captions *(new in 0.1.5)* | `nl.captions` (`check`, `two_script`, `verses`) | Provisional |
 | Archive *(new in 0.1.5)* | `nl.archive` (`restoration`, `label`), `Manifest.add_restoration` | Provisional |
-| Consent *(new in 0.1.5)* | `nl.consent` (`Register`, `ConsentRefused`) | Provisional |
-| Proposals *(new in 0.1.5)* | `propose_transitions`, `accept_transitions`, `rhymes`, `colour_story` (in `niveuler._proposals` until the `Timeline` methods are added) | Provisional |
-| Pipeline *(new in 0.1.5)* | `select`, `load_selects`, `stringout`, `notes_import`, `address`, `decline`, `notes_table`, `konte`, `from_konte` (in `niveuler._pipeline` until the public names are added) | Provisional |
+| Consent *(new in 0.1.5)* | `nl.consent` (`Register`, `ConsentRefused`); `Timeline.consent`, asked by `Timeline.plan` | Provisional |
+| Anchored cues *(new in 0.1.5)* | `Timeline.cue`, `Timeline.cue_sheet`, `Timeline.calls` | Provisional |
+| Proposals *(new in 0.1.5)* | `Timeline.propose_transitions`, `Timeline.accept_transitions`, `Timeline.rhymes`, `Timeline.colour_story` | Provisional |
+| Pipeline *(new in 0.1.5)* | `nl.select`, `nl.load_selects`, `nl.stringout`; `Timeline.notes_import`, `Timeline.address`, `Timeline.decline`, `Timeline.notes_table`, `Timeline.konte`, `Timeline.from_konte`, `Timeline.client_notes` | Provisional |
 | Command line | `niveuler cut`, `doctor`, `tools`, `mcp`, `protected`, `fonts`, `exports`, `help` | Provisional |
 
 ### What "experimental" means for models and connectors

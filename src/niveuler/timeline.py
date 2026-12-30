@@ -307,6 +307,9 @@ class Timeline(Result):
         self.notes: list[str] = []   # what the last render had to compromise on, in words
         self.mixed = None            # the last render's mix, for stems_plan() (0.1.3)
         self._kept: list[str] = []   # notes from building the timeline, carried into every plan (0.1.1)
+        self.calls: list[dict] = []          # anchored cues: {"name", "on", "frames", "kind"} (tl.cue, 0.1.5)
+        self.client_notes: list[dict] = []   # a client's notes, each open, addressed or declined (0.1.5)
+        self.consent = None                  # an nl.consent.Register asked before every render (0.1.5)
         self.dissolves: dict[int, float] = {}   # cut number (1 = between shots 1 and 2) -> seconds
         self.sound_effects: dict[str, list[str]] = {}   # track -> named nl.dsp settings and rooms (0.1.3)
         self.grading: Grade | None = None        # an nl.grade.Grade for the whole cut; None = the theme's look (0.1.3)
@@ -1289,6 +1292,80 @@ class Timeline(Result):
         s.speed, s.reverse = factor, bool(reverse)
         return self
 
+    def cue(self, name: str, *, on: str, frames: int = 0, kind: str = "cue") -> Timeline:
+        """A cue anchored to something in the film (0.1.5): `on` is "shot N", "shot N end", "bar N", "beat N",
+        "word W" (in the captions) or "t SECONDS"; `frames` moves it earlier (negative) or later. Its time is worked
+        out when asked, so it follows the edit. kind="chapter" marks a chapter. See `cue_sheet`."""
+        from . import _cues
+        if not isinstance(name, str) or not 0 < len(name) <= 200:
+            raise ValueError("a cue's name is text of 1 to 200 characters")
+        if kind not in _cues.KINDS:
+            raise ValueError(f"kind is one of {', '.join(_cues.KINDS)}, not {kind!r}")
+        if isinstance(frames, bool) or not isinstance(frames, int) or abs(frames) > 10000:
+            raise ValueError("frames is a whole number from -10000 to 10000")
+        self.calls.append({"name": name, "on": _cues.check_anchor(on), "frames": frames, "kind": kind})
+        return self
+
+    def cue_sheet(self, kind: str = "show"):
+        """The prompt book: each cue numbered in order with its time now and its standby a second before, and a cue
+        whose anchor has gone from the cut said so (kind="show"); or the music cue sheet (kind="music"): each song's
+        in, out, length and licence (0.1.5)."""
+        from . import _cues
+        if kind not in ("show", "music"):
+            raise ValueError(f"kind is show or music, not {kind!r}")
+        return _cues.sheet(self, kind)
+
+    def propose_transitions(self):
+        """A transition proposed for each cut with a reason; nothing changes until `accept_transitions` (0.1.5)."""
+        from . import _proposals
+        return _proposals.propose_transitions(self)
+
+    def accept_transitions(self, proposals, cuts=None, *, seconds: float = 0.6) -> Timeline:
+        """Apply proposed transitions: all of them, or only those at `cuts` (0.1.5)."""
+        from . import _proposals
+        return _proposals.accept_transitions(self, proposals, cuts, seconds=seconds)
+
+    def rhymes(self, shot: int, n: int = 5):
+        """Shots that could match-cut with shot `shot`: sharing a colour mass or a layout of edges (0.1.5)."""
+        from . import _proposals
+        return _proposals.rhymes(self, shot, n)
+
+    def colour_story(self):
+        """Each shot's colour as a strip, and the shot that breaks the film's palette named (0.1.5)."""
+        from . import _proposals
+        return _proposals.colour_story(self)
+
+    def notes_import(self, csv_path):
+        """A client's notes (time, note, who) read in, each open until addressed or declined (0.1.5)."""
+        from . import _pipeline
+        return _pipeline.notes_import(self, csv_path)
+
+    def address(self, n: int, how: str):
+        """Mark client note `n` addressed, saying how (0.1.5)."""
+        from . import _pipeline
+        return _pipeline.address(self, n, how)
+
+    def decline(self, n: int, why: str):
+        """Mark client note `n` declined, with the reason (0.1.5)."""
+        from . import _pipeline
+        return _pipeline.decline(self, n, why)
+
+    def notes_table(self):
+        """The client's notes: open, addressed and declined (0.1.5)."""
+        from . import _pipeline
+        return _pipeline.notes_table(self)
+
+    def konte(self):
+        """The cut as a konte: one row per cut with its file, start, seconds+koma, sound and hold (0.1.5)."""
+        from . import _pipeline
+        return _pipeline.konte(self)
+
+    @classmethod
+    def from_konte(cls, csv_path, size=(1920, 1080), fps: float = 24.0) -> Timeline:
+        """A timeline built from a konte sheet a person or an agent wrote (0.1.5)."""
+        from . import _pipeline
+        return _pipeline.from_konte(csv_path, size, fps)
+
     def title_spot(self, seconds: float = 3.0, *, words: str | None = None, **options):
         """Where a title of `seconds` should go, with restraint (0.1.5): on a held note, off the film's peak, in the
         frame's emptiest third. Returns {"at", "position", "shot", "why"} and places nothing; given `words`, places
@@ -1539,7 +1616,10 @@ class Timeline(Result):
                 "volume": {k: [list(v[0]), list(v[1])] for k, v in self.levels.items()},
                 "narration": [asdict(v) for v in self.voices], "captions": [list(c) for c in self.captions],
                 "room": self.ambience,
-                "grade": self.grading.to_dict() if self.grading is not None else None, "letterbox": self.bars}
+                "grade": self.grading.to_dict() if self.grading is not None else None, "letterbox": self.bars,
+                **({"cues": [dict(c) for c in self.calls]} if self.calls else {}),
+                **({"client_notes": [dict(r) for r in self.client_notes]} if self.client_notes else {}),
+                **({"consent": self.consent.people} if self.consent is not None else {})}
 
     @staticmethod
     def _check_still(src: Path) -> None:
@@ -1728,6 +1808,8 @@ class Timeline(Result):
         Opus), .gif or .webp (moving pictures, no sound), or a sound file (.wav, .mp3, .m4a ...) for the sound alone.
         `draft=True` renders small (640 pixels on the long side) and fast, without the checks, to see a cut before
         the full render (0.1.3)."""
+        if self.consent is not None:                # refused while a file marked "no" is in the cut (0.1.5)
+            self.consent.require(self)
         from ._render import plan
         return plan(self, output, overwrite=overwrite, draft=draft)
 

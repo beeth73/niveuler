@@ -17,6 +17,12 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
   the palette. Not yet: collisions and kuleshov, movement matches, grading along an arc.
 - Consent (`nl.consent`): record yes or no per person, with their files; `Register.plan` refuses a cut that uses a file
   marked no, and `Register.manifest` writes the records into the manifest. Only listed files are checked.
+  `tl.consent = register` keeps it with the cut (saved in its JSON), and then `tl.plan` itself refuses.
+- Anchored cues and the prompt book, the minimum viable #14: `tl.cue(name, on="shot 4" | "shot 4 end" | "bar 9" |
+  "beat 12" | "word forgive" | "t 12.5", frames=-3, kind="cue" | "chapter")` follows what it is anchored to when the
+  edit moves it; `tl.cue_sheet()` numbers the cues with standbys a second before and says when an anchor has gone;
+  `tl.cue_sheet(kind="music")` lists each song's in, out, length and licence. Saved with the cut. Not yet: light
+  states over a count, a pada, acts and curtain calls, chapter markers in the delivered file, the show report.
 - The archive (`nl.archive`): `restoration` records what was done to an old file and `Manifest.add_restoration` writes it
   into the manifest; `label` shows a photograph whole with a museum label under it, nothing written over it.
 - `nl.speech.by_script` labels each segment of a mixed transcript by the script it is written in, as the language you

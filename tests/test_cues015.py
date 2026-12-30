@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: MPL-2.0
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+"""Anchored cues and the prompt book, the minimum viable #14 (0.1.5): a cue follows what it is anchored to when the
+edit moves it, and the cue sheet numbers the cues with their standbys; the music cue sheet lists each song."""
+import pytest
+
+import niveuler as nl
+
+
+def _tl(n=4, each=2.0):
+    tl = nl.Timeline(size=(320, 180), fps=25)
+    for _ in range(n):
+        tl.add(nl.example("photo"), seconds=each)
+    return tl
+
+
+def test_a_cue_on_a_shot_moves_with_the_edit():
+    tl = _tl()
+    tl.cue("lights up", on="shot 3", frames=-3)
+    assert tl.cue_sheet().at_s[0] == pytest.approx(4.0 - 3 / 25)
+    tl.shots[0].seconds = 3.0                                     # the edit lengthens shot 1
+    assert tl.cue_sheet().at_s[0] == pytest.approx(5.0 - 3 / 25)
+
+
+def test_the_prompt_book_numbers_cues_in_order_with_standbys():
+    tl = _tl()
+    tl.cue("sound out", on="shot 4 end")
+    tl.cue("title in", on="t 1.5")
+    tl.cue("Act two", on="shot 3", kind="chapter")
+    s = tl.cue_sheet()
+    assert list(s.name) == ["title in", "Act two", "sound out"] and list(s.number) == [1, 2, 3]
+    assert s.standby_s[0] == pytest.approx(0.5)
+
+
+def test_a_cue_whose_anchor_is_gone_is_said_so():
+    tl = _tl()
+    tl.cue("flash", on="shot 4")
+    tl.shots.pop()
+    row = tl.cue_sheet().iloc[0]
+    assert row.at_s is None or row.at_s != row.at_s
+    assert "gone" in row.note
+
+
+def test_a_cue_on_a_word_in_the_captions():
+    tl = _tl()
+    tl.captions = [(1.0, 2.5, "we ask you to"), (3.2, 4.0, "forgive us")]
+    tl.cue("title out", on="word forgive", frames=-3)
+    assert tl.cue_sheet().at_s[0] == pytest.approx(3.2 - 3 / 25)
+
+
+def test_anchors_are_checked_and_cues_saved(tmp_path):
+    tl = _tl()
+    with pytest.raises(ValueError, match="anchor"):
+        tl.cue("x", on="somewhere")
+    tl.cue("lights up", on="shot 2", frames=2)
+    back = nl.Timeline.load(tl.save(tmp_path / "cut.json"))
+    assert back.calls == tl.calls
+
+
+def test_the_music_cue_sheet_lists_each_song():
+    tl = _tl()
+    tl.song(nl.example("song"))
+    m = tl.cue_sheet(kind="music")
+    assert list(m.cue) == ["M1"] and m.seconds[0] == pytest.approx(tl.duration, abs=0.05)
