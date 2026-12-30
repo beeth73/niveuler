@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -52,6 +52,9 @@ class Shot:
     tail: float = 0.0           # seconds its sound runs on under the next shot: an L cut (0.1.3)
     id: str = ""                # stable through edits, so tl.diff can say what moved (0.1.4); made when empty
     hold: str = ""              # a declared hold and why (tl.hold, tl.reveal; 0.1.5): the critic leaves it alone
+    speed: float = 1.0          # how fast the clip plays: 2 shows twice as much of it in the same time (0.1.5)
+    reverse: bool = False       # played backwards (0.1.5)
+    freeze: bool = False        # one frame, the one at `start`, held for the shot's length (0.1.5)
 
     def __post_init__(self):
         if not self.id:
@@ -1254,12 +1257,71 @@ class Timeline(Result):
             self.dissolves[i] = round(min(seconds, 0.4 * a.seconds, 0.4 * b.seconds), 3)
         return self
 
-    def _room(self, s: Shot) -> float:
-        """How much longer this shot could run."""
-        if s.still:
+    def _room(self, s: Shot, *, scaled: bool = True) -> float:
+        """How much longer this shot could run, in the film's seconds (or, with scaled=False, the clip's: they differ
+        when the shot plays at another speed)."""
+        if s.still or s.freeze:
             return 10.0
         from .effects import _video_info
-        return max(0.0, _video_info(Path(s.source))["dur"] - s.start - s.seconds)
+        left = max(0.0, _video_info(Path(s.source))["dur"] - s.start - s.seconds * s.speed)
+        return left / s.speed if scaled else left
+
+    def speed(self, shot: int, factor: float, *, reverse: bool = False, performance: bool = False) -> Timeline:
+        """Play shot `shot` (1-based) at `factor` times its speed, keeping its length in the film: 2 shows twice as
+        much of the clip, 0.5 half as much, slowed (0.1.5). `reverse=True` plays it backwards. Its own sound is muted,
+        with a note, rather than shifted in pitch. A shot marked as a voice is a performance, and is not changed
+        unless `performance=True` says so. Not yet: ramps, and timing the change to the music."""
+        from ._holds import _shot
+        s = _shot(self, shot)
+        factor = float(factor)
+        if not 0.1 <= factor <= 8:
+            raise ValueError(f"speed must be from 0.1 to 8, not {factor:g}")
+        if s.still or s.freeze:
+            raise ValueError(f"shot {shot} is a still picture: it has no speed")
+        if s.voice and not performance:
+            raise ValueError(f"shot {shot} is someone's performance (a voice): changing its speed changes what "
+                             f"they did; pass performance=True if that is meant")
+        from .effects import _video_info
+        have = _video_info(Path(s.source))["dur"] - s.start
+        if s.seconds * factor > have + 1e-3:
+            raise ValueError(f"shot {shot} at {factor:g}x needs {s.seconds * factor:.2f} s of clip from "
+                             f"{s.start:.2f} s, and the clip has {max(0.0, have):.2f} s there")
+        s.speed, s.reverse = factor, bool(reverse)
+        return self
+
+    def title_spot(self, seconds: float = 3.0, *, words: str | None = None, **options):
+        """Where a title of `seconds` should go, with restraint (0.1.5): on a held note, off the film's peak, in the
+        frame's emptiest third. Returns {"at", "position", "shot", "why"} and places nothing; given `words`, places
+        the title there (options go to text.card) and returns the timeline."""
+        from . import _titles
+        s = _titles.spot(self, seconds)
+        if words is None:
+            return s
+        options.setdefault("position", s["position"])
+        return self.title(words, at=s["at"], seconds=seconds, **options)
+
+    def freeze(self, shot: int, at: float, seconds: float = 2.0) -> Timeline:
+        """Hold the frame `at` seconds into shot `shot` (1-based) for `seconds`, then let the shot run on: the shot
+        is split and a held frame put between its halves, so the film grows by `seconds` (0.1.5). The critic
+        leaves the held frame alone."""
+        from ._holds import _shot
+        s = _shot(self, shot)
+        i = shot - 1
+        if s.still or s.freeze:
+            raise ValueError(f"shot {shot} is already a still picture")
+        if not 0 < at < s.seconds:
+            raise ValueError(f"at must be inside shot {shot}, from 0 to {s.seconds:g} s, not {at:g}")
+        if not 0 < seconds <= 60:
+            raise ValueError(f"seconds must be from 0 to 60, not {seconds:g}")
+        src = s.start + at * s.speed
+        first = replace(s, seconds=round(at, 4), id="")
+        held = replace(s, start=round(src, 4), seconds=float(seconds), freeze=True, sound=False, id="",
+                       hold=f"a frame held {seconds:g} s (tl.freeze)", lead=0.0, tail=0.0)
+        rest = replace(s, start=round(src, 4) if not s.reverse else s.start, seconds=round(s.seconds - at, 4), id="",
+                       lead=0.0)
+        first.id = s.id                              # the first part keeps the shot's identity; the others are new
+        self.shots[i:i + 1] = [first, held, rest]
+        return self
 
     def repeats(self, threshold: float = 0.035) -> list[tuple[int, int]]:
         """Pairs of shots (1-based) that show the same picture: the same file over overlapping time, or two

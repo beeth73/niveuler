@@ -144,7 +144,10 @@ def build_bus(tl):
     t = 0.0
     spans = []
     for i, s in enumerate(tl.shots):
-        if s.sound and not s.still and (tl.music is None or th.clip_sound_db is not None or s.voice):
+        if s.sound and not s.still and not s.freeze and (s.speed != 1.0 or s.reverse):
+            tl.notes.append(f"shot {i + 1} plays at {s.speed:g}x speed{' backwards' if s.reverse else ''}: its own sound is "
+                            f"muted rather than shifted in pitch")
+        elif s.sound and not s.still and not s.freeze and (tl.music is None or th.clip_sound_db is not None or s.voice):
             # a J cut starts the sound before the picture, an L cut runs it on: only as far as the clip and the
             # cut allow (0.1.3)
             lead = min(s.lead, s.start, t)
@@ -331,6 +334,18 @@ def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
             if s.still:
                 ins += ["-loop", "1", "-framerate", R, "-t", f"{length:.4f}", "-i",
                         str(_fitted_still(s.source, W, H, "cover" if fit == "smart" else fit, get().trim_borders))]
+            elif s.freeze:                                  # one frame, held: a clone of it for the whole length
+                ins += ["-ss", f"{s.start:.4f}", "-t", f"{2 / float(fr):.4f}", "-i", s.source]
+                pad_tail = length
+            elif s.speed != 1.0 or s.reverse:
+                # source time runs `speed` times as fast; dissolve handles are taken from the clip too, scaled the
+                # same way, and held frames make up what it lacks (0.1.5)
+                k = s.speed
+                head = min(pre * k, s.start)
+                pad_head = pre - head / k
+                post_src = min(post * k, tl._room(s, scaled=False))
+                pad_tail = post - post_src / k
+                ins += ["-ss", f"{s.start - head:.4f}", "-t", f"{(s.seconds * k) + head + post_src:.4f}", "-i", s.source]
             else:
                 head = min(pre, s.start)
                 pad_head = pre - head                       # not enough clip before: hold the first frame
@@ -364,6 +379,10 @@ def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
                           f"x3='W-W*{e}':y3='H-H*{e}':interpolation=cubic:eval=frame")
             if s.lut:                                   # the shot's own LUT first, on the source as it is (0.1.3)
                 shape = f"{grade.lut_filter(grade.shot_lut(s.lut))},{shape}"
+            if not s.still and not s.freeze and (s.speed != 1.0 or s.reverse):
+                shape = ("reverse," if s.reverse else "") + f"setpts=(PTS-STARTPTS)/{s.speed:.6g},{shape}"
+            if s.freeze:
+                shape = f"trim=end_frame=1,{shape}"
             hold = ""
             if pad_head > 0 or pad_tail > 0:
                 hold = f",tpad=start_duration={pad_head:.4f}:start_mode=clone:stop_duration={pad_tail:.4f}:stop_mode=clone"

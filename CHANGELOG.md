@@ -26,6 +26,13 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 - Sound cleanup with no model, part of #10: `nl.dsp.denoise(amount_db=12)` and `nl.dsp.wind(hz=120)`, and the
   named settings "denoise" and "wind". The denoiser measures the sound's own noise floor first (FFmpeg's spectral
   denoiser removes nothing when told the wrong floor); `nl.dsp.removed` shows what each took away.
+- Speed, reverse and freeze, part of #10: `tl.speed(shot, 2.0, reverse=)` plays a shot faster, slower or backwards in
+  the same length (its own sound muted, with a note, rather than shifted in pitch; a voice shot is a performance and
+  needs `performance=True`); `tl.freeze(shot, at=, seconds=)` holds a frame and lets the shot run on, and the critic
+  leaves the held frame alone. Saved with the timeline (`Shot.speed`, `Shot.reverse`, `Shot.freeze`). Not yet: ramps,
+  timing the change to the music, sound kept in pitch.
+- Titles with restraint, part of #10: `tl.title_spot(seconds)` proposes where a title goes (on a held note, off the
+  film's loudest tenth, in the emptiest third of the frame) with a reason, and places it only given `words=`.
 
 ### Fixed
 

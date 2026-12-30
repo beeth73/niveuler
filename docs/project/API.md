@@ -18,6 +18,7 @@ niveuler is at 0.1.4 (*Indo-Gothic*): an alpha. This page says which names are m
 | Holds and rhythm *(new in 0.1.5)* | `Timeline.hold`, `breathe`, `reveal`, `rhythm`, `intensity`; `Shot.hold` | Provisional |
 | Sound that leads *(new in 0.1.5)* | `Timeline.prelap`, `Timeline.cut_sound` | Provisional |
 | Sync and multicam *(new in 0.1.5)* | `nl.sync`, `nl.multicam` | Provisional |
+| Speed and title spots *(new in 0.1.5)* | `Timeline.speed`, `Timeline.freeze`, `Timeline.title_spot`; `Shot.speed`, `Shot.reverse`, `Shot.freeze` | Provisional |
 | Pacing and choice | `Timeline.pace`, `Timeline.best_moments`, `lib.nl.timeline(order=, pace=, pick=, best=, day_breaks=)`, `lib.nl.scores`, `nl.scoring` | Provisional |
 | House style | `nl.Theme`, `nl.set_theme`, `nl.theme` (context manager), presets `instagram`, `youtube`, `broadcast`, `master` | Stable |
 | One-liners | `nl.title`, `nl.subtitle`, `nl.light`, `nl.example` | Stable |
