@@ -71,8 +71,8 @@ tl.add("A001_C003.mov", lut="~/LUTs/slog3_sgamut3cine_to_709.cube")
 
 ## Taking a look to another editor
 
-Everything compiles to one LUT, so a grade can be saved as a .cube and loaded in DaVinci Resolve, Premiere, Final
-Cut or a camera monitor. It is the same table the render uses.
+Everything compiles to one LUT, so a grade can be saved as a .cube, the format DaVinci Resolve, Premiere, Final
+Cut and camera monitors load. It is the same table the render uses; loading it in those has not been tested.
 
 ```python
 nl.grade.Grade("warm film", strength=0.8).save_plan("warm_film.cube", overwrite=True).apply()
