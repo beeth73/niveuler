@@ -68,10 +68,10 @@ def check(subtitles, film=None, *, cuts=None, max_cps: float = 17.0, max_line: i
           min_s: float = 1.0) -> CaptionCheck:
     """Check captions against a film and against what a viewer can read.
 
-    subtitles: an .srt or .vtt file, a transcript, or a table with start_s, end_s, text.
-    film:      a rendered file, or the Timeline (then its cuts are known too); without it, nothing is checked
-               against the film.
-    cuts:      times of the film's cuts, when `film` is a file and you know them.
+    - `subtitles`: an .srt or .vtt file, a transcript, or a table with start_s, end_s, text.
+    - `film`: a rendered file, or the Timeline (then its cuts are known too); without it, nothing is checked
+      against the film.
+    - `cuts`: times of the film's cuts, when `film` is a file and you know them.
 
     The limits are common broadcast practice, not a standard niveuler certifies: 17 characters a second, 42 a
     line, 2 lines, on screen for a second at least."""
@@ -171,10 +171,10 @@ def two_script(first, second, path, *, overwrite: bool = False) -> TwoScript:
 def verses(lines, taps, *, end: float | None = None, hold: float = 4.0) -> pd.DataFrame:
     """Time verses from taps: one tap when each line begins, and the line stays until the next one does.
 
-    lines: the verse lines, or a text file with one line each (blank lines are skipped). Your text: a machine
-           transcript of singing is never used as the words.
-    taps:  seconds, rising, one for each line; one more tap than lines ends the last line.
-    end:   when the last line ends, if no extra tap says so; otherwise it is held `hold` seconds.
+    - `lines`: the verse lines, or a text file with one line each (blank lines are skipped). Your text: a machine
+      transcript of singing is never used as the words.
+    - `taps`: seconds, rising, one for each line; one more tap than lines ends the last line.
+    - `end`: when the last line ends, if no extra tap says so; otherwise it is held `hold` seconds.
 
     Returns a table for `nl.text.write_subtitles`, or `nl.text.burn_plan`."""
     if isinstance(lines, str | Path):
