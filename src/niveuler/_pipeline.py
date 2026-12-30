@@ -24,7 +24,8 @@ from .plan import check_write, json_with
 from .result import Result
 
 SELECT = ["path", "id", "start", "end", "rating", "tags"]
-KONTE = ["number", "file", "start", "seconds", "koma", "sound", "voice", "hold"]
+KONTE = ["number", "file", "start", "seconds", "koma", "sound", "voice", "hold", "speed", "reverse", "freeze"]
+FLAGS = ("sound", "voice", "reverse", "freeze")
 NOTE = ["n", "time", "note", "who", "status", "answer"]
 MAX_NOTES = 2000
 
@@ -100,10 +101,11 @@ def _is_selects(p: Path) -> bool:
 def select(selects, media, start: float, end: float, *, rating: int = 0, tags=()) -> pd.DataFrame:
     """Mark a range of a file as worth keeping, and return all the selects.
 
-    selects: the .csv or .json file to keep them in (made if missing), a table of selects to add to, or None.
-    media:   the file, or its row from a media table.
-    start, end: the range in seconds (for a still, only end - start, its hold, matters).
-    rating:  0 (none) to 5.  tags: words to group by.
+    - `selects`: the .csv or .json file to keep them in (made if missing), a table of selects to add to, or None.
+    - `media`: the file, or its row from a media table.
+    - `start`, `end`: the range in seconds (for a still, only end - start, its hold, matters).
+    - `rating`: 0 (none) to 5.
+    - `tags`: words to group by.
 
         >>> select("selects.csv", "interview.mp4", 12.0, 19.5, rating=4, tags=["answer"])"""
     path = media if isinstance(media, str | Path) else media["path"]
@@ -283,7 +285,7 @@ class Konte(Result):
     def save(self, path, *, overwrite: bool = False) -> Path:
         """Write the sheet as CSV. Never inside a folder of originals; another file only with overwrite=True."""
         out = check_write(path, overwrite=overwrite)
-        _write_csv(out, KONTE, [[("yes" if r[c] else "no") if c in ("sound", "voice") else r[c] for c in KONTE]
+        _write_csv(out, KONTE, [[("yes" if r[c] else "no") if c in FLAGS else r[c] for c in KONTE]
                                 for r in self.rows])
         return out
 
@@ -306,7 +308,9 @@ def konte(tl) -> Konte:
         frames = round(t * tl.fps) - done
         done += frames
         rows.append({"number": i, "file": s.source, "start": round(s.start, 4), "seconds": round(s.seconds, 4),
-                     "koma": f"{frames // base}+{frames % base}", "sound": s.sound, "voice": s.voice, "hold": s.hold})
+                     "koma": f"{frames // base}+{frames % base}", "sound": s.sound, "voice": s.voice, "hold": s.hold,
+                     "speed": getattr(s, "speed", 1.0), "reverse": getattr(s, "reverse", False),
+                     "freeze": getattr(s, "freeze", False)})
     return Konte(rows, tl.fps)
 
 
@@ -323,7 +327,7 @@ def _yes(raw: str, what: str, default: bool) -> bool:
 
 def from_konte(csv_path, size: tuple[int, int], fps: float):
     """A Timeline from a konte sheet. Needs the columns file and seconds or koma; start, sound, voice and hold are
-    optional; rows are cuts in order. Every value is checked as Timeline.load checks it, and every file must exist
+    optional; speed, reverse and freeze too; rows are cuts in order. Every value is checked as Timeline.load checks it, and every file must exist
     (a relative path is from the sheet's folder). It holds the shots only: no titles, song or dissolves."""
     from .timeline import FPS_RANGE, MAX_SHOTS, Timeline, _num
     p = Path(csv_path).expanduser()
@@ -363,4 +367,10 @@ def from_konte(csv_path, size: tuple[int, int], fps: float):
                       "voice": not still and _yes(r.get("voice", ""), f"cut {i} voice", False),
                       "hold": r.get("hold", "")})
         shots[-1]["start"] = _number(f"cut {i} start", shots[-1]["start"], 0.0, 1e9)
+        speed = _number(f"cut {i} speed", r.get("speed") or 1, 0.1, 8.0)       # given to the shot only when set
+        if speed != 1.0:
+            shots[-1]["speed"] = speed
+        for flag in ("reverse", "freeze"):
+            if _yes(r.get(flag, ""), f"cut {i} {flag}", False):
+                shots[-1][flag] = True
     return Timeline.load({"size": list(size), "fps": fps, "shots": shots})
