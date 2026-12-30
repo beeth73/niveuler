@@ -797,6 +797,26 @@ class Timeline(Result):
         from . import _holds
         return _holds.intensity(self, curve, calm=calm, tense=tense)
 
+    def prelap(self, shot: int | None = None, seconds: float = 0.5):
+        """J cuts (0.1.5). With no shot: a list of proposals, `{"shot", "seconds", "why"}`, for clips whose sound can
+        start before their picture; nothing changes. With a shot: its sound leads its picture by `seconds`.
+
+            >>> tl.prelap()                  # what could lead, and why
+            >>> tl.prelap(4, seconds=0.6)    # apply one"""
+        from . import _soundlead
+        return _soundlead.prelap(self, shot, seconds)
+
+    def cut_sound(self, at: float | None = None, seconds: float | None = None, *, to: str = "silence",
+                  before: int | None = None, frames: int = 3, tracks=None) -> Timeline:
+        """Chosen silence (0.1.5): every sound track drops to silence from `at` for `seconds`, or with to="room tone"
+        the clips' own sound stays, low. `before=n` silences the `frames` frames just before shot n, so its impact
+        lands out of quiet. Written as volume automation, kept with what is already there.
+
+            >>> tl.cut_sound(at=41.0, seconds=1.2)
+            >>> tl.cut_sound(before=9, frames=4)"""
+        from . import _soundlead
+        return _soundlead.cut_sound(self, at, seconds, to=to, before=before, frames=frames, tracks=tracks)
+
     def best_moments(self, *, faces: bool = False) -> Timeline:
         """Start each clip at its best stretch for its length (nl.scoring: sharp, well exposed, steady,
         and with faces=True, faces in view), away from the wobble at a clip's start and end. Shot lengths

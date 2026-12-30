@@ -12,6 +12,12 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
   before a reveal and holds it, keeping the film's length; `tl.rhythm()` gives shot lengths beside the song's
   energy as a table; `tl.intensity([times, values])` lengthens and quickens shots along a drawn curve and says
   where the footage cannot reach it. Not yet: the curve moving music level, silences and colour; rhythm per act.
+- Sound that leads, the minimum viable #13: `tl.prelap()` proposes J cuts (which clips' sound can start before
+  their picture, and why) without changing anything, and `tl.prelap(shot, seconds=)` applies one;
+  `tl.cut_sound(at=, seconds=, to="silence" | "room tone")` is chosen silence, and `tl.cut_sound(before=n,
+  frames=3)` silences the frames before an impact, both as volume automation kept with what is there; the
+  timeline review notes a "wall of music" when one song plays under the whole film at one level. Not yet:
+  proposed L cuts, cutting the music to the picture, named sound moves.
 
 ### Fixed
 

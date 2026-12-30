@@ -132,6 +132,10 @@ def review(tl):
     for n in _layers.placement_notes(tl, (W, H)):
         if getattr(n, "kind", "") == "layer.under_title":
             rows.append((n.data["at"], n.data["until"], "problem", "title over lettering", str(n)))
+    from . import _soundlead  # one song under everything at one level (0.1.5, #13)
+    wall = _soundlead.wall_of_music(tl)
+    if wall:
+        rows.append((wall[0], wall[1], "look", "wall of music", wall[2]))
     ends = tl._song_runs_out()
     if ends:
         rows.append((ends[0], tl.duration, "problem", "song ends", ends[1]))
