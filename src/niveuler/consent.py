@@ -94,11 +94,15 @@ class Register(Result):
         `plan` is."""
         self.require(timeline)
         m: Manifest = timeline.manifest(film, **kwargs)
-        used = {s.file_id for s in m.shots} | _used(timeline)
-        m.consent = [{"who": who, "consent": r["consent"], "on": r["on"], "note": r["note"],
-                      "file_ids": [f["id"] for f in r["files"] if f["id"] in used]}
-                     for who, r in self.people.items() if any(f["id"] in used for f in r["files"])]
+        m.consent = self.records(timeline, m)
         return m
+
+    def records(self, timeline: Timeline, m: Manifest) -> list[dict[str, Any]]:
+        """The consent records of everyone whose files are in the cut, as the manifest keeps them (0.1.5)."""
+        used = {s.file_id for s in m.shots} | _used(timeline)
+        return [{"who": who, "consent": r["consent"], "on": r["on"], "note": r["note"],
+                 "file_ids": [f["id"] for f in r["files"] if f["id"] in used]}
+                for who, r in self.people.items() if any(f["id"] in used for f in r["files"])]
 
     def save(self, path: str | os.PathLike[str], *, overwrite: bool = False) -> Path:
         """Write the register as JSON. It names people: keep it private. Never inside a folder of originals."""

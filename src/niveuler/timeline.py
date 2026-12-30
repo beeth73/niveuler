@@ -1218,6 +1218,10 @@ class Timeline(Result):
             m.add_shot({"id": sha256(Path(so.source)), "path": so.source}, at_s=so.at, in_s=so.start, track="sound",
                        recipe={"crossfade_s": so.fade, "gain_db": so.gain_db})
         m.altered = self.altered()   # nothing changes what was filmed without an entry here (0.1.4, D81)
+        if self.vow is not None:     # what the maker vowed, and whether the cut kept it (0.1.5, #9)
+            m.vow = self.vow.check(self, self.vow_reasons)._fields()
+        if self.consent is not None:
+            m.consent = self.consent.records(self, m)
         if self.disclosure:   # what the end card says was made, not filmed (0.1.4)
             m.notes = "made, not filmed: " + "; ".join(self.disclosure["lines"])
         if self.accepted:   # what the critic said and the person accepted, with why (0.1.4)

@@ -11,7 +11,8 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
   film, its textless version and `qc.json`, the review of the finished film with each issue's basis. Not yet: slate,
   bars and tone, black at head and tail, a named broadcaster's spec, picture turnovers with handles.
 - Items from #21 that needed the timeline: `tl.vow = nl.vow(...)` binds a vow to the cut, so the review notes each
-  broken rule (a problem, or "look" once `tl.vow_reasons` gives why) and the cut saves it (#9); `tl.drop_out(before=n)`,
+  broken rule (a problem, or "look" once `tl.vow_reasons` gives why), the cut saves it and `tl.manifest()` records
+  the check, with the consent records when `tl.consent` is set (#9); `tl.drop_out(before=n)`,
   everything out for a second before a shot (#13); `nl.answer(voice, instrument)`, call and answer with the picture
   on whoever is sounding (#16); `tl.snap("against")` cuts between beats, and the review notes "illustration" when
   nine cuts in ten land on a beat (#12); `tl.pada()`, the song only between the spoken parts, and
