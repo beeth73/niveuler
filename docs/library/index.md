@@ -42,6 +42,7 @@ text
 fonts
 terminal
 captions
+masks
 ```
 
 ## Sound

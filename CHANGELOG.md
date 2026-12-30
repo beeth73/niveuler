@@ -6,6 +6,9 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- Masks without a model (`nl.masks`), the minimum viable #18: soft shapes, luma and colour keys, cut-outs to use
+  as layers, and the positions of a multiplane parallax move. Not yet: moving masks on video, selective grade,
+  depth and subject models.
 - Performance, the minimum viable #16: takes side by side, each script line beside what every take said, with no best
   take chosen; a report of lines cut inside, pauses shortened, lines left out and takes joined mid-line; repeats of a
   voice found as renditions. Not yet: aligning two nights' sound, jugalbandi, self-tapes.

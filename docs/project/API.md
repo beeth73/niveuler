@@ -49,6 +49,7 @@ niveuler is at 0.1.4 (*Indo-Gothic*): an alpha. This page says which names are m
 | Proposals *(new in 0.1.5)* | `propose_transitions`, `accept_transitions`, `rhymes`, `colour_story` (in `niveuler._proposals` until the `Timeline` methods are added) | Provisional |
 | Pipeline *(new in 0.1.5)* | `select`, `load_selects`, `stringout`, `notes_import`, `address`, `decline`, `notes_table`, `konte`, `from_konte` (in `niveuler._pipeline` until the public names are added) | Provisional |
 | Performance *(new in 0.1.5)* | `takes`, `integrity`, `renditions` (in `niveuler._performance` until the public names are added) | Provisional |
+| Masks *(new in 0.1.5)* | `nl.masks` (`shape`, `luma_key`, `colour_key`, `apply`, `multiplane`) | Provisional |
 | Command line | `niveuler cut`, `doctor`, `tools`, `mcp`, `protected`, `fonts`, `exports`, `help` | Provisional |
 
 ### What "experimental" means for models and connectors

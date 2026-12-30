@@ -1,0 +1,183 @@
+# SPDX-License-Identifier: MPL-2.0
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+"""Masks without a model (0.1.5, #18): soft shapes, luma and colour keys, cut-outs, and the plan of a multiplane
+move. numpy and Pillow only; nothing here renders video, and no mask is guessed by a model.
+
+A mask is a float array, height x width, from 0 (left out) to 1 (kept).
+
+    >>> m = nl.masks.shape((1920, 1080), "ellipse", box=(600, 100, 1300, 1000), feather=40)
+    >>> nl.masks.apply(Image.open("portrait.jpg"), m).save("figure.png")     # then tl.layer("figure.png", ...)
+"""
+from __future__ import annotations
+
+import math
+
+import numpy as np
+from PIL import Image, ImageColor, ImageDraw, ImageFilter
+
+MAX_SIDE = 8192
+LUMA = np.array([0.2126, 0.7152, 0.0722], np.float32)      # Rec.709, on the sRGB values
+
+
+def _size(size) -> tuple[int, int]:
+    w, h = size
+    if not all(isinstance(v, (int, np.integer)) and 1 <= v <= MAX_SIDE for v in (w, h)):
+        raise ValueError(f"size is (width, height) in whole pixels from 1 to {MAX_SIDE}, not {size!r}")
+    return int(w), int(h)
+
+
+def _number(what: str, v, lo: float, hi: float) -> float:
+    if isinstance(v, bool) or not isinstance(v, (int, float, np.number)) or not math.isfinite(v) or not lo <= v <= hi:
+        raise ValueError(f"{what} must be a number from {lo:g} to {hi:g}, not {v!r}")
+    return float(v)
+
+
+def shape(size: tuple[int, int], kind: str = "ellipse", *, box=None, points=None, feather: float = 0.0) -> np.ndarray:
+    """A mask of one shape with a smooth edge.
+
+    - `size`: (width, height) of the mask, the picture\'s own size.
+    - `kind`: "ellipse" or "rect", inside `box` (left, top, right, bottom in pixels; the whole picture without
+      one), or "polygon" through `points` [(x, y), ...].
+    - `feather`: how soft the edge is, in pixels."""
+    w, h = _size(size)
+    feather = _number("feather", feather, 0.0, 1000.0)
+    if kind not in ("ellipse", "rect", "polygon"):
+        raise ValueError(f"kind is ellipse, rect or polygon, not {kind!r}")
+    ss = 4 if w * h <= 4_000_000 else 2 if w * h <= 16_000_000 else 1       # drawn larger, then shrunk: no steps
+    im = Image.new("L", (w * ss, h * ss), 0)
+    draw = ImageDraw.Draw(im)
+    if kind == "polygon":
+        if points is None or box is not None or not 3 <= len(points) <= 2000:
+            raise ValueError("a polygon takes points, 3 to 2000 of them, and no box")
+        xy = [(_number("x", x, -w, 2 * w) * ss, _number("y", y, -h, 2 * h) * ss) for x, y in points]
+        draw.polygon(xy, fill=255)
+    else:
+        if points is not None:
+            raise ValueError(f"a {kind} takes a box, not points")
+        a, b, c, d = (0, 0, w, h) if box is None else (_number("box", v, -2 * MAX_SIDE, 2 * MAX_SIDE) for v in box)
+        if c <= a or d <= b:
+            raise ValueError("a box is (left, top, right, bottom), right of left and bottom below top")
+        edges = (a * ss, b * ss, max(a * ss, c * ss - 1), max(b * ss, d * ss - 1))
+        (draw.ellipse if kind == "ellipse" else draw.rectangle)(edges, fill=255)
+    if ss > 1:
+        im = im.resize((w, h), Image.Resampling.BOX)
+    if feather:
+        im = im.filter(ImageFilter.GaussianBlur(feather / 2))
+    return np.asarray(im, np.float32) / 255.0
+
+
+def _rgba(image) -> np.ndarray:
+    """A picture (PIL, or an array of grey, RGB or RGBA; 8-bit or 0 to 1) as H x W x 4 floats from 0 to 1."""
+    if isinstance(image, Image.Image):
+        return np.asarray(image.convert("RGBA"), np.float32) / 255.0
+    a = np.asarray(image)
+    scale = 255.0 if a.dtype == np.uint8 else 1.0
+    if a.dtype != np.uint8 and not (np.issubdtype(a.dtype, np.floating) and a.size and np.isfinite(a).all()
+                                    and a.min() >= 0 and a.max() <= 1):
+        raise ValueError("a picture array is 8-bit, or floats from 0 to 1")
+    a = a.astype(np.float32) / scale
+    if a.ndim == 2:
+        a = np.stack([a] * 3, axis=-1)
+    if a.ndim != 3 or a.shape[2] not in (3, 4):
+        raise ValueError(f"a picture is height x width (x 3 or 4), not {a.shape}")
+    return a if a.shape[2] == 4 else np.concatenate([a, np.ones_like(a[..., :1])], axis=-1)
+
+
+def _ramp(outside: np.ndarray, soft: float) -> np.ndarray:
+    """1 where `outside` (how far past the edge of the selection) is 0 or less, falling to 0 over `soft`."""
+    if soft <= 0:
+        return (outside <= 1e-6).astype(np.float32)
+    return np.clip(1.0 - outside / soft, 0.0, 1.0).astype(np.float32)
+
+
+def luma_key(image, low: float, high: float, *, soft: float = 0.05) -> np.ndarray:
+    """A mask of the pixels whose brightness is between `low` and `high` (0 black, 1 white), fading out over `soft`
+    beyond them. `1 - mask` keeps everything else."""
+    low, high = _number("low", low, 0.0, 1.0), _number("high", high, 0.0, 1.0)
+    if high < low:
+        raise ValueError("low is at most high")
+    y = _rgba(image)[..., :3] @ LUMA
+    return _ramp(np.maximum(low - y, y - high), _number("soft", soft, 0.0, 1.0))
+
+
+def colour_key(image, colour, tolerance: float, *, soft: float = 0.05) -> np.ndarray:
+    """A mask of the pixels close to `colour` (a name, "#rrggbb" or (r, g, b) in 0 to 255): within `tolerance`
+    (0 the colour itself, 1 black to white), fading out over `soft` beyond it. To take a green screen away, keep
+    `1 - mask`."""
+    rgb = ImageColor.getrgb(colour) if isinstance(colour, str) else tuple(colour)
+    target = np.array([_number("colour", v, 0, 255) for v in rgb[:3]], np.float32) / 255.0
+    if target.shape != (3,):
+        raise ValueError("colour is a name, \"#rrggbb\" or (r, g, b)")
+    far = np.linalg.norm(_rgba(image)[..., :3] - target, axis=-1) / math.sqrt(3.0)
+    return _ramp(far - _number("tolerance", tolerance, 0.0, 1.0), _number("soft", soft, 0.0, 1.0))
+
+
+def apply(image, mask, background=None) -> Image.Image:
+    """The picture cut out by the mask, as an RGBA image.
+
+    - `mask`: 0 to 1, the picture\'s height x width.
+    - `background`: None leaves the rest transparent (the cut-out to use as a layer); a colour or a picture of the
+      same size is put behind it instead."""
+    a = _rgba(image).copy()
+    m = np.asarray(mask, np.float32)
+    if m.shape != a.shape[:2] or not np.isfinite(m).all():
+        raise ValueError(f"the mask is {m.shape}, the picture {a.shape[:2]}: they must be the same size")
+    a[..., 3] *= np.clip(m, 0.0, 1.0)
+    if background is not None:
+        if isinstance(background, str) or (isinstance(background, tuple) and len(background) in (3, 4)):
+            rgb = ImageColor.getrgb(background) if isinstance(background, str) else background
+            behind = np.ones_like(a)
+            behind[..., :3] = np.array(rgb[:3], np.float32) / 255.0
+        else:
+            behind = _rgba(background)
+            if behind.shape != a.shape:
+                raise ValueError("the background picture must be the same size as the picture")
+        front = a[..., 3:]
+        alpha = front + behind[..., 3:] * (1 - front)
+        colour = a[..., :3] * front + behind[..., :3] * behind[..., 3:] * (1 - front)
+        a = np.concatenate([colour / np.maximum(alpha, 1e-6), alpha], axis=-1)
+    return Image.fromarray(np.rint(np.clip(a, 0, 1) * 255).astype(np.uint8), "RGBA")
+
+
+def multiplane(layers, size: tuple[int, int], shift) -> list[dict]:
+    """The plan of a parallax move over stills: where each level goes, so nearer levels move faster. Nothing is
+    rendered.
+
+    - `layers`: [(picture, depth), ...], all pictures the same size; depth 1 is the nearest plane, 4 moves a quarter
+      as far.
+    - `size`: the frame, (width, height).
+    - `shift`: how far the camera travels, (dx, dy) in frame pixels as seen on a level at depth 1. The pictures move
+      the other way, half of it before the middle and half after.
+
+    Returns one dict per level, farthest first (the order to lay them): layer (its number in `layers`), depth, dx,
+    dy (pixels moved), x and y (start and end of its centre, as shares of the frame), scale (width as a share of the
+    frame\'s, the same framing for every level so they stay registered, enlarged enough that no frame edge shows) and
+    uncovers (pixels it slides against the level behind: how much of what was behind it comes into view)."""
+    W, H = _size(size)
+    if not layers:
+        raise ValueError("there are no layers")
+    dx, dy = (_number("shift", v, -MAX_SIDE, MAX_SIDE) for v in shift)
+    sizes, depths = [], []
+    for picture, depth in layers:
+        sizes.append(picture.size if isinstance(picture, Image.Image) else np.asarray(picture).shape[1::-1])
+        depths.append(_number("depth", depth, 1.0, 1000.0))
+    if len({tuple(s) for s in sizes}) > 1:
+        raise ValueError("the levels must be the same size, cut from one picture, to stay registered")
+    iw, ih = sizes[0]
+    nearest = min(depths)
+    mx, my = abs(dx) / nearest, abs(dy) / nearest
+    cover = max(1.0, (iw / ih) / (W / H))                  # the width share at which the picture fills the frame
+    scale = cover * max(1.0 + mx / W, 1.0 + my / H)
+    out, behind = [], None
+    for i in sorted(range(len(layers)), key=lambda i: -depths[i]):
+        x, y = -dx / depths[i], -dy / depths[i]
+        uncovers = 0.0 if behind is None else math.hypot(x - behind[0], y - behind[1])
+        behind = (x, y)
+        out.append({"layer": i, "depth": depths[i], "dx": round(x, 2), "dy": round(y, 2),
+                    "x": (round(0.5 - x / 2 / W, 6), round(0.5 + x / 2 / W, 6)),
+                    "y": (round(0.5 - y / 2 / H, 6), round(0.5 + y / 2 / H, 6)),
+                    "scale": round(scale, 6), "uncovers": round(uncovers, 2)})
+    return out
