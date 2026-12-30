@@ -8,7 +8,7 @@ Installing niveuler adds a `niveuler` command. Every subcommand answers `--help`
 | `niveuler help [TOPIC]` | what niveuler can do, by topic (the same as `nl.help()`); `--open` opens the whole guide as one offline page |
 | `niveuler exports` | destinations, named sizes and export choices (the same as `nl.exports()`) |
 | `niveuler fonts [add PATH \| google FAMILY [--italic] \| forget PATH]` | the fonts niveuler found; add your own, fetch one from Google Fonts, or forget one |
-| `niveuler doctor` | which outside programs this machine has, and what each adds |
+| `niveuler doctor` | which outside programs this machine has, and, feature by feature, what works here and what is missing |
 | `niveuler tools` | the tools an AI agent can call |
 | `niveuler mcp` | serve those tools over MCP on stdin and stdout (an agent starts it) |
 | `niveuler protected [--release FOLDER]` | the folders holding originals, where plans never write |
