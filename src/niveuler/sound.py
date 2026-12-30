@@ -954,11 +954,12 @@ class MixResult(Result):
         plan.notes[:0] = notes
         return plan
 
-    def stems_plan(self, folder, *, bits: int = 24, suffix: str = ".wav", overwrite: bool = False):
+    def stems_plan(self, folder, *, bits: int = 24, suffix: str = ".wav", overwrite: bool = False, mne: bool = False):
         """A plan to write each bus as its own file (`dialogue.wav`, `music.wav`, ...) in `folder`, at the mix's
         loudness gain. The limiter worked on the whole mix, so the stems are unlimited: summed, they are the mix
         before its limiter, and a stem can peak above the ceiling. 32-bit float keeps every peak; the default
-        24 bits clips anything over 0 dBFS."""
+        24 bits clips anything over 0 dBFS. `mne=True` adds `mne.wav`, music and effects: every bus but dialogue,
+        summed, for a version in another language (0.1.5)."""
         from pathlib import Path
 
         from .plan import Plan
@@ -967,6 +968,11 @@ class MixResult(Result):
         folder = Path(folder).expanduser()
         plans = [audio.write_plan(st * self._stem_k, folder / f"{_safe(b)}{suffix}", sr=self.sr, bits=bits,
                                   overwrite=overwrite) for b, st in self._stems.items()]
+        if mne:
+            rest = [st for b, st in self._stems.items() if b != "dialogue"]
+            if rest:
+                plans.append(audio.write_plan(sum(rest) * self._stem_k, folder / f"mne{suffix}", sr=self.sr,
+                                              bits=bits, overwrite=overwrite))
         return Plan(f"write {len(plans)} stems", overwrite=overwrite, steps=[s for p in plans for s in p.steps])
 
     def _fields(self) -> dict:

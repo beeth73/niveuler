@@ -1670,13 +1670,45 @@ class Timeline(Result):
             self.sound_effects.pop(track, None)
         return self
 
-    def stems_plan(self, folder, *, bits: int = 24, suffix: str = ".wav", overwrite: bool = False):
+    def stems_plan(self, folder, *, bits: int = 24, suffix: str = ".wav", overwrite: bool = False, mne: bool = False):
         """A plan to write the last render's sound as stems: `music`, `dialogue` (clips marked voice=True) and
-        `clips` (the other clips' own sound), at the film's loudness gain and in its layout (0.1.3)."""
+        `clips` (the other clips' own sound), at the film's loudness gain and in its layout (0.1.3); `mne=True` adds
+        music and effects, everything but dialogue, in one file (0.1.5)."""
         mixed = getattr(self, "mixed", None)
         if mixed is None:
             raise ValueError("render the cut first (tl.plan(...).apply()): stems are the parts of a finished mix")
-        return mixed.stems_plan(folder, bits=bits, suffix=suffix, overwrite=overwrite)
+        return mixed.stems_plan(folder, bits=bits, suffix=suffix, overwrite=overwrite, mne=mne)
+
+    def deliver(self, folder, *, name: str = "film", suffix: str = ".mp4", overwrite: bool = False) -> Plan:
+        """One plan for a delivery (0.1.5): the film, its textless version (`textless()`), and a QC sheet,
+        `qc.json`, the review of the finished film with the basis of each issue, so whoever receives it sees what
+        was checked. Not yet: slate, bars and tone, black at head and tail, a named broadcaster's spec."""
+        import json as _json
+
+        from . import config
+        from .plan import Step
+        folder = Path(folder).expanduser()
+        film, bare, qc = folder / f"{name}{suffix}", folder / f"{name}-textless{suffix}", folder / "qc.json"
+        main = self.plan(film, overwrite=overwrite)
+        clean = self.textless().plan(bare, overwrite=overwrite)
+
+        def sheet() -> None:
+            r = self.check(film)
+            d = {"film": film.name, "textless": bare.name, "ok": r.ok, "loudness": r.loudness,
+                 "issues": r.by_basis.to_dict(orient="records")}
+            config.write_text_atomic(qc, _json.dumps(d, indent=1, default=str))
+
+        return Plan(f"deliver {name} to {folder.name}", overwrite=overwrite,
+                    steps=[*main.steps, *clean.steps, Step("write the QC sheet", [str(qc)], run=sheet)],
+                    notes=[*main.notes, *[n for n in clean.notes if n not in main.notes]],
+                    refusals=[*main.refusals, *clean.refusals])
+
+    def textless(self) -> Timeline:
+        """The same cut with no titles and no captions: the textless version a distributor asks for beside the
+        film, to put their own text on (0.1.5). Layers stay: they are picture."""
+        out = self.copy()
+        out.titles, out.captions = [], []
+        return out
 
     def check(self, path):
         """critique.review of a rendered cut, told where the real cuts are: a "flash" found inside one

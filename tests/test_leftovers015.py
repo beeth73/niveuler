@@ -138,3 +138,45 @@ def test_a_look_holds_across_a_run_of_shots(tmp_path):
     assert tl.shots[0].lut is None and tl.shots[1].lut == tl.shots[2].lut == str(cube.resolve())
     with pytest.raises(ValueError, match="first, last"):
         tl.look_state(cube, (3, 9))
+
+
+def test_a_textless_copy_has_no_titles_or_captions():
+    tl = _tl()
+    tl.title("Evening", at=0.5, seconds=1.0)
+    tl.captions = [(1.0, 2.0, "words")]
+    t = tl.textless()
+    assert t.titles == [] and t.captions == [] and len(t.shots) == 3
+    assert tl.titles and tl.captions                                  # the original keeps them
+
+
+@needs_ffmpeg
+def test_mne_is_everything_but_dialogue(tmp_path):
+    from niveuler import audio
+    tl = nl.Timeline(size=(320, 180), fps=25)
+    tl.add(nl.example("clip"), seconds=3.0, voice=True)
+    tl.add(nl.example("photo"), seconds=3.0)
+    tl.song(nl.example("song"))
+    tl.plan(tmp_path / "f.mp4", draft=True).apply()
+    tl.stems_plan(tmp_path / "stems", mne=True, bits=32).apply()
+    names = sorted(p.name for p in (tmp_path / "stems").iterdir())
+    assert "mne.wav" in names and "dialogue.wav" in names
+    music = audio.read(tmp_path / "stems" / "music.wav")
+    mne = audio.read(tmp_path / "stems" / "mne.wav")
+    n = min(len(music), len(mne))
+    others = [audio.read(tmp_path / "stems" / x)[:n] for x in names if x not in ("mne.wav", "dialogue.wav", "music.wav")]
+    expect = music[:n] + (sum(others) if others else 0)
+    assert np.abs(mne[:n] - expect).max() < 1e-3
+
+
+@needs_ffmpeg
+def test_a_delivery_is_the_film_its_textless_version_and_a_qc_sheet(tmp_path):
+    import json
+    tl = _tl()
+    tl.title("Evening", at=0.5, seconds=1.0)
+    p = tl.deliver(tmp_path / "out", name="evening")
+    assert {o.name for o in p.outputs} == {"evening.mp4", "evening-textless.mp4", "qc.json"}
+    with nl.theme(quality="small"):
+        p.apply()
+    qc = json.loads((tmp_path / "out" / "qc.json").read_text())
+    assert qc["film"] == "evening.mp4" and "issues" in qc
+    assert all(i["basis"] in ("measured", "rule", "model") for i in qc["issues"])
