@@ -1,6 +1,6 @@
 # niveuler
 
-**Personal films as data, for people and AI agents.** Your media folder becomes a pandas table. A cut becomes a timeline you can print, diff and open in DaVinci Resolve. Titles work in any language and script, the sound is mixed in stereo or 5.1 at a measured loudness, and one edit is delivered to every screen it is going to: a television, a phone, headphones. A critic reviews the result. Everything runs on your own machine.
+**Personal films as data, for people and AI agents.** Your media folder becomes a pandas table. A cut becomes a timeline you can print, diff and hand to an editor as OpenTimelineIO. Titles work in any language and script, the sound is mixed in stereo or 5.1 at a measured loudness, and one edit is delivered to every screen it is going to: a television, a phone, headphones. A critic reviews the result. Everything runs on your own machine.
 
 <table>
 <tr><td>Testing</td><td>
@@ -96,7 +96,7 @@ tl = july.nl.timeline(song="song.mp3", song_start=31, seconds=2,
 tl.title("माझं वर्ष ✨", at=0.5)                           # any language and script, emoji too
 print(tl)                                                # shots, times, notes, in words
 print(tl.review())                                       # an editor's notes before rendering
-tl.save("cut.json"); tl.to_otio("cut.otio")              # diffable; opens in DaVinci Resolve
+tl.save("cut.json"); tl.to_otio("cut.otio")              # diffable; OpenTimelineIO, for an editor
 tl.plan("cut.mp4").apply()                               # one encode, aiming at -14 LUFS, true peaks under -1 dB
 ```
 
@@ -132,8 +132,9 @@ Titles can be 3D letters or words carved in stone, and photographs can be drawn 
 [Blender](https://github.com/beeth73/niveuler/blob/main/docs/howto/scenes.md). Old records are
 [cleaned](https://github.com/beeth73/niveuler/blob/main/docs/howto/old-records.md), with everything taken off
 kept to listen to. Hindustani music cuts on its [tala](https://github.com/beeth73/niveuler/blob/main/docs/howto/tala.md).
-A cut [goes to DaVinci Resolve and comes back](https://github.com/beeth73/niveuler/blob/main/docs/howto/resolve.md)
-as OpenTimelineIO, or leaves as a CMX3600 EDL. [Editing a cut](https://github.com/beeth73/niveuler/blob/main/docs/howto/editing.md)
+A cut [goes out as OpenTimelineIO and comes back](https://github.com/beeth73/niveuler/blob/main/docs/howto/resolve.md),
+for DaVinci Resolve and other editors (tested by writing the file and reading it back, not inside Resolve), or
+leaves as a CMX3600 EDL. [Editing a cut](https://github.com/beeth73/niveuler/blob/main/docs/howto/editing.md)
 has the rest.
 
 ## Sound for every room
@@ -182,7 +183,7 @@ page in three scripts, and delivers it to every screen.
 2. **Filter, score, pick** with pandas, then **`lib.nl.timeline(...)`** builds a timeline: shots, a song, titles.
 3. **`tl.review()`** gives an editor's notes before anything is rendered.
 4. **`tl.plan(path)`** says what will be written; **`apply()`** renders it with one encode.
-5. **`tl.check(path)`** measures the finished file (loudness, flashes, black, freezes); **`tl.to_otio()`** opens the cut in DaVinci Resolve.
+5. **`tl.check(path)`** measures the finished file (loudness, flashes, black, freezes); **`tl.to_otio()`** writes the cut as OpenTimelineIO for an editor.
 
 Pictures are joined in FFmpeg and sound is mixed in numpy, so loudness is measured, not guessed. Long cuts render in lossless pieces, and the picture is encoded lossily once (the sound may be encoded again, always from its lossless mix, to hold its peaks). Colour is managed: ICC profiles are read, HDR and wide-gamut clips are converted to Rec.709 with FFmpeg 8 or later and refused on older FFmpeg rather than mislabelled, and output is tagged BT.709. When the result falls short of a target (a quiet song that cannot reach -14 LUFS without clipping, say), a note says so. [How it works](https://github.com/beeth73/niveuler/blob/main/docs/project/HOW_IT_WORKS.md) has the parts, the render, the write rules and the agent safety boundary, with diagrams; [Why niveuler, if FFmpeg exists](https://github.com/beeth73/niveuler/blob/main/docs/project/WHY_NOT_FFMPEG.md) says what it adds to FFmpeg, layer by layer.
 
@@ -217,9 +218,9 @@ nl.mcp.add_connector("canva", preset="canva")                           # sign-i
 Tests enforce each of these; [QA.md](https://github.com/beeth73/niveuler/blob/main/docs/project/QA.md) lists them all.
 
 1. **Your originals are never written.** Anything that writes is planned first and refused inside a folder you have scanned, however its name is spelled.
-2. **One lossy encode.** Intermediates are lossless; the finished file is checked against its plan.
+2. **One lossy generation.** Intermediates are lossless and the picture is encoded lossily once. The sound may be encoded again, to hold its peaks, always from the lossless mix. The finished file is checked against its plan.
 3. **Nothing leaves your machine unless you ask.** There is no telemetry, and by default no uploads or cloud calls. A cloud model gets pictures only if you add it with `allow_media=True`, and the optional Canva connector runs only when you set it up.
-4. **Looks stay natural.** `nl.picture.drift` measures a grade against its original and says when it has gone far enough to look edited; effects only ever add light.
+4. **Looks stay natural.** `nl.picture.drift` measures a grade against its original and says when it has gone far enough to look edited. The light effects (`nl.light`) only add light; other layers may multiply or darken.
 5. **Every automatic choice says why**, in a note on the result.
 
 ## Documentation

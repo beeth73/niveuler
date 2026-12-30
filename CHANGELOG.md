@@ -26,6 +26,9 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Changed
 
+- README: claims narrowed to what is tested: one lossy generation (the sound may be encoded again from the lossless
+  mix); only the light effects are promised to add light only; the OpenTimelineIO exchange is tested by writing and
+  reading it back, not inside DaVinci Resolve.
 - README: the picture is encoded lossily once; the sound may be encoded again, always from its lossless mix, when
   AAC pushes its peaks over the ceiling. The colour sentence now says which FFmpeg converts HDR.
 
