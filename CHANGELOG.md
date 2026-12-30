@@ -18,6 +18,11 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
   frames=3)` silences the frames before an impact, both as volume automation kept with what is there; the
   timeline review notes a "wall of music" when one song plays under the whole film at one level. Not yet:
   proposed L cuts, cutting the music to the picture, named sound moves.
+- Sync by waveform and multicam, the minimum viable #7: `nl.sync(video_folder, audio_folder)` matches each video
+  to the recording it shares sound with (offset and confidence, from loudness envelopes cross-correlated) and lists
+  what did not match instead of guessing; `nl.multicam([wide, mid, close], sound=)` syncs the angles by sound and
+  cuts between them in turn over one continuous, unedited sound, the angles' own sound unused. Not yet: choosing
+  angles by what is in them; keeping accompanists in frame by detection (render with fit="contain" for now).
 
 ### Fixed
 
