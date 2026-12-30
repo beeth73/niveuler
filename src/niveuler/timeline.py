@@ -1368,6 +1368,35 @@ class Timeline(Result):
             s.lut = str(Path(cube).expanduser().resolve())
         return self
 
+    def drop_bar(self, bar: int, *, crossfade: float = 0.03) -> Timeline:
+        """Cut the music to the picture (0.1.5): bar `bar` of the main song (1 = its first) is left out, the song
+        rejoining at the next bar line with a short crossfade, so it arrives one bar sooner. `repeat_bar` does the
+        opposite. Both are further songs of the same file, so the cut saves and shows them as such."""
+        return self._splice_bar(bar, +1, crossfade)
+
+    def repeat_bar(self, bar: int, *, crossfade: float = 0.03) -> Timeline:
+        """Play bar `bar` of the main song twice, extending its phrase by one bar to fit the picture (0.1.5)."""
+        return self._splice_bar(bar, -1, crossfade)
+
+    def _splice_bar(self, bar: int, way: int, crossfade: float) -> Timeline:
+        from . import sound
+        if self.music is None:
+            raise ValueError("cutting the music needs a song: call song() first")
+        if self.songs:
+            raise ValueError("drop_bar and repeat_bar work on a single song; this cut already has further songs")
+        bars = [b for b in sound.analyze(self.music.source).bars if b >= self.music.start]
+        if not isinstance(bar, int) or not 1 <= bar < len(bars):
+            raise ValueError(f"bar is from 1 to {len(bars) - 1} (bars of the song from where it starts), not {bar!r}")
+        a, b = float(bars[bar - 1]), float(bars[bar])
+        at_cut = (a if way > 0 else b) - self.music.start      # where in the cut the jump happens
+        if at_cut >= self.duration:
+            raise ValueError(f"bar {bar} comes after the cut ends")
+        start = b if way > 0 else a                              # where in the file it carries on
+        self.song(self.music.source, start=round(start, 4), at=round(at_cut, 4), crossfade=crossfade,
+                  gain_db=self.music.gain_db, match=False)
+        self._note(f"{'left out' if way > 0 else 'repeated'} bar {bar} of the song ({a:.2f}-{b:.2f} s in the file)")
+        return self
+
     def drop_out(self, before: int, seconds: float = 1.0, *, to: str = "silence") -> Timeline:
         """A named sound move (0.1.5): everything drops out for `seconds` before shot `before` (1-based) and comes back
         on its first frame, so the shot lands in a held breath. `to="room tone"` keeps the clips' own sound, low."""

@@ -180,3 +180,31 @@ def test_a_delivery_is_the_film_its_textless_version_and_a_qc_sheet(tmp_path):
     qc = json.loads((tmp_path / "out" / "qc.json").read_text())
     assert qc["film"] == "evening.mp4" and "issues" in qc
     assert all(i["basis"] in ("measured", "rule", "model") for i in qc["issues"])
+
+
+@needs_ffmpeg
+def test_a_bar_dropped_or_repeated_moves_the_song_by_one_bar():
+    from niveuler import sound
+    bars = sound.analyze(nl.example("song")).bars
+    one = bars[2] - bars[1]
+    tl = _tl()
+    tl.song(nl.example("song"))
+    tl.drop_bar(2)
+    s = tl.songs[0]
+    assert s.at == pytest.approx(bars[1], abs=1e-3) and s.start == pytest.approx(bars[2], abs=1e-3)
+    tl2 = _tl()
+    tl2.song(nl.example("song"))
+    tl2.repeat_bar(2)
+    s2 = tl2.songs[0]
+    assert s2.at == pytest.approx(bars[2], abs=1e-3) and s2.start == pytest.approx(bars[2] - one, abs=1e-3)
+    with pytest.raises(ValueError, match="further songs"):
+        tl.drop_bar(1)
+
+
+@needs_ffmpeg
+def test_a_dropped_bar_renders(tmp_path):
+    tl = _tl()
+    tl.song(nl.example("song"))
+    tl.drop_bar(1)
+    tl.plan(tmp_path / "f.mp4", draft=True).apply()
+    assert (tmp_path / "f.mp4").stat().st_size > 0 and any("left out bar 1" in str(n) for n in tl.notes)
