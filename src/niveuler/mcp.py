@@ -453,4 +453,7 @@ def connect(name: str | Connector, timeout: float = 120.0) -> Session:
     c = name if isinstance(name, Connector) else connectors().get(name)
     if c is None:
         raise ConnectorError(f"no connector named '{name}'; add one with nl.mcp.add_connector(...)")
+    from ._experimental import warn_once
+    warn_once(f"connector:{c.name}", f"connector {c.name!r} is experimental: niveuler's MCP client is tested against "
+               f"fake servers and its own server, not yet against real outside servers; it may change in any release")
     return Session(c, timeout)

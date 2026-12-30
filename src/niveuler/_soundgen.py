@@ -53,6 +53,8 @@ def licence_of(ep) -> str:
 
 
 def _request(ep, url: str, data: bytes | None, headers: dict, method: str = "POST") -> tuple[int, bytes, dict]:
+    from . import models
+    models._warn_if_untested(ep)
     req = urllib.request.Request(url, data=data, method=method, headers=headers)  # noqa: S310 - _net.open checks it
     try:
         with _net.open(req, ep.timeout, sends_secret=True) as r:

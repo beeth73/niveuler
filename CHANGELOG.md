@@ -18,6 +18,11 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
   (`tools.MAX_IDS`, `MAX_ARG_TEXT`, `MAX_DEPTH`, `MAX_ARGS_BYTES`, `MAX_SHEET`). The MCP server reads at most 8 MB
   of one request and 50 requests in a batch (`mcp.MAX_REQUEST`, `MAX_BATCH`), answers the rest with an error and
   keeps serving. Before, results were capped but arguments were not (review input).
+- Experimental parts now say so when used: a cloud endpoint for `nl.models` or sound generation, and
+  `nl.mcp.connect`, each give one `nl.models.ExperimentalWarning` a session. Endpoints on this machine stay quiet.
+  Models and connectors are frozen (no new features) until tested against a real service (second outside review).
+- CI runs on pushes to main and to `dev-ci`, the branch where the development branches are merged and checked
+  before a pull request to main, and on pull requests; not on every push to a development branch.
 
 ### Changed
 

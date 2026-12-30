@@ -41,6 +41,8 @@ from pathlib import Path
 from PIL import Image
 
 from . import _ff, _net, cache, config
+from ._experimental import ExperimentalWarning as ExperimentalWarning
+from ._experimental import warn_once as _warn_once
 from .result import Result
 
 SEND_SIDE = 1024
@@ -58,6 +60,15 @@ class ModelError(RuntimeError):
 
 class MediaNotAllowed(PermissionError):
     """Media would leave this machine for an endpoint not marked allow_media=True."""
+
+
+def _warn_if_untested(ep: Endpoint) -> None:
+    """Say, once a session per endpoint, that a service off this machine is untested (0.1.5). Endpoints on this
+    machine were tried against a real local model (D60) and stay quiet."""
+    if not ep.local:
+        _warn_once(f"endpoint:{ep.name}", f"endpoint {ep.name!r} ({ep.base_url}) is experimental: niveuler has not "
+                   f"yet been tested against this service, only against fake servers; results and requests may "
+                   f"change in any release (docs/project/API.md)")
 
 
 @dataclass
@@ -178,6 +189,7 @@ def _key(ep: Endpoint) -> str | None:
 
 
 def _call(ep: Endpoint, prompt: str, images: list[str], system: str | None, max_tokens: int) -> str:
+    _warn_if_untested(ep)
     key = _key(ep)
     if ep.api == "anthropic":
         content = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": b}} for b in images]
