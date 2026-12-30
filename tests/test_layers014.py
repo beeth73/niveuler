@@ -9,7 +9,7 @@ import pytest
 import niveuler as nl
 from niveuler import _render, audio
 
-from .conftest import needs_ffmpeg
+from .conftest import needs_ffmpeg, stored
 
 pytestmark = needs_ffmpeg
 SR = audio.SR
@@ -466,7 +466,7 @@ def test_keyframes_up_to_the_limit_parse_and_match_python(n, tmp_path):
         assert abs(r.stdout[0] - want) <= 1, (n, u)
 
 
-@pytest.mark.parametrize("name", ["sample.heic", "sample.avif", "sample.exr"])
+@pytest.mark.parametrize("name", [stored(n) for n in ("sample.heic", "sample.avif", "sample.exr")])
 def test_a_photo_layer_in_any_still_format_is_shown(tmp_path, name):
     # audit, finding 3: a photograph as a layer skipped the still path that shots use, so formats FFmpeg reads
     # as a looped image stopped the render (HEIC, AVIF: 'Option loop not found'); a layer shows it as a shot does
