@@ -9,6 +9,10 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 - Critic tiers: each review issue rests on a basis, measured (a number from the file against a limit), rule (an
   editorial rule of thumb a film may break on purpose) or model (a model's opinion): `review.by_basis`, shown in the
   printed review and in its JSON; the issues table keeps its columns.
+- `kuleshov` (#12): copies of a cut with one shot beside each of the neighbours you name, to compare.
+- `niveuler doctor` lists the hardware video encoders FFmpeg offers here and which of them niveuler uses (#6).
+- How-to guides for sync and multicam, sound that leads, holds, speed and freeze, title spots, cues, consent and
+  the pop-up book.
 - A vow (`nl.vow`), the minimum viable first half of #9: rules such as "no dissolves" or "no shot under 4 s", saved
   and shared, and each reported kept or broken with your reason. Not yet: binding builders and agents, or the manifest.
 - `nl.archive.by_year` (#19): photographs in order of the year in your captions, else the camera date.

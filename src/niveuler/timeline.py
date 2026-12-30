@@ -1330,6 +1330,12 @@ class Timeline(Result):
         from . import _proposals
         return _proposals.rhymes(self, shot, n)
 
+    def kuleshov(self, shot: int, neighbours, *, first: bool = False) -> dict:
+        """The same shot beside different neighbours, to compare: a copy of the cut for each neighbour, with shot
+        `shot` right after it (or right before, `first=True`) (0.1.5)."""
+        from . import _proposals
+        return _proposals.kuleshov(self, shot, neighbours, first=first)
+
     def colour_story(self):
         """Each shot's colour as a strip, and the shot that breaks the film's palette named (0.1.5)."""
         from . import _proposals

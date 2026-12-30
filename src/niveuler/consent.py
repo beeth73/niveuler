@@ -118,7 +118,7 @@ class Register(Result):
         return cls.from_people(d["people"])
 
     @classmethod
-    def from_people(cls, raw) -> Register:
+    def from_people(cls, raw: object) -> Register:
         """A register from its `people` mapping, as saved (also inside a timeline, 0.1.5). Anything that is not
         clearly a yes is read as a no."""
         if not isinstance(raw, dict) or len(raw) > 10000:
