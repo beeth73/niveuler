@@ -40,6 +40,7 @@ scene
 text
 fonts
 terminal
+captions
 ```
 
 ## Sound

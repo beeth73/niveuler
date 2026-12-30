@@ -6,6 +6,9 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- Captions (`nl.captions`): `check` reads a subtitle file against the film (outside it, too fast, lines too long,
+  overlaps, across a cut); `two_script` writes two languages as one file, one line each; `verses` times your lines
+  from taps.
 - Holds and rhythm, the minimum viable #11: `tl.hold(shot, koma=48 | seconds= | until="spent", why=)` declares a
   hold (ma) the critic leaves alone, kept on the shot (`Shot.hold`) and saved; `until="spent"` holds a clip until
   its movement and sound die down; `tl.breathe()` does that for every clip; `tl.reveal(shot)` quickens the shots
