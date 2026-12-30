@@ -18,6 +18,7 @@ yt-dlp are found but stay disabled until the user lists them in NIVEULER_ENABLE.
 """
 from __future__ import annotations
 
+import importlib.util
 import os
 import re
 import shutil
@@ -191,13 +192,56 @@ def _ffmpeg_note() -> str:
     return "; ".join(notes)
 
 
+def _installed(module: str) -> bool:
+    """Whether a Python package can be imported, without importing it."""
+    return importlib.util.find_spec(module) is not None
+
+
+def _features() -> list[dict]:
+    """What works on this machine, feature by feature (0.1.5): {"feature", "works", "needs"}, where `needs` says
+    what is missing and is empty when the feature works. It asks what is installed; it does not try each feature."""
+    from . import _ff, scoring
+    ff = bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))
+    v = _ff.version() if ff else ()
+    enc = _ff.encoders() if ff else frozenset()
+    bl = blender_path()
+    bv = blender_version(bl) if bl else None
+    no_ffmpeg = "FFmpeg (ffmpeg and ffprobe on the PATH)"
+    out: list[dict] = []
+
+    def add(feature: str, works: bool, needs: str) -> None:
+        out.append({"feature": feature, "works": bool(works), "needs": "" if works else needs})
+
+    add("cuts, sound and export", ff, no_ffmpeg)
+    add("HEIC photos", ff and (not v or v >= (7, 1)), "FFmpeg 7.1 or later" if ff else no_ffmpeg)
+    add("HDR and wide-gamut clips", ff and _ff.scale_converts_colour(), "FFmpeg 8 or later" if ff else no_ffmpeg)
+    for feature, names in (("HEVC output", ("libx265",)), ("AV1 output", ("libsvtav1", "libaom-av1")),
+                           ("VP9 output", ("libvpx-vp9",)), ("MP3 output", ("libmp3lame",)),
+                           ("Opus output", ("libopus",)), ("animated WebP", ("libwebp_anim",))):
+        add(feature, any(n in enc for n in names),
+            f"an FFmpeg built with {' or '.join(names)}" if ff else no_ffmpeg)
+    from PIL import features as pil
+    add("Indic, Arabic and Hebrew titles", bool(pil.check("raqm")),
+        "FriBiDi, and a Pillow with text layout (see shaping above)")
+    add("3D titles, stone and ink", bv is not None and tuple(int(x) for x in bv.split(".")[:2]) >= (4, 2),
+        "Blender 4.2 or later" + (f" (found {bv})" if bv else ""))
+    add("light effects", bl is not None, "Blender")
+    add("transcripts", bool(whisper_cli() and whisper_model()), "whisper.cpp (whisper-cli) and a ggml model")
+    add("camera RAW", _installed("rawpy"), "pip install 'niveuler[raw]'")
+    add(".sofa head responses", _installed("h5py"), "pip install 'niveuler[sofa]'")
+    add("face scoring", scoring.faces_status()[0], "niveuler[faces] and the YuNet model (see faces above)")
+    add("progress bars", _installed("tqdm"), "pip install 'niveuler[progress]'")
+    return out
+
+
 class Toolbox(Result):
     """The outside tools niveuler found on this machine, with roles, versions and whether each is enabled."""
 
     kind = "toolbox"
 
-    def __init__(self, tools: list[Tool]):
+    def __init__(self, tools: list[Tool], features: list[dict] | None = None):
         self.tools = tools
+        self.features = features or []      # what works here, feature by feature: feature, works, needs
 
     def __getitem__(self, name: str) -> Tool:
         return next(t for t in self.tools if t.name == name)
@@ -212,7 +256,7 @@ class Toolbox(Result):
         return pd.DataFrame([asdict(t) for t in self.tools])
 
     def _fields(self) -> dict:
-        return {"tools": [asdict(t) for t in self.tools]}
+        return {"tools": [asdict(t) for t in self.tools], "features": self.features}
 
     def __str__(self) -> str:
         lines = ["tools on this machine:"]
@@ -226,10 +270,14 @@ class Toolbox(Result):
                 lines.append(f"  {'':<9} at {t.path}")
             if t.note:
                 lines.append(f"  {'':<9} {t.note}")
+        if self.features:
+            lines.append("features on this machine:")
+            lines += [f"  {'yes' if f['works'] else 'no':<4}{f['feature']}" + (f": needs {f['needs']}" if f["needs"] else "")
+                      for f in self.features]
         return "\n".join(lines)
 
 
 def available() -> Toolbox:
     """Detect the outside tools niveuler can use. Nothing is installed or enabled by this call.
     Paths can be pinned with NIVEULER_WHISPER_CLI, NIVEULER_WHISPER_MODEL and NIVEULER_BLENDER."""
-    return Toolbox(_detect())
+    return Toolbox(_detect(), _features())
