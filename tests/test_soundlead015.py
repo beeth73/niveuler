@@ -89,3 +89,17 @@ def test_a_short_reel_under_one_song_is_not_a_wall():
         tl.add(nl.example("photo"), seconds=2.0)
     tl.song(nl.example("song"))
     assert "wall of music" not in list(tl.review().issues.kind)
+
+
+@needs_ffmpeg
+def test_l_cuts_are_proposed_and_applied_only_when_asked():
+    tl = nl.Timeline(size=(320, 180), fps=25)
+    tl.add(nl.example("clip"), start=0.5, seconds=2.0)
+    tl.add(nl.example("photo"), seconds=2.0)
+    props = tl.postlap()
+    assert [p["shot"] for p in props] == [1] and props[0]["seconds"] == 0.5 and props[0]["why"]
+    assert tl.shots[0].tail == 0                                   # proposing changes nothing
+    tl.postlap(1, seconds=1.0)
+    assert tl.shots[0].tail == 1.0
+    with pytest.raises(ValueError, match="last"):
+        tl.postlap(2)

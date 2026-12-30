@@ -118,3 +118,32 @@ def wall_of_music(tl) -> tuple[float, float, str] | None:
         return None
     return (0.0, tl.duration, f"{Path(tl.music.source).name} plays under the whole film at one level; a moment of "
                               f"silence (tl.cut_sound) or a voice it steps back for lets the film breathe")
+
+
+def postlap(tl, shot: int | None = None, seconds: float = 0.5):
+    """The L cut, as prelap is the J cut (0.1.5): with no shot, proposals [{"shot", "seconds", "why"}] for each clip
+    whose sound can run on under the next shot (it has sound, the clip goes on that long after its out point, and
+    the next shot is not someone speaking); nothing is changed. With a shot: its sound trails by `seconds`."""
+    if not 0 < float(seconds) <= 30:
+        raise ValueError(f"seconds must be more than 0 and at most 30, not {seconds!r}")
+    if shot is None:
+        props = []
+        for i, s in enumerate(tl.shots[:-1], 1):
+            nxt = tl.shots[i]
+            if _has_sound(s) and not s.tail and not (nxt.voice and nxt.sound):
+                room = tl._room(s, scaled=False) if s.speed == 1.0 and not s.reverse else 0.0
+                if room > 0.05:
+                    why = ("they are still speaking: let us hear the end of it over what comes next" if s.voice
+                           else "its sound can carry us across the cut, so the change of picture is felt, not heard")
+                    props.append({"shot": i, "seconds": round(min(float(seconds), room), 3), "why": why})
+        return props
+    if not isinstance(shot, int) or isinstance(shot, bool) or not 1 <= shot < len(tl.shots):
+        raise ValueError(f"shot is from 1 to {len(tl.shots) - 1} (the last has nothing after it), not {shot!r}")
+    s = tl.shots[shot - 1]
+    if not _has_sound(s):
+        raise ValueError(f"shot {shot} has no sound to run on")
+    room = tl._room(s, scaled=False)
+    if room < float(seconds) - 1e-6:
+        raise ValueError(f"shot {shot}'s clip has {room:.2f} s after its out point: trail at most {room:.2f} s")
+    s.tail = round(float(seconds), 3)
+    return tl

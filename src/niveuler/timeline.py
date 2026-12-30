@@ -1368,6 +1368,12 @@ class Timeline(Result):
             s.lut = str(Path(cube).expanduser().resolve())
         return self
 
+    def postlap(self, shot: int | None = None, seconds: float = 0.5):
+        """L cuts (0.1.5): with no shot, proposals of which clips' sound can run on under the next shot, and why;
+        nothing changes. With a shot, its sound trails by `seconds`. See `prelap` for J cuts."""
+        from . import _soundlead
+        return _soundlead.postlap(self, shot, seconds)
+
     def drop_bar(self, bar: int, *, crossfade: float = 0.03) -> Timeline:
         """Cut the music to the picture (0.1.5): bar `bar` of the main song (1 = its first) is left out, the song
         rejoining at the next bar line with a short crossfade, so it arrives one bar sooner. `repeat_bar` does the
