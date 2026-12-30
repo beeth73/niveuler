@@ -6,6 +6,9 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- Performance, the minimum viable #16: takes side by side, each script line beside what every take said, with no best
+  take chosen; a report of lines cut inside, pauses shortened, lines left out and takes joined mid-line; repeats of a
+  voice found as renditions. Not yet: aligning two nights' sound, jugalbandi, self-tapes.
 - The pipeline, the minimum viable #17: selects with ratings and tags kept in a CSV or JSON file you name, and a
   stringout of them; client notes imported from a CSV, each addressed or declined with a reason; the konte, the cut
   as a sheet with seconds+koma, and a cut built from such a sheet. Not yet: turnovers, delivery spec, dailies, A/B
