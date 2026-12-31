@@ -83,6 +83,8 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
                 raise ValueError(f"shot {i}: lut must be a path to a .cube file")
             grade.read_cube(s.lut)
         s.lut_fade = _num(f"shot {i} lut_fade", s.lut_fade, 0.0, 600.0)
+        s.speed_to = _num(f"shot {i} speed_to", s.speed_to, 0.0, 8.0)
+        s.keep_pitch = bool(s.keep_pitch)
         if s.lut_from is not None:
             from . import grade
             if not isinstance(s.lut_from, str) or not s.lut:

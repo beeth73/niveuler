@@ -102,3 +102,36 @@ def test_speed_survives_save_and_load(counter, tmp_path):
     p = tl.save(tmp_path / "cut.json")
     back = nl.Timeline.load(p)
     assert back.shots[0].speed == 0.5 and back.shots[0].reverse
+
+
+@needs_ffmpeg
+def test_a_ramp_shows_the_clip_at_its_mean_speed_and_pitch_kept_sound_plays(tmp_path):
+    from niveuler import audio
+    tl = nl.Timeline(size=(160, 90), fps=25)
+    tl.add(nl.example("clip"), start=0.0, seconds=2.0)
+    tl.speed(1, 1.0, to=2.0)
+    assert tl.shots[0].speed_to == 2.0
+    out = _film(tl, tmp_path)
+    assert 1.9 < audio.duration(out) < 2.2
+    with pytest.raises(ValueError, match="pitch kept"):
+        tl.speed(1, 1.0, to=2.0, sound="pitch kept")
+    tl2 = nl.Timeline(size=(160, 90), fps=25)
+    tl2.add(nl.example("clip"), start=0.0, seconds=2.0)
+    tl2.speed(1, 1.5, sound="pitch kept")
+    out2 = _film(tl2, tmp_path, "g.mp4")
+    x = audio.read(out2)
+    assert float(abs(x).max()) > 0.01 and any("pitch kept" in str(n) for n in tl2.notes)
+    back = nl.Timeline.load(tl2.save(tmp_path / "c.json"))
+    assert back.shots[0].keep_pitch and back.shots[0].speed == 1.5
+
+
+@needs_ffmpeg
+def test_pitch_kept_sound_stays_at_its_note(tmp_path, counter):
+    from niveuler import audio
+    tl = nl.Timeline(size=(160, 90), fps=25)
+    tl.add(str(counter), start=0.5, seconds=2.0)
+    tl.speed(1, 2.0, sound="pitch kept")
+    x = audio.read(_film(tl, tmp_path), channels=1)[:, 0]
+    spec = np.abs(np.fft.rfft(x[48000 // 4: 48000 * 7 // 4]))
+    peak = np.fft.rfftfreq(len(x[48000 // 4: 48000 * 7 // 4]), 1 / 48000)[int(spec.argmax())]
+    assert abs(peak - 440) < 5                                       # 2x faster, still an A, not 880 Hz
