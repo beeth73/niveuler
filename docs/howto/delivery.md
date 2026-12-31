@@ -27,3 +27,25 @@ This writes, in `out/`:
 
 Limits: the bars, tone level and lengths are settings you choose. No broadcaster's or festival's specification is
 claimed or checked: read the one you were given and set them from it.
+
+## To a spec you were sent
+
+Type what the festival or broadcaster asked for into a dict or a JSON file. `nl.delivery.deliver` renders at that
+frame rate and loudness and writes `spec_check.json`, the finished film read against the spec. niveuler ships no
+spec of its own.
+
+```python
+spec = {"width": 640, "height": 360, "fps": 25, "video_codec": "h264", "audio_codec": "aac", "loudness_lufs": -23}
+nl.delivery.deliver(tl, "to_festival", spec, name="hamlet").apply()
+print(nl.delivery.check("to_festival/hamlet.mp4", spec))
+```
+
+## Turnovers
+
+```python
+nl.turnover(tl, "color", "to_grade", handles=12).apply()    # each shot's source, ungraded, and cut.edl
+nl.turnover(tl, "sound", "to_sound", handles=12).apply()    # each sounding shot's sound, and guide.mp4
+```
+
+Both write `turnover.csv`, a row for each shot; give it back as `previous=` next time to get `changes.csv`. Speed
+changes, titles and grades are not baked into the pieces, and no AAF or OMF is written.

@@ -59,6 +59,8 @@ niveuler is at 0.1.4 (*Indo-Gothic*): an alpha. This page says which names are m
 | Kuleshov, hardware encoders *(new in 0.1.5)* | `kuleshov` (in `niveuler._proposals` until the public name is added), `integrations.parse_hardware_encoders` | Provisional |
 | Show report, acts *(new in 0.1.5)* | `nl.showreport` (`report`, `acts`, `ShowReport`) | Provisional |
 | Two nights, self-tapes *(new in 0.1.5)* | `nl.align_nights`, `nl.weave`, `nl.selftape` | Provisional |
+| Turnovers and specs *(new in 0.1.5)* | `nl.turnover`, `nl.delivery` (`load_spec`, `check`, `deliver`, `compare`, `SpecCheck`) | Provisional |
+| Stills and masks, mixed speech *(new in 0.1.5)* | `nl.masks.behind`, `blur_background`, `grade_apart`, `double_exposure`, `cut_cached`; `nl.speech.transcribe_mixed`; `Register.faces_without_consent` | Provisional |
 | Command line | `niveuler cut`, `doctor`, `tools`, `mcp`, `protected`, `fonts`, `exports`, `help` | Provisional |
 
 ### What "experimental" means for models and connectors

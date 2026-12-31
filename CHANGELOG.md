@@ -6,6 +6,17 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- `nl.turnover(tl, "color" | "sound", folder, handles=12, previous=)` (#17): each shot's picture or sound with handles,
+  a list of the pieces, an EDL or a guide track, and the changes since an earlier turnover.
+- `nl.delivery.check(film, spec)` and `nl.delivery.deliver(tl, folder, spec)` (#17): render to a spec you type (size,
+  frame rate, codecs, loudness, true peak, length, leader) and check the finished file. No broadcaster's spec is
+  built in.
+- `nl.speech.transcribe_mixed(file, languages=("mr", "en"))` (#15): each stretch between pauses is heard in its own
+  language. A change inside a sentence is not followed.
+- On stills (#18): `nl.masks.behind` (a title behind the subject), `blur_background`, `grade_apart`,
+  `double_exposure`, and `cut_cached`, which makes a cut once.
+- A face in a picture or clip that nobody recorded as agreeing lists is noted when a cut with `tl.consent` is
+  planned (#9). Faces are found, not recognised.
 - `tl.deliver(leader=True)` (#17): colour bars with a 1 kHz line-up tone (-18 dBFS unless told), a slate, black, the
   film and black, joined by a stream copy so the film is encoded once; the tone is measured in the file and kept in
   the QC sheet. Every value is a setting; no broadcaster's spec is claimed. The review notes an empty opening
