@@ -6,6 +6,8 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- `niveuler doctor` starts with what the computer is: processor, cores, memory and graphics names (#6); a how-to page
+  drafts settings by class of machine.
 - Consent in the media table (#9): `people.mark(nl.scan("shoot"))` adds a `consent` column, "yes", "no" or empty.
 - `nl.archive.table(photos, order="year"|"name"|"added", captions=said)` (#19): a row for each museum label.
 - Show report (#14): `nl.showreport.report(review, tl.cue_sheet())` numbers the cues and says which went, were held,
