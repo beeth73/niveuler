@@ -188,7 +188,9 @@ def propose_transitions(tl: Timeline) -> TransitionProposals:
             seen[s.id] = _colours(_frame(s))
         return seen[s.id]
 
-    for i, (a, b) in enumerate(zip(tl.shots, tl.shots[1:]), 1):
+    from . import _layers
+    shots = _layers.as_seen(tl)                 # what the viewer sees: a covering layer, not the shot under it (0.1.5)
+    for i, (a, b) in enumerate(zip(shots, shots[1:]), 1):
         kind, reason = "cut", "no sign that time passes"
         if a.source == b.source and not a.still:
             gap = b.start - (a.start + a.seconds * getattr(a, "speed", 1.0))
@@ -247,12 +249,14 @@ def rhymes(tl: Timeline, shot: int, n: int = 5) -> Rhymes:
     frame each; movement is the mean direction only, not what moves."""
     if not isinstance(shot, int) or not 1 <= shot <= len(tl.shots):
         raise ValueError(f"there is no shot {shot}: shots are 1 to {len(tl.shots)}")
-    mine = tl.shots[shot - 1]
+    from . import _layers
+    shots = _layers.as_seen(tl)                 # judged as seen (0.1.5)
+    mine = shots[shot - 1]
     a = _frame(mine)
     colours, layout = _colours(a), _layout(a)
     leaving = _movement(mine, end=True)
     found: list[dict[str, Any]] = []
-    for i, s in enumerate(tl.shots, 1):
+    for i, s in enumerate(shots, 1):
         if s.source == mine.source:
             continue
         b = _frame(s)
@@ -329,7 +333,8 @@ def colour_story(tl: Timeline) -> ColourStory:
     nothing is changed."""
     if not tl.shots:
         raise ValueError("the cut has no shots")
-    means = np.array([_frame(s).reshape(-1, 3).mean(axis=0) for s in tl.shots])
+    from . import _layers
+    means = np.array([_frame(s).reshape(-1, 3).mean(axis=0) for s in _layers.as_seen(tl)])   # as seen (0.1.5)
     lab = _lab(means)
     distance = np.linalg.norm(lab - np.median(lab, axis=0), axis=1)
     worst = int(np.argmax(distance))

@@ -264,8 +264,9 @@ def card(text: str, *, like=None, frame: tuple[int, int] = (1920, 1080), positio
     position, color, bold = pick(position, "title_position"), pick(color, "title_color"), pick(bold, "bold_titles")
     shadow, font, scrim = pick(shadow, "shadow"), pick(font, "font"), pick(scrim, "scrim")
     if like is not None:
+        from . import _probe
         from .effects import shape_of
-        frame = shape_of(like, long_side=4096)
+        frame = shape_of(like, long_side=4096, even=_probe.kind_of(Path(like), probe=True) != "photo")
     W, H = frame
     # size by the short side, so a vertical 9:16 frame gets the same weight as 16:9; refused if it cannot fit
     size = check_fits(text, frame=frame, size=size, position=position, margin=margin, bold=bold,

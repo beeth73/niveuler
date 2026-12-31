@@ -67,3 +67,17 @@ def test_nearer_levels_move_faster_and_no_edge_shows():
         masks.multiplane([(pic, 1), (np.zeros((9, 16)), 2)], (1600, 900), (1, 0))
     with pytest.raises(ValueError):
         masks.multiplane([(pic, 0.5)], (1600, 900), (1, 0))
+
+
+def test_a_card_like_an_odd_sized_still_fits_it_exactly(tmp_path):
+    """0.1.5, from the Belle Époque notebook: card(like=photo) rounded 1059x1497 down to even numbers, as video
+    needs, so masks.behind refused the title it made for that same photo."""
+    from PIL import Image as _Image
+
+    from niveuler import masks, text
+    photo = tmp_path / "odd.png"
+    _Image.new("RGB", (1059, 1497), (20, 20, 20)).save(photo)
+    words = text.card("Ville", like=photo, size=120)
+    assert words.size == (1059, 1497)
+    picture = _Image.open(photo)
+    assert masks.behind(picture, masks.shape(picture.size), words).size == (1059, 1497)

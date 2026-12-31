@@ -171,6 +171,11 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- The review (jump cuts, repeats), `colour_story`, `propose_transitions` and `rhymes` judge each shot as a viewer sees it: a picture in a layer that covers at least half the frame stands for the shot under it. A film of moving paintings over a black base was judged by the black.
+- A frame asked for after the start of a clip's last frame (a 10 fps clip played backwards) is that last frame; `rhymes` stopped with "could not read a frame".
+
+- `text.card(like=photo)` keeps the photo's exact size; it was rounded to even numbers as for video, so `masks.behind` refused a title made for an odd-sized photograph.
+
 - Blender scenes and effects have no total time limit any more. The old limit was guessed from a fast GPU and stopped a healthy carved-stone render on a laptop with integrated graphics (about 18 s a frame). A watchdog now stops Blender only when it writes no new frame for 10 minutes (or ten times its slowest frame), and says it looks stuck; `render(timeout=)` remains as an opt-in cap.
 
 - Denoise no longer dulls a held tone (#19): with no quiet stretch (a drone, an organ) the noise floor was measured

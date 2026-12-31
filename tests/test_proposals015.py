@@ -59,3 +59,39 @@ def test_transitions_are_proposed_and_applied_only_when_accepted(cut, monkeypatc
     cut.shots[0], cut.shots[1] = cut.shots[1], cut.shots[0]
     with pytest.raises(ValueError, match="changed"):
         pr.accept_transitions(cut, got)
+
+
+def test_a_short_slow_clip_played_backwards_can_be_rhymed(tmp_path):
+    """0.1.5, from the Belle Époque notebook: a 4.7 s clip at 10 fps (a GIF of 1900) played backwards was read at
+    4.65 s for its first movement, after its last frame began, and rhymes stopped with 'could not read a frame'."""
+    import subprocess
+    clip = tmp_path / "pavement.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=10:duration=4.7",
+                    "-pix_fmt", "yuv420p", str(clip)], check=True)
+    tl = nl.Timeline()
+    tl.add(clip, seconds=4.7, sound=False)
+    tl.add(clip, seconds=4.7, sound=False)
+    tl.speed(2, 1.0, reverse=True)
+    assert isinstance(tl.rhymes(1).matches, list)             # it used to stop here
+    from niveuler.effects import _frame_at
+    assert _frame_at(clip, 4.65, 32, 24).shape == (24, 32, 3)   # the last frame, on screen until 4.7 s
+
+
+def test_pictures_laid_over_a_black_base_are_judged_as_seen(tmp_path):
+    """0.1.5, from the Belle Époque notebook: a film of paintings moved as layers over black shots was judged by the
+    black, so every cut was a 'jump cut between the same still', and the colour story was all black."""
+    black, red, blue = tmp_path / "black.png", tmp_path / "red.png", tmp_path / "blue.png"
+    Image.new("RGB", (320, 180)).save(black)
+    Image.new("RGB", (320, 180), (200, 30, 30)).save(red)
+    Image.new("RGB", (320, 180), (30, 30, 200)).save(blue)
+    tl = nl.Timeline()
+    for _ in range(3):
+        tl.add(black, seconds=3, sound=False)
+    tl.layer(red, 0, 3)
+    tl.layer(blue, 3, 3)
+    tl.layer(red, 6, 3, scale=0.2)              # too small to stand for its shot: shot 3 stays the black under it
+    jumps = [line for line in str(tl.review()).splitlines() if "jump cut" in line]
+    assert not jumps
+    story = tl.colour_story()
+    assert story.colours[0] != story.colours[1] and story.colours[2] == "#000000"
+    assert (1, 3) not in tl.repeats()

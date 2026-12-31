@@ -15,10 +15,11 @@ from .theme import get
 
 
 def repeats(tl, threshold: float = 0.035) -> list[tuple[int, int]]:
-    from . import _decode
+    from . import _decode, _layers
     from .effects import _frame_at
+    shots = _layers.as_seen(tl)                  # a picture in a layer over the shot is what is seen (0.1.5)
     prints: list = []
-    for s in tl.shots:
+    for s in shots:
         try:
             if s.still:
                 with Image.open(_decode.as_png(s.source)) as _im:
@@ -45,9 +46,9 @@ def repeats(tl, threshold: float = 0.035) -> list[tuple[int, int]]:
             float(np.abs(ea - eb).mean()) < min(threshold / 3, 0.5 * float(ea.mean() + eb.mean()) + 1e-4)
 
     out = []
-    for j in range(len(tl.shots)):
+    for j in range(len(shots)):
         for i in range(j):
-            a, b = tl.shots[i], tl.shots[j]
+            a, b = shots[i], shots[j]
             if a.source == b.source:
                 hit = a.still or (a.start < b.start + b.seconds and b.start < a.start + a.seconds)
             else:
@@ -89,17 +90,19 @@ def review(tl):
     starts = [0.0] + tl.cuts()
     from . import _performance
     wanted = {(min(x, y), max(x, y)) for x, y, _ in _performance.renditions(tl)}   # repeats meant (0.1.5)
+    from . import _layers
+    seen = _layers.as_seen(tl)
     for i, s in enumerate(tl.shots):
         a, b = starts[i], starts[i] + s.seconds
         if s.seconds < rules.min_shot_s:
             rows.append((a, b, "problem", "flash", f"shot {i + 1} is {s.seconds:.2f} s; under {rules.min_shot_s} s reads as a flash"))
-        if i and tl.shots[i - 1].source == s.source and (i, i + 1) not in wanted \
+        v, prev = seen[i], seen[i - 1] if i else None            # judged as seen: a layer over a shot counts (0.1.5)
+        if prev is not None and prev.source == v.source and (i, i + 1) not in wanted \
                 and not (s.freeze or tl.shots[i - 1].freeze):     # a frame held by tl.freeze is meant
-            prev = tl.shots[i - 1]
-            gap = s.start - (prev.start + prev.seconds)
-            if s.still or abs(gap) < 3.0:
+            gap = v.start - (prev.start + prev.seconds)
+            if v.still or abs(gap) < 3.0:
                 rows.append((a, a, "look", "jump cut", f"shots {i} and {i + 1} are the same "
-                             f"{'still' if s.still else f'clip {gap:+.1f} s apart'}; a jump cut unless meant"))
+                             f"{'still' if v.still else f'clip {gap:+.1f} s apart'}; a jump cut unless meant"))
         try:
             if s.still:
                 with Image.open(_decode.as_png(s.source)) as _im:

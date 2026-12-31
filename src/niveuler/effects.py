@@ -93,8 +93,9 @@ def _key(recipe: dict, blender_version: str) -> str:
     return h.hexdigest()[:32]
 
 
-def shape_of(source, long_side: int = 1920) -> tuple[int, int]:
-    """An even (w, h) with the source's shape (as displayed, after rotation), long side at most `long_side`."""
+def shape_of(source, long_side: int = 1920, *, even: bool = True) -> tuple[int, int]:
+    """(w, h) with the source's shape (as displayed, after rotation), long side at most `long_side`; even, as video
+    needs, unless `even=False` (a picture made for a still keeps the still's exact size, 0.1.5)."""
     src = Path(source).expanduser()
     if _probe.kind_of(src, probe=True) == "photo":
         f = _probe.photo_fields(src)
@@ -104,7 +105,7 @@ def shape_of(source, long_side: int = 1920) -> tuple[int, int]:
         w, h = i["w"], i["h"]
     k = min(1.0, long_side / max(w, h))
     w, h = round(w * k), round(h * k)
-    return w - w % 2, h - h % 2
+    return (w - w % 2, h - h % 2) if even else (w, h)
 
 
 def render(effect: str, seconds: float, *, like=None, size: tuple[int, int] = (1920, 1080), fps: float = 25,
@@ -297,7 +298,16 @@ def _frame_at(path: Path, t: float, w: int, h: int) -> np.ndarray:
     out = _ff.run(["ffmpeg", "-v", "error", "-nostdin", *seek, "-i", str(path),
                           "-frames:v", "1", "-vf", f"scale={w}:{h}:flags=area:{_color.to709()}", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
                          capture_output=True)
-    if out.returncode != 0 or len(out.stdout) != w * h * 3:
+    size = w * h * 3
+    if seek and out.returncode == 0 and not out.stdout and t > 0:
+        # t falls after the start of the clip's last frame (a 10 fps clip's last frame begins 0.1 s before its end), and
+        # a seek there yields nothing: read the second before t and keep its last frame, the one on screen at t (0.1.5)
+        back = min(1.0, t)
+        out = _ff.run(["ffmpeg", "-v", "error", "-nostdin", "-ss", f"{t - back:.4f}", "-i", str(path), "-t", f"{back:.4f}",
+                       "-vf", f"scale={w}:{h}:flags=area:{_color.to709()}", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                      capture_output=True)
+        out.stdout = out.stdout[len(out.stdout) - len(out.stdout) % size - size:][:size] if len(out.stdout) >= size else b""
+    if out.returncode != 0 or len(out.stdout) != size:
         raise RuntimeError(f"could not read a frame at {t:.2f} s from {path.name}: check that the file plays to that time")
     return np.frombuffer(out.stdout, np.uint8).reshape(h, w, 3).astype(np.float32) / 255.0
 
