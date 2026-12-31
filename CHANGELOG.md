@@ -6,6 +6,7 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- Compositing passes (#18): `nl.masks.passes(plate, cutout, folder)` writes beauty, matte, shadow and composite PNGs.
 - Masks in the manifest (#18): `nl.masks.record` and `nl.masks.save` keep what made a cut-out, and `Manifest.masks`
   holds it (the timeline fills it once wired).
 - Moving masks and a cut from a still (#18): `nl.masks.moving_shape(...)` takes keyframes for position, size and

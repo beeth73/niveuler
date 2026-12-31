@@ -19,12 +19,15 @@ import math
 import os
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import numpy.typing as npt
 from PIL import Image, ImageColor, ImageDraw, ImageFilter
 from PIL.PngImagePlugin import PngInfo
+
+if TYPE_CHECKING:
+    from .plan import Plan
 
 Mask = npt.NDArray[np.float32]
 
@@ -345,3 +348,82 @@ def records_of(files: Iterable[str | os.PathLike[str]]) -> list[dict[str, Any]]:
             out.append({**d, "file": Path(f).name})
     return out
 
+
+# ------------------------------------------------------------ compositing passes
+
+def composite(plate: Any, beauty: Any, matte: Any, shadow: Any = None) -> Image.Image:
+    """The passes put back together: the plate, multiplied by the shadow pass, with the beauty over it by the matte.
+    All are the same height and width; shadow is 1 (or 255) where there is none."""
+    back = _rgba(plate)[..., :3].copy()
+    front = _rgba(beauty)[..., :3]
+    a = np.asarray(matte, np.float32)
+    a = a / 255.0 if np.asarray(matte).dtype == np.uint8 else a
+    dark = None if shadow is None else _rgba(shadow)[..., :3]
+    if front.shape != back.shape or a.shape != back.shape[:2] or (dark is not None and dark.shape != back.shape):
+        raise ValueError(f"plate, beauty, matte and shadow must be one size; the plate is {back.shape[1]}x"
+                         f"{back.shape[0]}: resize the others to it")
+    if dark is not None:
+        back *= dark
+    a = a[..., None]
+    mixed = front * a + back * (1 - a)
+    return Image.fromarray(np.rint(np.clip(mixed, 0, 1) * 255).astype(np.uint8), "RGB")
+
+
+def shadow_pass(matte: Any, offset: Sequence[float] = (12, 18), *, softness: float = 16.0,
+                opacity: float = 0.5) -> Mask:
+    """The multiply pass of a drop shadow: the matte moved by `offset` pixels, softened, and darkened by `opacity`.
+    1 where there is no shadow."""
+    m = np.rint(np.clip(np.asarray(matte, np.float32), 0, 1) * 255).astype(np.uint8)
+    if m.ndim != 2:
+        raise ValueError("a matte is height x width: pass the mask, not the picture")
+    dx, dy = (round(_number("offset", v, -MAX_SIDE, MAX_SIDE)) for v in offset)
+    softness, opacity = _number("softness", softness, 0.0, 1000.0), _number("opacity", opacity, 0.0, 1.0)
+    moved = Image.new("L", (m.shape[1], m.shape[0]), 0)
+    moved.paste(Image.fromarray(m), (dx, dy))
+    if softness:
+        moved = moved.filter(ImageFilter.GaussianBlur(softness / 2))
+    return np.asarray(1.0 - opacity * np.asarray(moved, np.float32) / 255.0, np.float32)
+
+
+def passes(plate: str | os.PathLike[str], cutout: str | os.PathLike[str], folder: str | os.PathLike[str], *,
+           offset: Sequence[float] = (12, 18), softness: float = 16.0, opacity: float = 0.5,
+           overwrite: bool = False) -> Plan:
+    """A plan that writes a still's compositing passes into `folder`: beauty.png (the figure's colour), matte.png
+    (its shape), shadow.png (a multiply pass) and composite.png (all put back over the plate).
+
+    - `plate`: the background picture.
+    - `cutout`: a picture with transparency, the plate's size (from `apply`).
+
+        >>> nl.masks.passes("wall.jpg", "figure.png", "out/passes").apply()"""
+    from .plan import Plan, Step, check_write
+    back, figure, root = Path(plate).expanduser(), Path(cutout).expanduser(), Path(folder).expanduser()
+    for f in (back, figure):
+        if not f.is_file():
+            raise FileNotFoundError(f"{f}: no such picture; give the path of an existing file")
+    with Image.open(back) as b, Image.open(figure) as c:
+        if b.size != c.size:
+            raise ValueError(f"the cut-out is {c.size[0]}x{c.size[1]} and the plate {b.size[0]}x{b.size[1]}: cut it "
+                             f"from a picture of the plate's size, or resize one")
+        if "A" not in c.getbands():
+            raise ValueError(f"{figure.name} has no transparency: pass a cut-out made with nl.masks.apply")
+        pixels = b.size[0] * b.size[1]
+    names = ("beauty", "matte", "shadow", "composite")
+    targets = {n: root / f"{n}.png" for n in names}
+
+    def run() -> None:
+        out = {n: check_write(p, overwrite=overwrite) for n, p in targets.items()}
+        with Image.open(back) as b, Image.open(figure) as c:
+            rgba = c.convert("RGBA")
+            matte = np.asarray(rgba, np.float32)[..., 3] / 255.0
+            beauty = rgba.convert("RGB")
+            dark = shadow_pass(matte, offset, softness=softness, opacity=opacity)
+            grey = Image.fromarray(np.rint(dark * 255).astype(np.uint8))
+            _write_png(beauty, out["beauty"])
+            _write_png(Image.fromarray(np.rint(matte * 255).astype(np.uint8)), out["matte"])
+            _write_png(grey, out["shadow"])
+            _write_png(composite(b.convert("RGB"), beauty, matte, grey), out["composite"])
+
+    plan = Plan(f"write the compositing passes of {figure.name}", overwrite=overwrite)
+    plan.steps.append(Step("beauty, matte, shadow and composite", [str(p) for p in targets.values()],
+                           est_bytes=pixels * 8, est_seconds=max(1.0, pixels / 4e6), run=run))
+    return plan
