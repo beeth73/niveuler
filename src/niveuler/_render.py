@@ -339,6 +339,12 @@ def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
             s = tl.shots[i]
             pre = tl.dissolves.get(i, 0.0) / 2 if i > lo else 0.0          # dissolve into this shot
             post = tl.dissolves.get(i + 1, 0.0) / 2 if i + 1 < hi else 0.0  # dissolve out of it
+            if post:
+                # one spare frame past the dissolve, which xfade drops: had this shot ended exactly as the dissolve
+                # does, xfade would learn the transition is over from the shot's end, and FFmpeg's threads deliver
+                # that end before or after the last frames, so the same cut rendered twice could differ in a byte
+                # now and then (seen on Windows, 1 render in about 15)
+                post += 1 / float(fr)
             length = s.seconds + pre + post
             pad_head = pad_tail = 0.0
             if s.still:

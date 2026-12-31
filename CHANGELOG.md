@@ -4,6 +4,13 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+### Fixed
+- The same cut rendered twice is byte for byte the same again on Windows: a shot dissolving into the next now carries
+  one spare frame past the dissolve, so FFmpeg's xfade no longer learns that the transition is over from the shot's
+  end, which its threads delivered before or after the last frames (about 1 render in 15 differed).
+- CI's Blender download falls back to two of Blender's mirrors when download.blender.org refuses GitHub's runners,
+  and is checked against a SHA-256 pinned in the workflow instead of a checksum file from the same server.
+
 ## [0.1.5] *Holmes* - 2027-01-01
 
 **Name:** *Holmes*, after Arthur Conan Doyle's Sherlock Holmes. Its notebook, `docs/notebooks/holmes.ipynb`, is a tour
