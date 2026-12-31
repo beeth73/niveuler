@@ -156,6 +156,9 @@ def deliver(tl: Timeline, folder: str | os.PathLike[str], spec: str | os.PathLik
     folder = Path(folder).expanduser()
     film = folder / f"{name}{suffix}"
     report = folder / "spec_check.json"
+    if "fps" in wanted:                 # the cut carries its own frame rate, which wins over the theme's: a copy at
+        tl = tl.copy()                  # the spec's rate is delivered instead, the cut itself unchanged
+        tl.fps = float(wanted["fps"])
     with theme(**style):
         plan = tl.deliver(folder, name=name, suffix=suffix, overwrite=overwrite,
                           leader="leader" in wanted, **leader)
