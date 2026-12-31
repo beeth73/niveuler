@@ -64,11 +64,28 @@ def info(path) -> dict:
             "seconds": round(float(dur), 3) if dur else None}
 
 
+def _atempo(k: float) -> str:
+    """FFmpeg's atempo chain for any factor from 0.1 to 8: each stage takes 0.5 to 2, pitch unchanged."""
+    stages = []
+    while k > 2.0:
+        stages.append(2.0)
+        k /= 2.0
+    while k < 0.5:
+        stages.append(0.5)
+        k /= 0.5
+    stages.append(k)
+    return ",".join(f"atempo={s:.6g}" for s in stages)
+
+
 def read(path, *, sr: int = SR, channels: int = 2, start: float = 0.0, dur: float | None = None,
-         layout: str | None = None) -> np.ndarray:
+         layout: str | None = None, tempo: float = 1.0) -> np.ndarray:
     """Decode audio from any file FFmpeg reads, as float32 (samples, channels). The file is only read.
     `layout` ("mono", "stereo", "quad", "5.1", "7.1") reads into that layout instead of `channels`: FFmpeg moves
-    the file's own channels there (a stereo file stays in the front pair, a 5.1 file folds down to stereo)."""
+    the file's own channels there (a stereo file stays in the front pair, a 5.1 file folds down to stereo).
+    `tempo` (0.1.5) plays it that much faster (2) or slower (0.5) with its pitch kept; `dur` counts the file's own
+    seconds, so the result is `dur / tempo` long."""
+    if not 0.1 <= float(tempo) <= 8:
+        raise ValueError(f"tempo is from 0.1 to 8, not {tempo!r}")
     path = Path(path).expanduser()
     lay = layouts.get(layout) if layout is not None else None
     if lay is not None:
@@ -85,10 +102,13 @@ def read(path, *, sr: int = SR, channels: int = 2, start: float = 0.0, dur: floa
     cmd += ["-i", str(path)]
     if dur is not None:
         cmd += ["-t", f"{dur:.6f}"]
+    stretch = [] if float(tempo) == 1.0 else [_atempo(float(tempo))]
     if lay is not None:
-        cmd += ["-vn", "-af", f"aformat=channel_layouts={lay.name}", "-ar", str(sr), "-f", "f32le", "-"]
+        cmd += ["-vn", "-af", ",".join([*stretch, f"aformat=channel_layouts={lay.name}"]), "-ar", str(sr), "-f",
+                "f32le", "-"]
     else:
-        cmd += ["-vn", "-ac", str(channels), "-ar", str(sr), "-f", "f32le", "-"]
+        cmd += ["-vn", *(["-af", stretch[0]] if stretch else []), "-ac", str(channels), "-ar", str(sr), "-f", "f32le",
+                "-"]
     out = _ff.run(cmd, capture_output=True)
     if out.returncode != 0:
         raise RuntimeError(f"could not decode {path.name}: {out.stderr.decode(errors='replace').strip()[:200]}. Check that the file plays, or convert it to .wav")

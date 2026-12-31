@@ -57,6 +57,8 @@ class Shot:
     freeze: bool = False        # one frame, the one at `start`, held for the shot's length (0.1.5)
     lut_from: str | None = None  # the look this shot fades from into `lut` (tl.look_state fade=; 0.1.5)
     lut_fade: float = 0.0       # over how many seconds from its first frame (0.1.5)
+    speed_to: float = 0.0       # a ramp: the speed at its last frame, from `speed` at its first; 0 = no ramp (0.1.5)
+    keep_pitch: bool = False    # a sped-up or slowed clip keeps its own sound, its pitch unchanged (0.1.5)
 
     def __post_init__(self):
         if not self.id:
@@ -1284,11 +1286,20 @@ class Timeline(Result):
         left = max(0.0, _video_info(Path(s.source))["dur"] - s.start - s.seconds * s.speed)
         return left / s.speed if scaled else left
 
-    def speed(self, shot: int, factor: float, *, reverse: bool = False, performance: bool = False) -> Timeline:
+    def speed(self, shot: int, factor: float, *, reverse: bool = False, performance: bool = False,
+              to: float | None = None, sound: str = "muted") -> Timeline:
         """Play shot `shot` (1-based) at `factor` times its speed, keeping its length in the film: 2 shows twice as
-        much of the clip, 0.5 half as much, slowed (0.1.5). `reverse=True` plays it backwards. Its own sound is muted,
-        with a note, rather than shifted in pitch. A shot marked as a voice is a performance, and is not changed
-        unless `performance=True` says so. Not yet: ramps, and timing the change to the music."""
+        much of the clip, 0.5 half as much, slowed (0.1.5). `reverse=True` plays it backwards. `to`: a ramp, the
+        speed easing in a straight line from `factor` at the first frame to `to` at the last. `sound`: "muted" (the
+        default, with a note) or "pitch kept", the clip's own sound stretched to match with its pitch unchanged (not
+        for ramps or reverse). A shot marked as a voice is a performance, and is not changed unless
+        `performance=True` says so. Not yet: timing the change to the music."""
+        if sound not in ("muted", "pitch kept"):
+            raise ValueError(f'sound is "muted" or "pitch kept", not {sound!r}')
+        if to is not None and not 0.1 <= float(to) <= 8:
+            raise ValueError(f"to (the ramp's last speed) must be from 0.1 to 8, not {to!r}")
+        if sound == "pitch kept" and (reverse or to is not None):
+            raise ValueError('sound="pitch kept" is for a steady speed forwards; mute the sound for a ramp or reverse')
         from ._holds import _shot
         s = _shot(self, shot)
         factor = float(factor)
@@ -1301,10 +1312,14 @@ class Timeline(Result):
                              f"they did; pass performance=True if that is meant")
         from .effects import _video_info
         have = _video_info(Path(s.source))["dur"] - s.start
-        if s.seconds * factor > have + 1e-3:
-            raise ValueError(f"shot {shot} at {factor:g}x needs {s.seconds * factor:.2f} s of clip from "
-                             f"{s.start:.2f} s, and the clip has {max(0.0, have):.2f} s there")
+        mean = (factor + float(to)) / 2 if to is not None else factor        # a straight ramp uses its mean speed
+        if s.seconds * mean > have + 1e-3:
+            raise ValueError(f"shot {shot} at {mean:g}x needs {s.seconds * mean:.2f} s of clip from "
+                             f"{s.start:.2f} s, and the clip has {max(0.0, have):.2f} s there: start it earlier, "
+                             f"shorten the shot or lower the speed")
         s.speed, s.reverse = factor, bool(reverse)
+        s.speed_to = float(to) if to is not None else 0.0
+        s.keep_pitch = sound == "pitch kept"
         return self
 
     def cue(self, name: str, *, on: str, frames: int = 0, kind: str = "cue") -> Timeline:
@@ -1820,9 +1835,12 @@ class Timeline(Result):
         iv = d["interval"]
         if iv:
             self.title(iv["text"], at=iv["at_s"], seconds=min(iv["seconds"], self.duration - iv["at_s"]))
-        for b in d["bows"]:
-            if b["after_s"] < self.duration - 0.2:
-                self.title(b["text"], at=b["after_s"], seconds=min(2.0, self.duration - b["after_s"]))
+        bows = d["bows"]
+        if bows:                       # the curtain call over the film's last seconds, a card for each name in turn
+            each = min(2.0, self.duration / (len(bows) + 1))
+            start = self.duration - each * len(bows)
+            for k, b in enumerate(bows):
+                self.title(b["text"], at=round(start + k * each, 3), seconds=round(each, 3))
         return self
 
     def act_rhythm(self, boundaries=None):

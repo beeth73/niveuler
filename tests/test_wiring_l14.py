@@ -25,6 +25,8 @@ def test_acts_place_chapters_an_interval_and_bows_and_rhythm_follows_them():
     names = [c["name"] for c in tl.calls if c["kind"] == "chapter"]
     assert names == ["Morning", "Night"]
     assert any(ti.words == "Interval" for ti in tl.titles)
+    bows = [ti for ti in tl.titles if ti.words in ("A", "B")]
+    assert [b.words for b in bows] == ["A", "B"] and bows[-1].at + bows[-1].seconds == pytest.approx(tl.duration)
     r = tl.act_rhythm()
     assert list(r["shots"]) == [3, 3]
 
