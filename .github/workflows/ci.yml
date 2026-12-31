@@ -5,7 +5,7 @@ on:
   # on the Mac, with no CI; dev-ci runs CI once the work is complete, and only a green dev-ci gets a pull request to
   # main, so main always passes.
   push:
-    branches: [main, dev-ci]
+    branches: [main]   # dev-ci paused for now: its work is tested by the pull request into main
   pull_request:
 permissions:
   contents: read
