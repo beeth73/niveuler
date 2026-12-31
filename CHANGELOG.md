@@ -6,6 +6,7 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- `nl.answer` takes more than two performers (#16) and says who answers whom.
 - `nl.captions.tap(lines, audio=)` (#15): time verses by pressing Enter in a terminal, with the recording playing.
 - Burned-in captions and verses go to the top where `position` says so (#15), as `nl.captions.place` decides.
 - FFmpeg failures say what went wrong and how to fix it (a full disk, a missing or damaged source, a missing
