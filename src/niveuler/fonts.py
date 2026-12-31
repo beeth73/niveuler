@@ -689,7 +689,7 @@ def _get(url: str, limit: int) -> bytes:
             return _net.read(r, limit)
     except urllib.error.HTTPError as e:
         if e.code in (400, 404):
-            raise _NotFound(url) from None
+            raise _NotFound(f"Google Fonts has nothing at {url}: check the family name, or try again later") from None
         raise
 
 

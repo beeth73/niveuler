@@ -68,13 +68,13 @@ def faces_status() -> tuple[bool, str]:
     except ImportError:
         return False, "OpenCV is not installed: pip install 'niveuler[faces]'"
     if not hasattr(cv2, "FaceDetectorYN"):
-        return False, f"OpenCV {cv2.__version__} has no YuNet detector (needs 4.8 or later)"
+        return False, f"OpenCV {cv2.__version__} has no YuNet detector (needs 4.8 or later): pip install -U 'niveuler[faces]'"
     m = _face_model_path()
     if not m.is_file():
         return False, (f"no face model at {m}: get {FACE_MODEL} from github.com/opencv/opencv_zoo "
                        f"(models/face_detection_yunet) and put it there, or set NIVEULER_FACE_MODEL")
     if hashlib.sha256(m.read_bytes()).hexdigest() != FACE_MODEL_SHA256:
-        return False, f"{m} is not the expected YuNet model (SHA-256 differs); niveuler will not load it"
+        return False, f"{m} is not the expected YuNet model (SHA-256 differs); niveuler will not load it: delete it and download the model again"
     return True, ""
 
 

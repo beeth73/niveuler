@@ -220,7 +220,8 @@ def agent_gate(paths) -> None:
             refused.append(f"{what}: {why}")
     if refused:
         more = f" (and {len(refused) - 10} more)" if len(refused) > 10 else ""
-        raise Refused("refused: " + "; ".join(refused[:10]) + more)
+        raise Refused("refused: " + "; ".join(refused[:10]) + more
+                      + ". Use a file in an allowed folder, or ask the person to allow that folder")
 
 
 def allowed_for_agents(path) -> tuple[bool, str]:

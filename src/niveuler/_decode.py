@@ -154,6 +154,6 @@ def as_png(path) -> Path:
                            input=u16.astype("<u2").tobytes(), capture_output=True)
         if r.returncode != 0:
             tmp.unlink(missing_ok=True)
-            raise RuntimeError(r.stderr.decode(errors="replace")[:200])
+            raise RuntimeError(_ff.explain("the 16-bit picture could not be written", r.stderr.decode(errors="replace")))
         tmp.replace(out)
     return out

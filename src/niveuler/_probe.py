@@ -91,7 +91,7 @@ def ffprobe(path: str | os.PathLike) -> dict:
         capture_output=True, text=True,
     )
     if out.returncode != 0:
-        raise RuntimeError(out.stderr.strip() or f"ffprobe failed on {path}")
+        raise RuntimeError(_ff.explain(f"ffprobe could not read {path}", out.stderr))
     info = json.loads(out.stdout)
     if key is not None:
         if len(_PROBED) >= 2000:
