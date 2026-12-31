@@ -6,6 +6,8 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- FFmpeg failures say what went wrong and how to fix it (a full disk, a missing or damaged source, a missing
+  encoder or filter, no memory), then FFmpeg's own words; anything unknown points to `doctor` and the issue tracker.
 - Compositing passes (#18): `nl.masks.passes(plate, cutout, folder)` writes beauty, matte, shadow and composite PNGs.
 - Masks in the manifest (#18): `nl.masks.record` and `nl.masks.save` keep what made a cut-out, and `Manifest.masks`
   holds it (the timeline fills it once wired).

@@ -334,7 +334,7 @@ def overlay_plan(source, title, output, *, at_s: float = 0.0, seconds: float | N
         r = _ff.run(cmd + [str(tmp)], capture_output=True, text=True)
         if r.returncode != 0:
             tmp.unlink(missing_ok=True)
-            raise RuntimeError(f"FFmpeg could not lay the title: {r.stderr.strip()[-400:]}. Check that the source plays")
+            raise RuntimeError(_ff.explain("FFmpeg could not lay the title", r.stderr, tail=400))
         tmp.replace(out)
 
     plan.steps.append(Step(f"overlay title, fade {fade:.1f} s, encode once to {out.suffix}", [str(out)],
@@ -405,7 +405,7 @@ def mux_subtitles_plan(video, subtitles, output, *, language: str | None = None,
         r = _ff.run(cmd + [str(tmp)], capture_output=True, text=True)
         if r.returncode != 0:
             tmp.unlink(missing_ok=True)
-            raise RuntimeError(f"FFmpeg could not add the subtitles: {r.stderr.strip()[-300:]}")
+            raise RuntimeError(_ff.explain("FFmpeg could not add the subtitles", r.stderr, tail=300))
         tmp.replace(out)
 
     plan.steps.append(Step(f"copy picture and sound, add a {codec} track ({lang})", [str(out)],
@@ -516,7 +516,7 @@ def burn_plan(video, subtitles, output, *, size: int | None = None, language: st
             r = _ff.run([str(lst) if a == "@CUES@" else a for a in cmd] + [str(tmp)], capture_output=True, text=True)
         if r.returncode != 0:
             tmp.unlink(missing_ok=True)
-            raise RuntimeError(f"FFmpeg could not burn the subtitles: {r.stderr.strip()[-400:]}. Check the video and the subtitle file")
+            raise RuntimeError(_ff.explain("FFmpeg could not burn the subtitles", r.stderr, tail=400))
         tmp.replace(out)
 
     plan.steps.append(Step(f"draw {len(cues)} cues ({size} px, outlined), encode once to {out.suffix}", [str(out)],

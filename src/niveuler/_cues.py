@@ -126,7 +126,7 @@ def write_chapters(part, marks: list[tuple[float, str]], duration: float) -> Non
                      *(["-movflags", "+faststart"] if part.suffix.lower() != ".mkv" else []), str(fixed)],
                     capture_output=True, text=True)
         if r.returncode != 0:
-            raise RuntimeError(f"FFmpeg could not write the chapters: {r.stderr.strip()[-300:]}")
+            raise RuntimeError(_ff.explain("FFmpeg could not write the chapters", r.stderr, tail=300))
         fixed.replace(part)
     finally:
         meta.unlink(missing_ok=True)
