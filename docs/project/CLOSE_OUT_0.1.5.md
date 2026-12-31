@@ -3,11 +3,11 @@
 The rule: an issue closes only after the final `dev-ci` CI run passes, with a comment citing its commits. This page is
 the plan for that day. Nothing here closes anything.
 
-Written from dev-mac 1b5fb3b and the issue comments. Later work is not in it: before closing, run `git log v0.1.4..dev-ci --grep '#N'` and update the row.
+Written from dev-mac 1b5fb3b and the issue comments, with the later commits listed below (to 2c86cfb). Before closing, run `git log v0.1.4..dev-ci --grep '#N'` once more.
 
 ## What the final run must show, for every issue
 
-- CI on `dev-ci` is on again since 1b5fb3b, and its first full run is in progress. The final run is the pull
+- CI on `dev-ci` is on again since 1b5fb3b; run 52920545905 (617327f + c8f5db4) passed every job, Blender included. The final run is the pull
   request from `dev-ci` to main, and the maintainer decides when to open it.
 - `fast`, all four `test` jobs, `consumer` and `audit` (with the strict docs build) are green.
 - The test files named below ran and were not skipped on at least one job (read the `-ra` skip list).
@@ -41,3 +41,16 @@ they can give; the rest of that issue is done.
 
 The hardening work (a3b8dd1, 779a695, 00dc533, 758f360, 53ea217, c57a828, 40244e4, 6809118, 9a170e4) belongs to no
 issue; the release notes carry it.
+
+
+## Commits after 1b5fb3b, by issue
+
+| Commit | What | Issues |
+|---|---|---|
+| e5afd15, 7b1e1d2 | close-out and release draft; skip limit set to 22, all expected | #11, #12, #18, #22 |
+| 255ef89, a6613f0 | the first full dev-ci runs fixed: FriBiDi on macOS and Windows, Python 3.10, Windows types, Blender 4.5 and 5 compositor, goldens committed | #22 |
+| 617327f | OTIO carries speed, reverse, ramps and freeze as time effects; CI on pinned FFmpeg 8.1 and Blender 5.3.1; Windows path fixes | #10, #17, #22 |
+| c8f5db4 | licence notice on the FFmpeg script; a second colon refused on Python 3.14 (found on Linux) | #22 |
+| fbfef72 | Blender: a stall watchdog instead of a time limit (found running a notebook on Iris Xe graphics) | #18 |
+| daa0952 | `NIVEULER_BLENDER_GPU`, Blender frame bars, bars in Jupyter, doctor explains Blender's graphics | #6, #18 |
+| 2c86cfb | the Devanagari carving golden skips without text shaping (found by a no-shaping run) | #22 |

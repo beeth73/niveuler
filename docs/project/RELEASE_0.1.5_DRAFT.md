@@ -1,8 +1,10 @@
-# Release notes for 0.1.5 (draft)
+# Release notes for 0.1.5 *Belle Époque* (draft)
 
-A draft from the CHANGELOG's `[Unreleased]` section, as of dev-mac 1b5fb3b. It has no release
-name or theme: the maintainer chooses them. Add what lands after these commits, and check every line against the
-final CI run.
+A draft from the CHANGELOG's `[Unreleased]` section, as of dev-mac 2c86cfb. The name and theme are the maintainer's:
+*Belle Époque*, Paris and France from 1860 to 1909. Check every line against the final CI run before publishing.
+
+The film of this release and its notebook, `docs/notebooks/belle-epoque.ipynb`, are being made with the
+experimental 0.1.5 itself; this paragraph is written when the film is done.
 
 Most new features are minimum viable versions: they do one useful thing, and say what they do not yet do. Their new
 names are Provisional in the [public API](API.md).
@@ -26,6 +28,16 @@ names are Provisional in the [public API](API.md).
 - The documentation claims only what is tested. In particular, no import into Resolve, Premiere or Final Cut has
   been tried.
 - CI installs the built wheel and uses it as a user would, and runs tests it used to skip.
+- Blender scenes and effects have no total time limit any more. The old limit, guessed from a fast GPU, stopped a
+  healthy render on a laptop with Iris Xe graphics (about 18 s a frame). A watchdog now stops Blender only when it
+  writes no new frame for 10 minutes, and says it looks stuck; `render(timeout=)` remains as an opt-in cap.
+- From testing a whole notebook on a Linux laptop with Intel Iris Xe graphics: `NIVEULER_BLENDER_GPU` chooses
+  Blender's backend (Vulkan and OpenGL ran a long carving at about the same speed there, 17.6 and 18 s a frame, so
+  the choice is the user's); Blender renders show frames and time left, and bars show in Jupyter; `niveuler doctor`
+  explains that Blender renders on the graphics chip.
+- OpenTimelineIO export and import carry speed changes, reverses, ramps (at their mean speed) and freeze frames as
+  OTIO time effects.
+- CI runs on a pinned FFmpeg 8.1 and Blender 5.3.1, on Linux, macOS and Windows, Python 3.10 and 3.13.
 
 ## New, by issue
 
@@ -48,3 +60,21 @@ names are Provisional in the [public API](API.md).
 | #19 Archive | restoration records, museum labels, photographs by year, a label table, speed and pitch correction of a transfer | a check of cleanup on real drones and organ |
 | #20 Good first issues | drafted | filed |
 | #22 CI | fonts and optional packages installed; an optional Blender job and a weekly run; a skip-count check; the FFmpeg formats of each runner printed | a camera RAW sample |
+
+
+## Checked beyond GitHub CI
+
+GitHub's runners cannot do everything. These were run on the maintainer's machines before release; each result is
+filled in from the actual run (none is claimed before it ran).
+
+| Check | Machine | Result |
+|---|---|---|
+| Python 3.14, FFmpeg 9.1, newest dependencies, full suite | Linux laptop (i5-1235U) | 1208 passed, 1 failed (a Windows path rule on Python 3.14, fixed), 10 skipped |
+| No text shaping (`NIVEULER_NO_SHAPING=1`) | Linux laptop | 28 passed, 9 skipped |
+| OpenTimelineIO round trip | Linux laptop and Mac | every field matched |
+| Blender scenes and goldens on real Blender | Mac (Blender 5.x) | 30 passed |
+| A whole notebook on integrated graphics (Iris Xe) | Linux laptop | first run stopped by the old Blender time limit after 2400 s (the finding that led to the watchdog); rerun on Vulkan in progress, about 17.6 s a frame |
+| Python 3.10 and 3.13 with fresh newest dependencies | Mac | waiting: installing fresh environments downloads packages, which needs the maintainer's go |
+| Full suite, ruff, mypy, strict docs (`scripts/check.sh`) | Mac, Python 3.11 | 1218 passed, 9 skipped, coverage 88.5% |
+| No text shaping (`NIVEULER_NO_SHAPING=1`), whole suite | Mac | 1204 passed, 22 skipped, 1 failed: the Devanagari carving golden errored instead of skipping (fixed in 2c86cfb) |
+| No CJK fonts | Mac | not run: needs the fonts removed from a machine |
