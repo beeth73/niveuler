@@ -4,6 +4,14 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+## [0.1.5] *Holmes* - 2027-01-01
+
+**Name:** *Holmes*, after Arthur Conan Doyle's Sherlock Holmes. Its notebook, `docs/notebooks/holmes.ipynb`, is a tour
+of 0.1.5 with a 30-second film as its thread, *My Friend, Sherlock Holmes*: Watson remembers his friend, one shot to
+each bar of Sarasate's *Zigeunerweisen*, every picture drawn in Python as an experimental `nl.scene.stage` and the
+voices, 39 sounds, 7.1 mix and checks made with niveuler. Making it found the stage's missing parts and
+`tl.song(licence=)`, below.
+
 ### Added
 
 - `NIVEULER_BLENDER_GPU` chooses Blender's GPU backend (`vulkan`, `opengl` or `metal`; unset, Blender chooses). On Intel Iris Xe graphics under Linux a long carving ran at about the same speed on Vulkan and OpenGL.
