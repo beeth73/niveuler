@@ -103,3 +103,36 @@ def test_l_cuts_are_proposed_and_applied_only_when_asked():
     assert tl.shots[0].tail == 1.0
     with pytest.raises(ValueError, match="last"):
         tl.postlap(2)
+
+
+@needs_ffmpeg
+def test_a_rising_drone_climbs_and_stops_dead_on_the_shot(tmp_path, monkeypatch):
+    import wave
+
+    import numpy as np
+    monkeypatch.setenv("NIVEULER_CACHE", str(tmp_path / "cache"))
+    tl = nl.Timeline(size=(320, 180), fps=25)
+    tl.add(nl.example("photo"), seconds=3.0)
+    tl.add(nl.example("photo"), seconds=2.0)
+    tl.drone(2, seconds=2.0)
+    assert any("rising drone" in str(n) for n in tl.notes)
+    made = list((tmp_path / "cache").rglob("drone-*.wav"))
+    assert len(made) == 1
+    with wave.open(str(made[0])) as w:
+        x = np.frombuffer(w.readframes(w.getnframes()), "<i2").astype(float)
+    q = len(x) // 4
+    assert np.abs(x[:q]).mean() < np.abs(x[-q:]).mean() / 4          # it rises from nothing
+    tl.plan(tmp_path / "f.mp4", draft=True).apply()
+    assert (tmp_path / "f.mp4").stat().st_size > 0
+
+
+def test_duck_all_but_one_dips_the_others_only_in_the_span():
+    tl = nl.Timeline(size=(320, 180), fps=25)
+    tl.add(nl.example("photo"), seconds=6.0)
+    tl.solo("dialogue", at=2.0, seconds=1.0, by_db=-18)
+    import numpy as np
+    ts, gs = tl.levels["music"]
+    assert np.interp(2.5, ts, gs) == pytest.approx(-18) and np.interp(0.5, ts, gs) == 0 and np.interp(4, ts, gs) == 0
+    assert "dialogue" not in tl.levels
+    with pytest.raises(ValueError, match="no sound track"):
+        tl.solo("choir", 1, 1)

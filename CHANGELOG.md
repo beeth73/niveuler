@@ -16,7 +16,8 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
   broken rule (a problem, or "look" once `tl.vow_reasons` gives why), the cut saves it and `tl.manifest()` records
   the check, with the consent records when `tl.consent` is set (#9); `tl.drop_out(before=n)`,
   everything out for a second before a shot, and `tl.drop_bar(n)` / `tl.repeat_bar(n)`, the music cut to the picture
-  by one bar at a bar line, and `tl.postlap()`, L cuts proposed with a reason as `prelap()` proposes J cuts (#13); `nl.answer(voice, instrument)`, call and answer with the picture
+  by one bar at a bar line, and `tl.postlap()`, L cuts proposed with a reason as `prelap()` proposes J cuts , `tl.drone(n)`, a rising drone made
+  here that stops dead on shot n, and `tl.solo(track, at, seconds)`, every other track ducked (#13); `nl.answer(voice, instrument)`, call and answer with the picture
   on whoever is sounding (#16); `tl.snap("against")` cuts between beats, and the review notes "illustration" when
   nine cuts in ten land on a beat (#12); `tl.pada()`, the song only between the spoken parts, and
   `tl.look_state(cube, (first, last))`, one look held across a run of shots (#14). Not yet: a fade between looks over

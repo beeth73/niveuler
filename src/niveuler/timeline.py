@@ -1374,6 +1374,19 @@ class Timeline(Result):
         from . import _soundlead
         return _soundlead.postlap(self, shot, seconds)
 
+    def drone(self, before: int, seconds: float = 4.0, *, hz: float = 55.0, rise: float = 7.0,
+              gain_db: float = -12.0, cut: bool = True) -> Timeline:
+        """The rising drone (0.1.5): a low drone climbs in pitch and level over the `seconds` before shot `before`
+        and stops dead on its first frame (`cut=False` lets it ring on). Made here, no model, no licence."""
+        from . import _soundlead
+        return _soundlead.drone(self, before, seconds, hz=hz, rise=rise, gain_db=gain_db, cut=cut)
+
+    def solo(self, keep: str, at: float, seconds: float, *, by_db: float = -18.0) -> Timeline:
+        """Duck all but one (0.1.5): every sound track but `keep` drops by `by_db` dB from `at` for `seconds`, so
+        one voice or sound stands alone. Not the tracks' `solo=` switch, which silences the rest for the whole cut."""
+        from . import _soundlead
+        return _soundlead.solo(self, keep, at, seconds, by_db=by_db)
+
     def drop_bar(self, bar: int, *, crossfade: float = 0.03) -> Timeline:
         """Cut the music to the picture (0.1.5): bar `bar` of the main song (1 = its first) is left out, the song
         rejoining at the next bar line with a short crossfade, so it arrives one bar sooner. `repeat_bar` does the
