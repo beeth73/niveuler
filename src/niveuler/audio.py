@@ -201,7 +201,7 @@ def write_plan(x: np.ndarray, path, *, sr: int = SR, bits: int = 24, overwrite: 
                     input=np.ascontiguousarray(x).tobytes(), capture_output=True)
         if r.returncode != 0:
             tmp.unlink(missing_ok=True)
-            raise RuntimeError(r.stderr.decode(errors="replace").strip()[:200])
+            raise RuntimeError(_ff.explain("the sound could not be written", r.stderr.decode(errors="replace")))
 
     def run():
         from .config import temp_beside  # a name no other write uses (review finding 16)

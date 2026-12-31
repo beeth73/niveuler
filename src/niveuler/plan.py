@@ -117,11 +117,23 @@ def protected() -> set[Path]:
     return {r for r in roots if r not in released or r in _PROTECTED}
 
 
+def _what_to_do(problems: list[str]) -> str:
+    """The one line a refusal ends with: what to do about what is listed."""
+    said = " ".join(problems)
+    if "holds originals" in said:
+        return "What to do: give an output path outside the folder of originals."
+    if "already exists" in said:
+        return "What to do: pass overwrite=True, or give a different path."
+    if "GB is free" in said:
+        return "What to do: free some disk space, or write to a disk with more room."
+    return "What to do: fix the problem listed above, then make the plan again."
+
+
 class PlanRefused(RuntimeError):
     """A plan failed its checks; nothing was written. `.problems` lists why."""
 
     def __init__(self, problems: list[str]):
-        super().__init__("plan refused, nothing written: " + "; ".join(problems))
+        super().__init__("plan refused, nothing written: " + "; ".join(problems) + "\n" + _what_to_do(problems))
         self.problems = problems
 
 

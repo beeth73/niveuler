@@ -58,8 +58,7 @@ def opening_note(film: str | os.PathLike[str], titles_at: Iterable[float] = ()) 
                  f"fps=4,scale={W}:{H}:{_color.to709()},format=gray", "-f", "rawvideo", "-"], capture_output=True)
     n = len(r.stdout) // (W * H)
     if r.returncode != 0 or not n:
-        raise RuntimeError(f"the start of {path.name} could not be read ({r.stderr.decode(errors='replace').strip()[-200:]}): "
-                           f"check that the file plays, or render it again")
+        raise RuntimeError(_ff.explain(f"the start of {path.name} could not be read", r.stderr.decode(errors="replace")))
     frames = np.frombuffer(r.stdout[: n * W * H], np.uint8).reshape(n, H, W) / 255.0
     sound = None
     if _probe.av_fields(path)["acodec"]:

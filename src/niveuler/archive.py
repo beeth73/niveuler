@@ -261,7 +261,7 @@ def pitch(recording: str | os.PathLike[str], output: str | os.PathLike[str], *, 
                          f"asetrate={round(rate * factor)},aresample={rate}:resampler=swr:filter_size=64", *codec,
                          str(tmp)], capture_output=True, text=True)
             if r.returncode != 0:
-                raise RuntimeError(f"FFmpeg could not correct the speed: {r.stderr.strip()[-300:]}. Check that the recording plays")
+                raise RuntimeError(_ff.explain("FFmpeg could not correct the speed", r.stderr))
             tmp.replace(target)
         finally:
             tmp.unlink(missing_ok=True)

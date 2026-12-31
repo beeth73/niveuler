@@ -478,7 +478,7 @@ def nudge(tl, cut: int, *, frames: int | None = None, koma=None, sheet: int = 24
     from . import timecode
     n = len(tl.shots)
     if isinstance(cut, bool) or not isinstance(cut, int) or not 1 <= cut < n:
-        raise ValueError(f"there is no cut {cut!r}: cuts are 1 to {n - 1}" if n > 1 else "a cut needs two shots")
+        raise ValueError(f"there is no cut {cut!r}: cuts are 1 to {n - 1}" if n > 1 else "a cut needs two shots: add another with tl.add()")
     if (frames is None) == (koma is None):
         raise ValueError("give frames= or koma=, one of them")
     if isinstance(sheet, bool) or not isinstance(sheet, int) or not 1 <= sheet <= 120:

@@ -308,7 +308,8 @@ class Session:
                 p.stdin.write(json.dumps(msg) + "\n")
                 p.stdin.flush()
         except OSError as e:
-            raise ConnectorError(f"{self.c.name} has stopped: {self._last_log()}".strip()) from e
+            raise ConnectorError(f"{self.c.name} has stopped. Check its command in the config and start it again. "
+                                 f"{self._last_log()}".strip()) from e
         if not expect:
             return None
         end = time.monotonic() + self.timeout
@@ -316,11 +317,11 @@ class Session:
             try:
                 m = self._inbox.get(timeout=max(0.0, end - time.monotonic()))
             except queue.Empty:
-                raise ConnectorError(f"{self.c.name} did not answer {msg['method']} within {self.timeout:.0f} s. "
+                raise ConnectorError(f"{self.c.name} did not answer {msg['method']} within {self.timeout:.0f} s: check that it is running, or set a longer timeout. "
                                      f"{self._last_log()}".strip()) from None
             if m is None:
                 self._inbox.put(None)
-                raise ConnectorError(f"{self.c.name} stopped before answering {msg['method']}. {self._last_log()}".strip())
+                raise ConnectorError(f"{self.c.name} stopped before answering {msg['method']}: check its command and its log. {self._last_log()}".strip())
             if m.get("id") == msg["id"] and ("result" in m or "error" in m):
                 return m
             # an answer to an earlier call that timed out, or a notification: not this call's

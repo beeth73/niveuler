@@ -10,6 +10,9 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
   film and black, joined by a stream copy so the film is encoded once; the tone is measured in the file and kept in
   the QC sheet. Every value is a setting; no broadcaster's spec is claimed. The review notes an empty opening
   (nothing happens in the first 3 s, measured), and `tl.manifest()` records the masks behind each cut-out (#18).
+- `nl.answer` takes more than two performers (#16) and says who answers whom.
+- `nl.captions.tap(lines, audio=)` (#15): time verses by pressing Enter in a terminal, with the recording playing.
+- Burned-in captions and verses go to the top where `position` says so (#15), as `nl.captions.place` decides.
 - FFmpeg failures say what went wrong and how to fix it (a full disk, a missing or damaged source, a missing
   encoder or filter, no memory), then FFmpeg's own words; anything unknown points to `doctor` and the issue tracker.
 - Compositing passes (#18): `nl.masks.passes(plate, cutout, folder)` writes beauty, matte, shadow and composite PNGs.
