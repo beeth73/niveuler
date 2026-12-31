@@ -8,6 +8,8 @@ import pytest
 
 import niveuler as nl
 
+from .conftest import needs_ffmpeg
+
 
 def _tl(n=4, each=2.0):
     tl = nl.Timeline(size=(320, 180), fps=25)
@@ -64,3 +66,22 @@ def test_the_music_cue_sheet_lists_each_song():
     tl.song(nl.example("song"))
     m = tl.cue_sheet(kind="music")
     assert list(m.cue) == ["M1"] and m.seconds[0] == pytest.approx(tl.duration, abs=0.05)
+
+
+@needs_ffmpeg
+def test_chapter_cues_become_markers_in_the_file(tmp_path):
+    import json
+    import subprocess
+    tl = nl.Timeline(size=(160, 90), fps=25)
+    for _ in range(3):
+        tl.add(nl.example("photo"), seconds=1.0)
+    tl.cue("The house", on="shot 2", kind="chapter")
+    tl.cue("Night; = after", on="shot 3", kind="chapter")
+    out = tmp_path / "f.mp4"
+    tl.plan(out, draft=True).apply()
+    info = json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_chapters", "-of", "json", str(out)],
+                                     capture_output=True, text=True, check=True).stdout)
+    got = [(round(float(c["start_time"]), 2), c["tags"]["title"]) for c in info["chapters"]]
+    assert got == [(0.0, "Opening"), (1.0, "The house"), (2.0, "Night; = after")]
+    assert any("2 chapter cues written" in str(n) for n in tl.notes)
+    assert not list(tmp_path.glob("chapter*"))                      # no temporary files left behind

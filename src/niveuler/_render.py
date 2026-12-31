@@ -597,6 +597,11 @@ def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
                 except BaseException:
                     part.unlink(missing_ok=True)
                     raise
+            from . import _cues
+            marks = _cues.chapters(tl) if out.suffix.lower() in _cues.CHAPTER_SUFFIXES else []
+            if marks:                                # chapter cues as markers in the file, stream-copied (0.1.5)
+                _cues.write_chapters(part, marks, tl.duration)
+                tl.notes.append(f"{len(marks)} chapter cues written into the file as chapter markers")
             part.replace(out)
             if use_cache and len(pieces) > 1:
                 _shotcache.trim(keep=files)          # only now: the film no longer reads its pieces
