@@ -426,3 +426,47 @@ def weight_match(first: Any, second: Any, *, first_sample: str = "nhlimu", secon
     return {"first": round(stems[0], 4), "second": round(stems[1], 4), "ratio": round(ratio, 3), "matched": matched,
             "advice": advice}
 
+
+# ------------------------------------------------------------ verses off the faces
+
+def place(table: pd.DataFrame, faces: list[list[tuple[float, float, float, float]]] | None = None, *,
+          film: str | os.PathLike[str] | None = None, band: float = 0.25) -> pd.DataFrame:
+    """A copy of a caption or verse table with `position` "bottom" or "top" for each row, keeping words off faces.
+
+    - `faces`: for each row, the face boxes as shares of the frame (x, y, width, height).
+    - `film`: instead of `faces`, the film the rows belong to: a frame at each row's middle is searched with the
+      optional face detector.
+    - `band`: the share of the frame's height the words take.
+
+    Bottom unless a face is there and the top covers less of one. Where faces fill both, the less covered wins.
+
+        >>> verses = nl.captions.place(nl.captions.verses(lines, taps), film="poem.mp4")"""
+    if not 0 < band <= 0.5:
+        raise ValueError(f"band is {band!r}: give a share of the height, more than 0 and at most 0.5")
+    if faces is None:
+        if film is None:
+            raise ValueError("nothing says where the faces are: pass faces= (a list per row) or film=")
+        faces = _faces_at(film, [(float(a) + float(b)) / 2 for a, b in zip(table.start_s, table.end_s)])
+    if len(faces) != len(table):
+        raise ValueError(f"{len(faces)} lists of faces for {len(table)} rows: give one list per row, empty for none")
+
+    def covered(boxes: list[tuple[float, float, float, float]], top: float, bottom: float) -> float:
+        return sum(w * max(0.0, min(y + h, bottom) - max(y, top)) for _, y, w, h in boxes)
+
+    out = table.copy()
+    out["position"] = ["top" if covered(f, 0.0, band) < covered(f, 1 - band, 1.0) else "bottom" for f in faces]
+    return out
+
+
+def _faces_at(film: str | os.PathLike[str], times: list[float]) -> list[list[tuple[float, float, float, float]]]:
+    from . import scoring
+    from ._performance import _faces_in
+    from .effects import _video_info
+    path = Path(film).expanduser()
+    if not path.is_file():
+        raise FileNotFoundError(f"{path}: no such film; pass the path of the video the captions belong to")
+    usable, why = scoring.faces_status()
+    if not usable:
+        raise RuntimeError(f"faces cannot be found here: {why}. Or pass faces= yourself")
+    info = _video_info(path)
+    return _faces_in(path, info["dur"], info["w"], info["h"], times)

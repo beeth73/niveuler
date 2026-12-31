@@ -6,6 +6,8 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- `nl.captions.place(table, faces)` or `(table, film=...)` (#15): each verse or caption at the bottom, or at the top
+  when a face is there.
 - Lines never break inside a letter with its marks or a Devanagari conjunct, and `nl.captions.weight_match(a, b)`
   checks that two fonts look about as heavy (#8).
 - Grade arc (#12): per-shot warmth and strength along "rise", "fall", "peak", "valley" or your own levels (not yet

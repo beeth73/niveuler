@@ -44,7 +44,7 @@ niveuler is at 0.1.4 (*Indo-Gothic*): an alpha. This page says which names are m
 | Sound *(new in 0.1.4)* | `nl.audio.clean` and its `Cleaned` result | Provisional |
 | Judging *(new in 0.1.4)* | `nl.critique.same`, the "jump" check (`Rules(max_jump_lu=)`) | Provisional |
 | Scenes in Blender *(new in 0.1.4)* | `nl.scene.title`, `nl.scene.drawing`, `nl.scene.carved`, `Scene.render`, `Scene.key`. Experimental because the renders need Blender, which CI does not have: the recipes are tested there, the pictures only on a machine with Blender | Experimental |
-| Captions *(new in 0.1.5)* | `nl.captions` (`check`, `two_script`, `verses`, `scc`, `weight_match`) | Provisional |
+| Captions *(new in 0.1.5)* | `nl.captions` (`check`, `two_script`, `verses`, `scc`, `weight_match`, `place`) | Provisional |
 | Archive *(new in 0.1.5)* | `nl.archive` (`restoration`, `label`, `pitch`, `find_tone`), `Manifest.add_restoration` | Provisional |
 | Consent *(new in 0.1.5)* | `nl.consent` (`Register`, `ConsentRefused`); `Timeline.consent`, asked by `Timeline.plan` | Provisional |
 | Anchored cues *(new in 0.1.5)* | `Timeline.cue`, `Timeline.cue_sheet`, `Timeline.calls` | Provisional |

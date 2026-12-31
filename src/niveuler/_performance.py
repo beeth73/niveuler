@@ -532,8 +532,9 @@ def _judge_tape(width: int, height: int, seconds: float, sound: npt.NDArray[Any]
     return out
 
 
-def _faces_in(path: Path, seconds: float, width: int, height: int) -> list[list[tuple[float, float, float, float]]]:
-    """The faces in five frames spread over the film, as shares of the frame."""
+def _faces_in(path: Path, seconds: float, width: int, height: int,
+              times: list[float] | None = None) -> list[list[tuple[float, float, float, float]]]:
+    """The faces in the frames at `times` (else five spread over the film), as shares of the frame."""
     from . import scoring
     from .effects import _frame_at
     w = 640
@@ -541,8 +542,8 @@ def _faces_in(path: Path, seconds: float, width: int, height: int) -> list[list[
     detector = scoring._detector()  # type: ignore[no-untyped-call]
     detector.setInputSize((w, h))
     out = []
-    for k in range(5):
-        frame = _frame_at(path, seconds * (k + 0.5) / 5, w, h)
+    for t in times if times is not None else [seconds * (k + 0.5) / 5 for k in range(5)]:
+        frame = _frame_at(path, min(t, max(0.0, seconds - 0.05)), w, h)
         bgr = np.ascontiguousarray((frame[..., ::-1] * 255).round().astype(np.uint8))
         _, found = detector.detect(bgr)
         out.append([] if found is None else [(float(f[0]) / w, float(f[1]) / h, float(f[2]) / w, float(f[3]) / h)
