@@ -6,6 +6,7 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- CI: the Blender tests also run weekly, in their own workflow with the same pinned version and checksum check (#22).
 - Konte columns for your own thumbnail, camera and action (#17): `tl.konte().annotate(camera={1: "pan left"})`, or
   `annotate(sheet="konte.csv")` to take up what you typed; `from_konte` leaves them out of the cut.
 - `niveuler doctor` starts with what the computer is: processor, cores, memory and graphics names (#6); a how-to page

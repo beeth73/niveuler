@@ -1,0 +1,42 @@
+# The Blender scene, effect and golden tests once a week (#22), so a change in Blender's download, the runner image or a
+# dependency shows even when nothing is pushed. A copy of ci.yml's blender job, kept apart so that the schedule runs
+# nothing else; tests/test_ci015.py fails when the two differ in version or steps. GitHub runs schedules from main only.
+name: blender-weekly
+on:
+  schedule:
+    - cron: "17 3 * * 1"   # Mondays, 03:17 UTC
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  blender:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NIVEULER_REQUIRE_FFMPEG: "1"
+      NIVEULER_REQUIRE: "shaping,blender"
+      BLENDER: "4.5.0"   # a long-term support release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: FFmpeg and what Blender needs without a screen
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg libfribidi0 fonts-noto-core libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libsm6 libxkbcommon0
+      - name: Blender, checked against the release's own checksums
+        run: |
+          base="https://download.blender.org/release/Blender${BLENDER%.*}"
+          curl -fsSLO "$base/blender-$BLENDER-linux-x64.tar.xz"
+          curl -fsSL "$base/blender-$BLENDER.sha256" | grep "linux-x64.tar.xz" | sha256sum -c -
+          tar -xJf "blender-$BLENDER-linux-x64.tar.xz" -C "$RUNNER_TEMP"
+          echo "NIVEULER_BLENDER=$RUNNER_TEMP/blender-$BLENDER-linux-x64/blender" >> "$GITHUB_ENV"
+      - name: Install
+        env:
+          PIP_CONSTRAINT: constraints/build.txt
+        run: python -m pip install -c constraints/ci.txt -e ".[dev]"
+      - name: Scene, effect and golden tests
+        run: python -m pytest -q -ra tests/test_scene014.py tests/test_effects.py tests/test_golden014.py
