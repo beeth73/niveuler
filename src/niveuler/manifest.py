@@ -70,6 +70,7 @@ class Manifest(Result):
     restorations: list[dict] = field(default_factory=list)  # what was done to old files (nl.archive, 0.1.5)
     consent: list[dict] = field(default_factory=list)       # who in the cut agreed (nl.consent, 0.1.5)
     vow: dict = field(default_factory=dict)                 # the cut's vow, checked when the record was made (0.1.5)
+    masks: list[dict] = field(default_factory=list)         # what made each mask in the cut (nl.masks.record, 0.1.5)
 
     def add_shot(self, row, *, at_s: float, in_s: float = 0.0, out_s: float | None = None,
                  track: str = "picture", recipe: dict | None = None, note: str = "") -> Shot:
@@ -156,7 +157,8 @@ class Manifest(Result):
                 **({"altered": self.altered} if self.altered else {}),
                 **({"restorations": self.restorations} if self.restorations else {}),
                 **({"consent": self.consent} if self.consent else {}),
-                **({"vow": self.vow} if self.vow else {})}
+                **({"vow": self.vow} if self.vow else {}),
+                **({"masks": self.masks} if self.masks else {})}
 
     def save(self, path: str | os.PathLike, *, overwrite: bool = False) -> Path:
         """Write the manifest. Never inside a folder of originals; replaces an earlier manifest, any other
@@ -178,7 +180,7 @@ class Manifest(Result):
                    altered=[str(a)[:300] for a in d.get("altered", []) if isinstance(a, str)][:200],
                    restorations=[dict(r) for r in d.get("restorations", []) if isinstance(r, dict)][:200],
                    consent=[dict(r) for r in d.get("consent", []) if isinstance(r, dict)][:500],
-                   vow=_vow_record(d.get("vow")))
+                   vow=_vow_record(d.get("vow")), masks=_mask_records(d.get("masks")))
 
 
 def diff(a: Manifest, b: Manifest) -> pd.DataFrame:
@@ -224,3 +226,9 @@ def _vow_record(raw) -> dict:
              "reason": str(r.get("reason", ""))[:500]} for r in raw["rows"][:100] if isinstance(r, dict)]
     return {"kept": all(r["kept"] for r in rows), "rows": rows}
 
+
+def _mask_records(raw) -> list[dict]:
+    """Saved mask records, bounded: at most 500, each at most 4000 characters as JSON."""
+    if not isinstance(raw, list):
+        return []
+    return [dict(r) for r in raw[:500] if isinstance(r, dict) and len(json.dumps(r)) <= 4100]

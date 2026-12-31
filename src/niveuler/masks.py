@@ -13,13 +13,18 @@ A mask is a float array, height x width, from 0 (left out) to 1 (kept).
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import math
-from collections.abc import Iterator, Sequence
+import os
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 import numpy.typing as npt
 from PIL import Image, ImageColor, ImageDraw, ImageFilter
+from PIL.PngImagePlugin import PngInfo
 
 Mask = npt.NDArray[np.float32]
 
@@ -270,3 +275,73 @@ def cut(image: Any, *, background: str | Sequence[float] | None = None, toleranc
     if feather:
         im = im.filter(ImageFilter.GaussianBlur(feather / 2))
     return np.asarray(im, np.float32) / 255.0
+
+
+# ------------------------------------------------------------ what made a mask
+
+TAG = "niveuler_mask"      # the PNG text field a saved cut-out keeps its record in
+RECORD = 4000              # characters of one record
+
+
+def record(mask: Any, made_by: str, **settings: Any) -> dict[str, Any]:
+    """What made a mask, for the manifest: {"made_by" (such as "shape", "cut" or a file's name), "settings",
+    "sha256" of the mask's pixels as 8-bit, with its size}."""
+    m = np.asarray(mask)
+    if m.ndim != 2 or not m.size:
+        raise ValueError("a mask is height x width: pass what shape(), cut() or a key returned")
+    pixels = np.rint(np.clip(m, 0, 1) * 255).astype(np.uint8)
+    digest = hashlib.sha256(f"{pixels.shape}".encode() + pixels.tobytes()).hexdigest()
+    out = {"made_by": str(made_by)[:100], "settings": settings, "sha256": digest}
+    try:
+        long = len(json.dumps(out)) > RECORD
+    except (TypeError, ValueError):
+        raise ValueError("settings are plain values (numbers, words, lists): a picture or an array cannot be "
+                         "written down, so name its file instead") from None
+    if long:
+        raise ValueError(f"the settings take over {RECORD} characters: record fewer, such as a file's name in place "
+                         f"of its points")
+    return out
+
+
+def save(picture: Image.Image, path: str | os.PathLike[str], made_by: Mapping[str, Any], *,
+         overwrite: bool = False) -> Path:
+    """Write a cut-out as a PNG that carries the record of its mask (from `record`), so a manifest can list it.
+    Never inside a folder of originals; an existing file only with overwrite=True."""
+    from .plan import check_write
+    if Path(path).suffix.lower() != ".png":
+        raise ValueError("a cut-out is saved as .png, which keeps its transparency and its record: name it so")
+    out = check_write(path, overwrite=overwrite)
+    info = PngInfo()
+    info.add_text(TAG, json.dumps(dict(made_by)))
+    _write_png(picture, out, info)
+    return out
+
+
+def _write_png(picture: Image.Image, out: Path, info: PngInfo | None = None) -> None:
+    """Whole or not at all: written beside the target, then renamed over it."""
+    out.parent.mkdir(parents=True, exist_ok=True)
+    part = out.with_name(f".{out.stem}.{os.getpid()}.part.png")
+    try:
+        picture.save(part, "PNG", pnginfo=info)
+        part.replace(out)
+    finally:
+        part.unlink(missing_ok=True)
+
+
+def records_of(files: Iterable[str | os.PathLike[str]]) -> list[dict[str, Any]]:
+    """The mask records carried by the PNG files among `files`, one for each file, with its name. Files without one,
+    or that cannot be read, are passed over."""
+    out: list[dict[str, Any]] = []
+    for f in dict.fromkeys(str(x) for x in files):
+        if not f.lower().endswith(".png") or len(out) >= 500:
+            continue
+        try:
+            with Image.open(f) as im:
+                raw = im.info.get(TAG)
+            d = json.loads(raw) if isinstance(raw, str) and len(raw) <= RECORD else None
+        except (OSError, ValueError):
+            continue
+        if isinstance(d, dict):
+            out.append({**d, "file": Path(f).name})
+    return out
+
