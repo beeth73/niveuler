@@ -6,6 +6,8 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- Speed ramps and pitch-kept speed (#10): `tl.speed(n, a, to=b)` eases the clip's speed from a to b over the shot;
+  `sound="pitch kept"` keeps a steady-speed clip's own sound, stretched with its pitch unchanged.
 - `tl.deliver(leader=True)` (#17): colour bars with a 1 kHz line-up tone (-18 dBFS unless told), a slate, black, the
   film and black, joined by a stream copy so the film is encoded once; the tone is measured in the file and kept in
   the QC sheet. Every value is a setting; no broadcaster's spec is claimed. The review notes an empty opening
@@ -149,6 +151,10 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- Denoise no longer dulls a held tone (#19): with no quiet stretch (a drone, an organ) the noise floor was measured
+  as the tone itself, and up to 3.5 dB came off the upper partials; the floor is now also read between the spectral
+  peaks. The rumble filter is eight-pole, so a 55 Hz note keeps its level (0.9 dB, not 2.3) and rumble below it falls
+  further. Found by the Lenovo's new tests.
 - A timed-out or interrupted FFmpeg run now ends what FFmpeg started too: each run is its own process group and the
   group is killed (`taskkill /T` on Windows); before, only FFmpeg itself was killed. Found by the new MCP boundary
   tests (`tests/test_mcp_boundary015.py`: paths, symlinks, timeline paths, process trees, prompt injection in file

@@ -302,7 +302,28 @@ def noise_floor_db(x: np.ndarray, sr: int = audio.SR) -> float:
     if not n:
         return -80.0
     e = (np.asarray(x[: n * b], np.float64).reshape(n, b, -1) ** 2).mean((1, 2))
-    return float(10 * np.log10(np.percentile(e, 10) + 1e-20))
+    quiet = float(10 * np.log10(np.percentile(e, 10) + 1e-20))
+    return min(quiet, _floor_between_peaks(x, sr))
+
+
+def _floor_between_peaks(x: np.ndarray, sr: int) -> float:
+    """The noise under a sound with no quiet stretch (a drone, an organ, a held chord), in dBFS (0.1.5): the median
+    of the mean power spectrum over 100 Hz to 12 kHz, as white noise's level. Tones fill few bins, so the median sits
+    on the noise between them; without this the floor was the tone itself, and denoise took 2 to 3.5 dB off the
+    upper partials of a drone (found by the Lenovo's #19 tests)."""
+    y = np.asarray(x, np.float64)
+    y = y.mean(axis=1) if y.ndim > 1 else y
+    y = y[: 10 * sr]
+    size = 4096
+    frames = len(y) // size
+    if frames < 4:
+        return 0.0                                              # too short to say: the quiet-stretch measure stands
+    w = np.hanning(size)
+    spec = (np.abs(np.fft.rfft(y[: frames * size].reshape(frames, size) * w, axis=1)) ** 2).mean(axis=0)
+    f = np.fft.rfftfreq(size, 1 / sr)
+    band = (f >= 100) & (f <= min(12_000, sr / 2 - 1))
+    var = float(np.median(spec[band])) / float((w ** 2).sum()) * 2   # one-sided spectrum: twice per positive bin
+    return float(10 * np.log10(var + 1e-20))
 
 
 def _adaptive_af(spec: tuple, x: np.ndarray, sr: int) -> str:

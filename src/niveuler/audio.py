@@ -349,12 +349,14 @@ def _lag(x: np.ndarray, y: np.ndarray, sr: int) -> int:
 
 
 def _highpass(x: np.ndarray, sr: int, hz: float) -> np.ndarray:
-    """A two-pole Butterworth high-pass's loudness curve with no phase turn: every frequency comes out in step, so
-    what was taken off is the rumble alone (an ordinary high-pass turned the bass, and `removed` held music)."""
+    """An eight-pole Butterworth high-pass's loudness curve with no phase turn: every frequency comes out in step, so
+    what was taken off is the rumble alone (an ordinary high-pass turned the bass, and `removed` held music). Eight
+    poles, not two (0.1.5): a 55 Hz drone loses under 1 dB at the 50 Hz default instead of 2.3 dB, and rumble at
+    25 Hz falls by 48 dB instead of 12."""
     n = len(x)
     size = 1 << int(np.ceil(np.log2(max(2, n))))
     f = np.fft.rfftfreq(size, 1 / sr)
-    gain = 1 / np.sqrt(1 + (hz / np.maximum(f, 1e-9)) ** 4)
+    gain = 1 / np.sqrt(1 + (hz / np.maximum(f, 1e-9)) ** 16)
     gain[0] = 0.0
     return np.fft.irfft(np.fft.rfft(x, size, axis=0) * gain[:, None], size, axis=0)[:n].astype(np.float32)
 
