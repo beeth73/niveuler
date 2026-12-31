@@ -122,4 +122,18 @@ def lines(found: dict[str, Any]) -> list[str]:
     return ["this computer:",
             f"  processor  {found.get('processor') or 'not known'} ({found.get('cores') or '?'} logical cores)",
             f"  memory     {memory}",
-            f"  graphics   {'; '.join(found.get('graphics') or []) or 'not known'}"]
+            f"  graphics   {'; '.join(found.get('graphics') or []) or 'not known'}", *_blender_gpu(found)]
+
+
+def _blender_gpu(found: dict[str, Any]) -> list[str]:
+    """Where Blender scenes render, and how to choose its GPU backend (0.1.5, from a test on Iris Xe graphics)."""
+    chosen = os.environ.get("NIVEULER_BLENDER_GPU", "").strip().lower()
+    out = ["  blender    Blender renders on the graphics chip (EEVEE), not the processor: integrated graphics take "
+           "several times longer than a dedicated card"]
+    if chosen:
+        out.append(f"             NIVEULER_BLENDER_GPU is {chosen} (vulkan, opengl or metal; unset: Blender's own choice)")
+    elif found.get("system") == "Linux" and any("intel" in g.lower() for g in found.get("graphics") or []):
+        out.append("             choose its backend with NIVEULER_BLENDER_GPU=vulkan, opengl or metal: on Iris Xe graphics a long "
+                   "carving ran at about the same speed on Vulkan and OpenGL (17.6 and 18 s a frame); fewer samples "
+                   "help most")
+    return out

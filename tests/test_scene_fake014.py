@@ -116,3 +116,22 @@ def test_timeout_is_an_opt_in_cap_that_says_how_far_it_got(fake, monkeypatch):
     monkeypatch.setenv("FAKE_BLENDER_MODE", "slow")
     with pytest.raises(scene.SceneError, match=r"timeout=1 .* frame \d+ of 25.*leave timeout out"):
         nl.scene.title("Gothic", size=(320, 180), seconds=1, samples=1).render(timeout=1)
+
+
+def test_the_gpu_backend_can_be_chosen_for_blender(fake, monkeypatch):
+    """0.1.5, from the Lenovo: choosing Blender's backend (Vulkan or OpenGL) needed a hand-made wrapper script."""
+    monkeypatch.setenv("NIVEULER_BLENDER_GPU", "vulkan")
+    nl.scene.title("Gothic", size=(320, 180), seconds=1, samples=1).render()
+    assert "gpu=vulkan" in fake.read_text(encoding="utf-8")
+    monkeypatch.setenv("NIVEULER_BLENDER_GPU", "directx")
+    with pytest.raises(scene.SceneError, match="NIVEULER_BLENDER_GPU.*vulkan, opengl or metal"):
+        nl.scene.title("Gothic 2", size=(320, 180), seconds=1, samples=1).render()
+
+
+def test_a_long_render_shows_its_frames_and_time_left(fake, monkeypatch, capsys):
+    """0.1.5, from the Lenovo: an hour-long carving showed nothing until it ended."""
+    monkeypatch.setenv("NIVEULER_PROGRESS", "1")
+    monkeypatch.setenv("FAKE_BLENDER_MODE", "slow")
+    nl.scene.title("Gothic", size=(320, 180), seconds=1, samples=1).render()
+    err = capsys.readouterr().err
+    assert "Blender" in err and "frame" in err and "/25" in err

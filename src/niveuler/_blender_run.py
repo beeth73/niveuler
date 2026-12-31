@@ -17,18 +17,29 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import _ff
+from . import _ff, _progress
 
+GPU_BACKENDS = ("vulkan", "opengl", "metal")
 STALL_S = 600.0                    # no new frame for this long (or 10x the slowest frame) means Blender is stuck
 
 
 def run(cmd: list[str], work: Path, frames: int, *, timeout: float | None, error: type[Exception],
         what: str = "the scene") -> subprocess.CompletedProcess:
-    """Run `cmd`, which writes f_*.png into `work`; return its exit code with stdout and stderr together."""
+    """Run `cmd`, which writes f_*.png into `work`; return its exit code with stdout and stderr together.
+
+    NIVEULER_BLENDER_GPU picks Blender's GPU backend (vulkan, opengl or metal); unset, Blender chooses. On Iris Xe
+    graphics a long carving ran at about the same speed on either. A bar shows the frames and the time left."""
+    gpu = os.environ.get("NIVEULER_BLENDER_GPU", "").strip().lower()
+    if gpu:
+        if gpu not in GPU_BACKENDS:
+            raise error(f"NIVEULER_BLENDER_GPU is {gpu!r}: set it to vulkan, opengl or metal, or leave it unset for "
+                        "Blender's own choice")
+        cmd = [cmd[0], "--gpu-backend", gpu, *cmd[1:]]
     log = work / "blender.log"
     t0 = last = time.time()
     seen, slowest = 0, 0.0
     problem = None
+    shown = _progress.bar(frames, desc=f"Blender: {what}", unit="frame")
     with open(log, "w", encoding="utf-8", errors="replace") as out:
         p = subprocess.Popen(cmd, stdout=out, stderr=subprocess.STDOUT, start_new_session=os.name == "posix")
         try:
@@ -37,6 +48,7 @@ def run(cmd: list[str], work: Path, frames: int, *, timeout: float | None, error
                 now = time.time()
                 got = len(list(work.glob("f_*.png")))
                 if got > seen:
+                    shown.update(got - seen)
                     if seen:
                         slowest = max(slowest, (now - last) / (got - seen))
                     seen, last = got, now
@@ -51,6 +63,7 @@ def run(cmd: list[str], work: Path, frames: int, *, timeout: float | None, error
                                "check that this machine can render with its GPU")
                     break
         finally:
+            shown.close()
             if p.poll() is None:
                 _ff._kill_tree(p)
                 p.wait()

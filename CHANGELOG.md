@@ -6,6 +6,10 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- `NIVEULER_BLENDER_GPU` chooses Blender's GPU backend (`vulkan`, `opengl` or `metal`; unset, Blender chooses). On Intel Iris Xe graphics under Linux a long carving ran at about the same speed on Vulkan and OpenGL.
+- Blender renders show a bar of frames and the time left; progress bars now also show in Jupyter, not only on a terminal.
+- `niveuler doctor` says that Blender renders on the graphics chip, so integrated graphics are slower, and how to choose its backend.
+
 - OTIO: a shot's speed, reverse, ramp and freeze leave as OTIO's own LinearTimeWarp and FreezeFrame effects, so other editors play them as niveuler does, and another editor's time warps and freezes are read back (a ramp as its mean speed outside niveuler).
 
 - `tl.grade_arc("rise")` warms or cools each shot along an arc (#12); `tl.intensity_report(mix=)` gives the cut's

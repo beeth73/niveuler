@@ -33,3 +33,15 @@ def test_doctor_carries_the_machine():
     box = integrations.Toolbox([], [], [], {"system": "Linux", "processor": "P", "cores": 4, "memory_gb": 16.0,
                                             "graphics": []})
     assert "this computer:" in str(box) and "16 GB" in str(box) and box.to_dict()["machine"]["cores"] == 4
+
+
+def test_doctor_says_where_blender_renders_and_how_to_choose(monkeypatch):
+    """0.1.5, from the Lenovo: Blender scenes render on the GPU, so integrated graphics are slow; the backend is the
+    user's choice (Vulkan and OpenGL ran a long carving at about the same speed on Iris Xe)."""
+    monkeypatch.delenv("NIVEULER_BLENDER_GPU", raising=False)
+    found = {"system": "Linux", "graphics": ["Intel Iris Xe Graphics"], "cores": 12, "memory_gb": 15}
+    said = "\n".join(_machine.lines(found))
+    assert "Blender renders on the graphics" in said and "NIVEULER_BLENDER_GPU=vulkan, opengl or metal" in said
+    monkeypatch.setenv("NIVEULER_BLENDER_GPU", "vulkan")
+    assert "NIVEULER_BLENDER_GPU is vulkan" in "\n".join(_machine.lines(found))
+    assert "NIVEULER_BLENDER_GPU=vulkan, opengl" not in "\n".join(_machine.lines({"system": "Darwin", "graphics": ["Apple M2"]}))

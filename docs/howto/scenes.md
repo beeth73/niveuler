@@ -17,6 +17,23 @@ Rendering needs Blender 4.2 or later. niveuler looks for it where it is usually 
 whole machine. The same recipe on the same Blender is rendered once and then read from the cache, so building a
 notebook again costs nothing.
 
+## How long a scene takes, and on what
+
+Blender renders scenes with EEVEE, on the graphics chip, not the processor: more cores do not help, and a laptop's
+integrated graphics take several times longer than a dedicated card. Measured for 0.1.5 on a 1080p carving at 16
+samples: about 4.6 s a frame on a 16 GB Apple-silicon laptop, about 18 s on Intel Iris Xe graphics under Linux.
+A bar shows the frames and the time left, on a terminal and in Jupyter.
+
+There is no time limit by default: a slow machine finishes. Blender is stopped only if it writes no new frame for
+10 minutes, which means it is stuck; `render(timeout=seconds)` sets a cap if you want one.
+
+`NIVEULER_BLENDER_GPU` chooses Blender's backend: `vulkan`, `opengl` or `metal` (unset: Blender's own choice). On
+Iris Xe a long carving ran at about the same speed on Vulkan and OpenGL, so pick whichever works best on your
+driver. Fewer samples (`samples=8`) roughly halve the time, at some cost in smooth shadows. A gaming laptop with
+two graphics chips may start Blender on the slower one: on Windows set Blender to *High performance* in the
+graphics settings; on Linux start it through your driver's offload command (for NVIDIA, `prime-run`).
+`niveuler doctor` says which graphics this computer has.
+
 ## A title in 3D
 
 `scene.title` sets the words as solid letters with depth and a bevel, in one of `scene.MATERIALS` (sandstone,

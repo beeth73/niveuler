@@ -24,7 +24,8 @@ def main(argv: list[str]) -> int:
     mode = os.environ.get("FAKE_BLENDER_MODE", "")
     if calls := os.environ.get("FAKE_BLENDER_CALLS"):
         with open(calls, "a", encoding="utf-8") as f:
-            f.write(recipe.get("kind", "title") + "\n")
+            gpu = argv[argv.index("--gpu-backend") + 1] if "--gpu-backend" in argv else ""
+            f.write(recipe.get("kind", "title") + (f" gpu={gpu}" if gpu else "") + "\n")
     if mode == "fail":
         print("Error: the stand-in was told to fail", file=sys.stderr)
         return 1
