@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MPL-2.0
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
 # FFmpeg 8.1 for the Linux runners (0.1.5): Ubuntu's own FFmpeg is older than the FFmpeg 8 that every feature needs
 # (HDR and wide gamut to Rec.709), so CI would skip or refuse what users with a current FFmpeg get. A pinned static
 # build, checked against the checksum its release publishes, then put on the PATH for the steps that follow.

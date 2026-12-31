@@ -359,6 +359,8 @@ def _media_path(url: str, base: Path | None = None, *, nt: bool = os.name == "nt
             f = convert(f"//{host}{path}" if host else path)     # a host here is a Windows share (\\host\share)
         except OSError:                                  # Windows' rule refuses a second colon
             return None
+        if nt and ":" in f[2:]:                          # Python 3.14 no longer refuses it: a colon past the
+            return None                                  # drive is no Windows path (Lenovo, Python 3.14)
     elif u.scheme == "":
         f = unquote(url)
     else:
