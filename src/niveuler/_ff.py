@@ -20,6 +20,7 @@ import os
 import re
 import signal
 import subprocess
+import sys
 from pathlib import Path
 
 PROBE_TIMEOUT = 60.0
@@ -127,7 +128,7 @@ def _limit(cmd: list[str], timeout: float | None) -> float:
 
 def _kill_tree(p: subprocess.Popen) -> None:
     """Kill a child started in a group of its own, and whatever it started (0.1.5)."""
-    if os.name == "posix":
+    if sys.platform != "win32":                       # spelled so type checkers on Windows follow it
         try:
             os.killpg(p.pid, signal.SIGKILL)
         except (ProcessLookupError, PermissionError):

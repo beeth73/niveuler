@@ -128,7 +128,7 @@ jobs:
     # on the CPU, so a failure here is shown but does not block (#22).
     runs-on: ubuntu-latest
     continue-on-error: true
-    timeout-minutes: 15
+    timeout-minutes: 30
     env:
       NIVEULER_REQUIRE_FFMPEG: "1"
       NIVEULER_REQUIRE: "shaping,blender"

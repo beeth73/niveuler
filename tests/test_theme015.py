@@ -9,7 +9,10 @@ running in another (third-party audit, 30 Dec 2026). `set_theme` outside any blo
 for everyone, as documented."""
 import asyncio
 import importlib
+import sys
 import threading
+
+import pytest
 
 import niveuler as nl
 
@@ -37,6 +40,7 @@ def test_a_block_in_one_thread_does_not_reach_another():
     assert seen == {"a": 24, "b": nl.Theme().fps}
 
 
+@pytest.mark.skipif(sys.version_info < (3, 11), reason="asyncio.Barrier is Python 3.11 and later")
 def test_asyncio_tasks_keep_their_own_blocks():
     nl.set_theme()
 

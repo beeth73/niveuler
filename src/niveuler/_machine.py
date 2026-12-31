@@ -13,6 +13,7 @@ import platform
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -83,7 +84,7 @@ def _processor(system: str) -> str:
 
 def _memory_gb(system: str) -> float | None:
     try:
-        if system == "Windows":
+        if sys.platform == "win32":
             size = int(_cim("Win32_ComputerSystem", "TotalPhysicalMemory")[0])
         else:
             size = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")

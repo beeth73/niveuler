@@ -14,6 +14,7 @@ dist/
 !docs/**/*.png
 # small drawn frames the SSIM test compares against
 !tests/reference/*.png
+!tests/golden/*.png
 
 # test coverage data
 .coverage
