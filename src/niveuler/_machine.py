@@ -25,7 +25,8 @@ def _run(*cmd: str) -> str:
     if not exe:
         return ""
     try:
-        done = subprocess.run([exe, *cmd[1:]], capture_output=True, text=True, errors="replace", timeout=TIMEOUT_S)
+        done = subprocess.run([exe, *cmd[1:]], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              timeout=TIMEOUT_S)
     except (OSError, ValueError, subprocess.SubprocessError):
         return ""
     return done.stdout if done.returncode == 0 else ""

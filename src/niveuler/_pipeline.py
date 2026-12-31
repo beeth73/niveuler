@@ -495,3 +495,30 @@ def from_konte(csv_path: str | os.PathLike[str], size: tuple[int, int], fps: flo
             if _yes(r.get(flag, ""), f"cut {i} {flag}", False):
                 shots[-1][flag] = True
     return Timeline.load({"size": list(size), "fps": fps, "shots": shots})
+
+
+def dailies(files: Iterable[str | os.PathLike[str]], folder: str | os.PathLike[str], *,
+            size: tuple[int, int] = (1280, 720), overwrite: bool = False) -> Any:
+    """Dailies (0.1.5): one quick film per shooting day and scene, grouped by `dailies_plan` from the clips' names
+    and folders, each clip whole and in order, rendered as a draft into `folder` as "<day> <scene>.mp4". One plan;
+    nothing is rendered until it is applied."""
+    from pathlib import Path
+
+    from .plan import Plan
+    from .timeline import Timeline
+    d = dailies_plan(files)
+    if not d["dailies"]:
+        raise ValueError("no clips to make dailies from: give the paths of video files")
+    folder = Path(folder).expanduser()
+    steps: list[Any] = []
+    notes: list[str] = [f"left out, not video: {len(d['skipped'])} files"] if d["skipped"] else []
+    refusals: list[Any] = []
+    for g in d["dailies"]:
+        tl = Timeline(size=size)
+        for f in g["files"]:
+            tl.add(f)
+        p = tl.plan(folder / f"{g['name']}.mp4", overwrite=overwrite, draft=True)
+        steps += p.steps
+        refusals += p.refusals
+    return Plan(f"dailies: {len(d['dailies'])} films into {folder.name}", overwrite=overwrite, steps=steps,
+                notes=notes, refusals=refusals)

@@ -1768,6 +1768,43 @@ class Timeline(Result):
                     notes=[*main.notes, *[n for n in clean.notes if n not in main.notes]],
                     refusals=[*main.refusals, *clean.refusals])
 
+    def acts(self, boundaries, *, names=None, interval_after: int | None = None, interval_text: str = "Interval",
+             interval_seconds: float = 6.0, bows=None) -> Timeline:
+        """Acts, an interval and a curtain call on the cut (0.1.5): a chapter cue at each act's start (so the file
+        carries them as chapters), the interval as a title card after act `interval_after`, and a card for each
+        name in `bows` at the end. `boundaries`: the seconds each later act starts. See `nl.showreport.acts`."""
+        from . import showreport
+        d = showreport.acts(boundaries, names=names, duration=self.duration, interval_after=interval_after,
+                            interval_text=interval_text, interval_seconds=interval_seconds, bows=bows)
+        for c in d["chapters"]:
+            self.cue(**c)
+        iv = d["interval"]
+        if iv:
+            self.title(iv["text"], at=iv["at_s"], seconds=min(iv["seconds"], self.duration - iv["at_s"]))
+        for b in d["bows"]:
+            if b["after_s"] < self.duration - 0.2:
+                self.title(b["text"], at=b["after_s"], seconds=min(2.0, self.duration - b["after_s"]))
+        return self
+
+    def act_rhythm(self, boundaries=None):
+        """Rhythm act by act (0.1.5): shots, mean and median length, cuts a minute, and each act's median against
+        the film's, as a table. `boundaries` defaults to where the chapter cues fall."""
+        import pandas as pd
+
+        from . import _actrhythm, _cues
+        if boundaries is None:
+            boundaries = [t for t, _ in _cues.chapters(self) if t > 0.05]
+        return pd.DataFrame(_actrhythm.act_rhythm([s.seconds for s in self.shots], list(boundaries)))
+
+    def show_report(self, review=None, *, called=None, tolerance: float = 0.1):
+        """The review as a stage manager's show report against the cue sheet (0.1.5): each cue went, held, late or
+        missed. `review` is `tl.check(film)` of the rendered cut; `called`, the times cues were really called at a
+        live showing. See `nl.showreport.report`."""
+        from . import showreport
+        if review is None:
+            raise ValueError("render the cut and pass tl.check(film) as review: the report reads the finished film")
+        return showreport.report(review, self.cue_sheet(), called=called, tolerance=tolerance)
+
     def textless(self) -> Timeline:
         """The same cut with no titles and no captions: the textless version a distributor asks for beside the
         film, to put their own text on (0.1.5). Layers stay: they are picture."""

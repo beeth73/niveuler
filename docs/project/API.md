@@ -49,9 +49,9 @@ niveuler is at 0.1.4 (*Indo-Gothic*): an alpha. This page says which names are m
 | Consent *(new in 0.1.5)* | `nl.consent` (`Register`, `ConsentRefused`); `Timeline.consent`, asked by `Timeline.plan` | Provisional |
 | Anchored cues *(new in 0.1.5)* | `Timeline.cue`, `Timeline.cue_sheet`, `Timeline.calls` | Provisional |
 | Proposals *(new in 0.1.5)* | `Timeline.propose_transitions`, `Timeline.accept_transitions`, `Timeline.rhymes`, `Timeline.colour_story`, `Timeline.kuleshov` | Provisional |
-| Pipeline *(new in 0.1.5)* | `nl.select`, `nl.load_selects`, `nl.stringout`; `Timeline.notes_import`, `Timeline.address`, `Timeline.decline`, `Timeline.notes_table`, `Timeline.konte`, `Timeline.from_konte`, `Timeline.client_notes` | Provisional |
+| Pipeline *(new in 0.1.5)* | `nl.select`, `nl.load_selects`, `nl.stringout`, `nl.dailies`; `Timeline.notes_import`, `Timeline.address`, `Timeline.decline`, `Timeline.notes_table`, `Timeline.konte`, `Timeline.from_konte`, `Timeline.client_notes` | Provisional |
 | Performance *(new in 0.1.5)* | `nl.takes`; `Timeline.integrity`, `Timeline.renditions` (renditions are not flagged as repeats or jump cuts) | Provisional |
-| From #21 *(new in 0.1.5)* | `Timeline.vow`, `Timeline.vow_reasons`, `Timeline.drop_out`, `Timeline.drop_bar`, `Timeline.drone`, `Timeline.solo`, `Timeline.repeat_bar`, `Timeline.pada`, `Timeline.look_state`, `nl.answer`; `Timeline.snap("against")` | Provisional |
+| From #21 *(new in 0.1.5)* | `Timeline.vow`, `Timeline.vow_reasons`, `Timeline.drop_out`, `Timeline.drop_bar`, `Timeline.acts`, `Timeline.act_rhythm`, `Timeline.show_report`, `Timeline.drone`, `Timeline.solo`, `Timeline.repeat_bar`, `Timeline.pada`, `Timeline.look_state`, `nl.answer`; `Timeline.snap("against")` | Provisional |
 | Delivery *(new in 0.1.5)* | `Timeline.deliver`, `Timeline.textless`; `Timeline.stems_plan(mne=True)` | Provisional |
 | Masks *(new in 0.1.5)* | `nl.masks` (`shape`, `luma_key`, `colour_key`, `apply`, `multiplane`) | Provisional |
 | Vow *(new in 0.1.5)* | `nl.vow` (`Vow`, `VowCheck`) | Provisional |
