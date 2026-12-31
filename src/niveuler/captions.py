@@ -13,8 +13,11 @@ verses from taps. The words are always the ones you give; nothing here transcrib
 from __future__ import annotations
 
 import os
+import shutil
+import subprocess
+import time
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -201,6 +204,51 @@ def verses(lines: str | os.PathLike[str] | Iterable[str], taps: Iterable[float],
             raise ValueError(f"the last line starts at {times[-1]:g} s, so it cannot end at {last:g} s: pass a later end=")
         times.append(last)
     return pd.DataFrame({"start_s": times[:-1], "end_s": times[1:], "text": words})
+
+
+def tap(lines: str | os.PathLike[str] | Iterable[str], audio: str | os.PathLike[str] | None = None, *,
+        clock: Callable[[], float] = time.monotonic, ask: Callable[[str], str] = input,
+        say: Callable[[str], object] = print) -> list[float]:
+    """Time verses by hand in a terminal: each line is shown, and you press Enter as it begins; one more Enter ends
+    the last. Returns the seconds of each press from the start, for `verses`.
+
+    - `lines`: as `verses` takes them.
+    - `audio`: a sound file to play meanwhile, through ffplay (part of FFmpeg) when it is installed.
+
+        >>> taps = nl.captions.tap("ovi.txt", "ovi.wav")
+        >>> cues = nl.captions.verses("ovi.txt", taps)"""
+    if isinstance(lines, str | os.PathLike):
+        lines = Path(lines).expanduser().read_text(encoding="utf-8-sig").splitlines()
+    words = [str(ln).strip() for ln in lines if str(ln).strip()]
+    if not words:
+        raise ValueError("there are no verse lines: give a list of lines or a text file with one on each line")
+    player = None
+    if audio is not None:
+        path = Path(audio).expanduser()
+        if not path.is_file():
+            raise FileNotFoundError(f"{path}: no such sound file; check the path")
+    taps: list[float] = []
+    try:
+        ask(f"{len(words)} lines. Press Enter as each begins, and once more when the last ends. Enter to start. ")
+        if audio is not None:
+            ffplay = shutil.which("ffplay")
+            if ffplay:
+                player = subprocess.Popen([ffplay, "-nodisp", "-autoexit", "-loglevel", "error", str(path)],
+                                          stdin=subprocess.DEVNULL)
+            else:
+                say("ffplay was not found, so nothing plays: play the recording yourself, or install FFmpeg with ffplay")
+        start = clock()
+        for k, line in enumerate([*words, "(end of the last line)"], 1):
+            ask(f"{k if k <= len(words) else '-'}: {line} ")
+            at = round(clock() - start, 3)
+            taps.append(max(at, taps[-1] + 0.001) if taps else at)     # two presses at once stay in order
+    except (EOFError, KeyboardInterrupt):
+        raise ValueError(f"tapping stopped after {len(taps)} of {len(words) + 1} presses, and nothing was kept: run "
+                         f"tap again in a terminal where you can press Enter") from None
+    finally:
+        if player is not None:
+            player.terminate()
+    return taps
 
 
 # ------------------------------------------------------------ SCC (CEA-608)
