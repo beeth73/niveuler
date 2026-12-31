@@ -6,6 +6,8 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- Intensity curve over cuts, sound, silences and colour (#11), with its peak and flattest stretch (not yet in the
+  timeline).
 - `nl.archive.pitch(recording, "out.wav", expected=50, measured=51.2)` (#19): a plan that corrects a transfer's speed
   and pitch from a reference of known frequency (found by itself when not given), recorded as a restoration.
 - Match cuts by movement (#12): `tl.rhymes` also ranks shots that start moving the way the named shot is moving as
