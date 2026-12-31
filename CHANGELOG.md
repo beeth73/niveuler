@@ -6,6 +6,10 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- `tl.deliver(leader=True)` (#17): colour bars with a 1 kHz line-up tone (-18 dBFS unless told), a slate, black, the
+  film and black, joined by a stream copy so the film is encoded once; the tone is measured in the file and kept in
+  the QC sheet. Every value is a setting; no broadcaster's spec is claimed. The review notes an empty opening
+  (nothing happens in the first 3 s, measured), and `tl.manifest()` records the masks behind each cut-out (#18).
 - FFmpeg failures say what went wrong and how to fix it (a full disk, a missing or damaged source, a missing
   encoder or filter, no memory), then FFmpeg's own words; anything unknown points to `doctor` and the issue tracker.
 - Compositing passes (#18): `nl.masks.passes(plate, cutout, folder)` writes beauty, matte, shadow and composite PNGs.

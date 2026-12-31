@@ -84,7 +84,7 @@ def test_every_path_argument_of_every_tool_is_covered():
     """A new argument must be classed here: a path (and added to PATHS and tools.PATH_ARGS) or not."""
     not_paths = {"ids", "id", "kind", "path_contains", "taken_after", "taken_before", "limit", "language", "words",
                  "song", "song_start", "seconds", "snap", "dissolve", "titles", "preset", "recipe", "look",
-                 "letterbox", "size", "video", "audio", "quality", "narration", "timeline", "changes"}
+                 "letterbox", "size", "video", "audio", "quality", "narration", "timeline", "changes", "vow"}
     named = {a for t in tools.describe() for a in t["input_schema"]["properties"]}
     assert named - not_paths == tools.PATH_ARGS == {arg for _, arg, _, _ in PATHS}
 
