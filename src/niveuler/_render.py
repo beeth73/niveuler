@@ -541,7 +541,7 @@ def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
                         r = _ff.run(["ffmpeg", "-v", "error", "-nostdin", "-y", *pin, "-filter_complex", ";".join(pg),
                                      *settings, str(seg)], capture_output=True, text=True, timeout=time_limit(dur))
                         if r.returncode != 0:
-                            raise RuntimeError(f"FFmpeg could not render shots {a + 1} to {b}: {r.stderr.strip()[-400:]}")
+                            raise RuntimeError(_ff.explain(f"FFmpeg could not render shots {a + 1} to {b}", r.stderr, tail=400))
                         if use_cache:
                             seg = _shotcache.keep(seg, final)
                     except BaseException:
@@ -587,7 +587,7 @@ def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
                 raise
             if r.returncode != 0:
                 part.unlink(missing_ok=True)
-                raise RuntimeError(f"FFmpeg could not render the cut: {r.stderr.strip()[-500:]}")
+                raise RuntimeError(_ff.explain("FFmpeg could not render the cut", r.stderr, tail=500))
             if has_sound and codec != "pcm" and not draft:
                 try:
                     # a correction limits the same bus again, lower: nothing is read or placed twice (0.1.4)
@@ -754,7 +754,7 @@ def _hold_aac_peaks(tl, part: Path, wav: Path, *, venc_copy: list[str], remix=No
                     capture_output=True, text=True)
         if r.returncode != 0:
             fixed.unlink(missing_ok=True)
-            raise RuntimeError(f"FFmpeg could not lower the sound's peaks: {r.stderr.strip()[-300:]}")
+            raise RuntimeError(_ff.explain("FFmpeg could not lower the sound's peaks", r.stderr, tail=300))
         fixed.replace(part)
         tp = _aac_true_peak(part)
         tl.notes[:] = list(dict.fromkeys(tl.notes))      # a remix says its lead, narration and room notes again

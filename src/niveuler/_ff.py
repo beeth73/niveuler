@@ -281,3 +281,39 @@ def ebur128(log: str, *, silence_as_none: bool = True) -> dict:
         v = None if m is None or m.group(1) == "-inf" else float(m.group(1))
         out[label] = None if v is None or (silence_as_none and v <= -70) else v
     return out
+
+
+# what FFmpeg's error text means, and what the person can do about it (0.1.5): the first match wins
+_CAUSES = (
+    (("No space left on device",), "the disk is full", "free some space (or render to another disk) and run it again"),
+    (("Permission denied", "Operation not permitted"), "a file or folder cannot be written or read",
+     "check that the output folder is yours to write to and that no other program holds the file open"),
+    (("No such file or directory",), "a file it needs is missing",
+     "check that every source file is still where the cut says (a moved or renamed clip, an unplugged drive)"),
+    (("moov atom not found", "Invalid data found when processing input", "End of file"),
+     "a source file is damaged or not finished copying",
+     "copy the file again from the camera or card, or re-export it, then run again"),
+    (("Unknown encoder", "Encoder not found", "Unrecognized option"),
+     "this FFmpeg lacks an encoder or option the render needs",
+     "run `python -m niveuler doctor` to see what this FFmpeg can do, and install a full FFmpeg build (8 or later)"),
+    (("No such filter", "Filter not found"), "this FFmpeg lacks a filter the render needs",
+     "run `python -m niveuler doctor`, and install a full FFmpeg build (8 or later)"),
+    (("Decoder (codec",), "this FFmpeg cannot read one of the source formats",
+     "convert that clip to H.264 or ProRes first, or install a full FFmpeg build"),
+    (("Cannot allocate memory", "out of memory"), "the computer ran out of memory",
+     "close other programs, or render a draft (draft=True) or a shorter stretch first"),
+)
+
+
+def explain(what: str, stderr: str | None, *, tail: int = 300) -> str:
+    """An FFmpeg failure as a person can act on it: what failed, the likely cause and the fix, then FFmpeg's own
+    last words for anyone reporting it. Unknown failures point to `doctor` and the issue tracker."""
+    err = (stderr or "").strip()
+    for needles, cause, fix in _CAUSES:
+        if any(n in err for n in needles):
+            head = f"{what}: {cause}. Fix: {fix}."
+            break
+    else:
+        head = (f"{what}. Fix: run `python -m niveuler doctor`; if it finds everything, please report this at "
+                "https://github.com/beeth73/niveuler/issues with the message below.")
+    return head + (f"\nFFmpeg said: {err[-tail:]}" if err else "")

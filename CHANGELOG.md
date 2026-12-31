@@ -6,6 +6,8 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- FFmpeg failures say what went wrong and how to fix it (a full disk, a missing or damaged source, a missing
+  encoder or filter, no memory), then FFmpeg's own words; anything unknown points to `doctor` and the issue tracker.
 - Wired into the timeline (#14, #11, #17): `tl.acts(boundaries, interval_after=, bows=)` places chapter cues, the
   interval card and curtain-call cards; `tl.act_rhythm()` gives rhythm act by act from the chapter cues;
   `tl.show_report(tl.check(film))` reads the finished film as a show report; `nl.dailies(files, folder)` renders one

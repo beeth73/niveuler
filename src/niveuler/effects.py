@@ -394,7 +394,7 @@ def overlay_plan(source, layer: Layer, output, *, at_s: float = 0.0, opacity: fl
         r = _ff.run(cmd + [str(tmp)], capture_output=True, text=True)
         if r.returncode != 0:
             tmp.unlink(missing_ok=True)
-            raise RuntimeError(f"FFmpeg could not lay the effect: {r.stderr.strip()[-400:]}")
+            raise RuntimeError(_ff.explain("FFmpeg could not lay the effect", r.stderr, tail=400))
         tmp.replace(out)
         plan.check = check_overlay(src if not still_in else base, out, 0.0 if still_out else at_s, layer.seconds,
                                    still=still_in)
