@@ -54,7 +54,7 @@ from . import (
 )
 from . import look as _look_module
 from . import theme as _theme_module
-from ._performance import takes
+from ._performance import align_nights, selftape, takes, weave
 from ._pipeline import load_selects, select, stringout
 from ._sync import answer, multicam, sync
 from ._vow import vow
@@ -79,4 +79,4 @@ def help(topic=None, *, open: bool = False):  # noqa: A001 - nl.help, as the roa
     from ._help import text
     return text(topic)
 
-__all__ = ["help", "scan", "sync", "multicam", "answer", "select", "load_selects", "stringout", "takes", "look", "strip", "Manifest", "title", "subtitle", "light", "example", "set_theme", "recipes", "size", "sizes", "exports", "theme", "Theme", "examples", "quick", "Timeline", "timeline", "terminal", "plan", "tools", "integrations", "speech", "audio", "sound", "sfx", "effects", "fonts", "layouts", "scene", "spatial", "dsp", "grade", "text", "models", "mcp", "config", "catalog", "picture", "critique", "manifest", "scoring", "notes", "timecode", "__version__", "archive", "captions", "consent", "masks", "vow", "showreport"]
+__all__ = ["help", "scan", "sync", "multicam", "answer", "select", "load_selects", "stringout", "takes", "look", "strip", "Manifest", "title", "subtitle", "light", "example", "set_theme", "recipes", "size", "sizes", "exports", "theme", "Theme", "examples", "quick", "Timeline", "timeline", "terminal", "plan", "tools", "integrations", "speech", "audio", "sound", "sfx", "effects", "fonts", "layouts", "scene", "spatial", "dsp", "grade", "text", "models", "mcp", "config", "catalog", "picture", "critique", "manifest", "scoring", "notes", "timecode", "__version__", "archive", "captions", "consent", "masks", "vow", "showreport", "align_nights", "weave", "selftape"]

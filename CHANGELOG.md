@@ -6,6 +6,9 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- Two nights of one piece (#16): `nl.align_nights(a, b)` lines them up by their sound, and `nl.weave(...)` picks for
+  each section the night whose level holds steadier. `nl.selftape(file, max_seconds=90)` reports length, picture,
+  sound level, slate and framing.
 - Rhythm per act (#11): shot-length figures for each act from the shot lengths and act starts (not yet in the
   review).
 - CI: the Blender tests also run weekly, in their own workflow with the same pinned version and checksum check (#22).

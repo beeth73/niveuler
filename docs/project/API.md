@@ -58,6 +58,7 @@ niveuler is at 0.1.4 (*Indo-Gothic*): an alpha. This page says which names are m
 | Photographs by year, openers *(new in 0.1.5)* | `nl.archive.by_year`, `nl.archive.table`; `openers` (in `niveuler._pipeline` until the public names are added) | Provisional |
 | Kuleshov, hardware encoders *(new in 0.1.5)* | `kuleshov` (in `niveuler._proposals` until the public name is added), `integrations.parse_hardware_encoders` | Provisional |
 | Show report, acts *(new in 0.1.5)* | `nl.showreport` (`report`, `acts`, `ShowReport`) | Provisional |
+| Two nights, self-tapes *(new in 0.1.5)* | `nl.align_nights`, `nl.weave`, `nl.selftape` | Provisional |
 | Command line | `niveuler cut`, `doctor`, `tools`, `mcp`, `protected`, `fonts`, `exports`, `help` | Provisional |
 
 ### What "experimental" means for models and connectors
