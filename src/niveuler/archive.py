@@ -19,14 +19,19 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+import numpy.typing as npt
 import pandas as pd
 from PIL import Image, ImageOps
 
 from . import _color, _decode, _probe, text
 from .catalog import sha256
+from .plan import Plan, Step
 from .result import Result
 
 FIELD = 200        # characters in one field of a label or one line of a record
+TONE_SR = 8000     # the rate a reference tone is looked for at
+TONE_WINDOW = 65536  # samples in each window of the search: bins 0.12 Hz apart
 
 
 def _words(name: str, value: object) -> str:
@@ -177,3 +182,93 @@ def label(title: str, photo: str | os.PathLike[str] | None = None, *, date: str 
         out.paste(b, (margin - int(size * 0.25), y), b)        # less render's own padding: one left edge
         y += b.height + gap
     return out
+
+
+# ------------------------------------------------------------ speed and pitch of a transfer
+
+def find_tone(sound: npt.NDArray[Any], sr: int, expected: float, *, within: float = 0.1) -> float:
+    """The frequency of the strongest steady tone within `within` (a share) of `expected`, in Hz. Raises when nothing
+    there stands clearly above its surroundings."""
+    x = np.asarray(sound, float)
+    x = x.mean(axis=1) if x.ndim == 2 else x
+    if len(x) < sr:
+        raise ValueError("finding a tone needs at least a second of sound")
+    size = min(TONE_WINDOW, len(x))
+    window = np.hanning(size)
+    spectra = [np.abs(np.fft.rfft(x[at:at + size] * window, TONE_WINDOW)) ** 2
+               for at in range(0, len(x) - size + 1, size // 2)]
+    power = np.mean(spectra, axis=0)
+    step = sr / TONE_WINDOW
+    lo, hi = int(expected * (1 - within) / step), int(np.ceil(expected * (1 + within) / step))
+    lo, hi = max(1, lo), min(len(power) - 2, hi)
+    if hi <= lo:
+        raise ValueError(f"{expected:g} Hz is out of the range this can look in (up to {sr / 2:g} Hz)")
+    k = lo + int(np.argmax(power[lo:hi + 1]))
+    if k in (lo, hi) or power[k] <= 30 * float(np.median(power[lo:hi + 1])) + 1e-20:
+        raise ValueError(f"no clear tone within {within:.0%} of {expected:g} Hz: give measured=, or start= and "
+                         f"seconds= of a stretch where the reference sounds alone")
+    a, b, c = np.log(power[k - 1:k + 2] + 1e-30)
+    shift = float(0.5 * (a - c) / (a - 2 * b + c))
+    return float((k + shift) * step)
+
+
+def pitch(recording: str | os.PathLike[str], output: str | os.PathLike[str], *, expected: float,
+          measured: float | None = None, start: float = 0.0, seconds: float = 60.0,
+          overwrite: bool = False) -> Plan:
+    """A plan that corrects a transfer's speed, and with it its pitch, from a reference of known frequency: a tape or
+    disc played a little fast is slowed by the same amount, so both come back together.
+
+    - `expected`: what the reference should be in Hz: a tuning fork or announced pitch, or the mains hum (50 or 60).
+    - `measured`: what it is in this transfer. Left out, the strongest steady tone near `expected` (within 10%) is
+      looked for in `seconds` of sound from `start`; in music, pick a stretch where only the reference sounds.
+    - `output`: a .wav or .flac file. The original is only read.
+
+    After `apply()`, `plan.check` is the restoration record to add to a manifest. A wrong reference gives a wrong
+    speed: listen to the result against something you trust.
+
+        >>> done = nl.archive.pitch("reel.wav", "reel-corrected.wav", expected=50, measured=51.2).apply()
+        >>> manifest.add_restoration(done.check)"""
+    from . import _ff, _probe, audio
+    from .plan import check_write
+    src, out = Path(recording).expanduser(), Path(output).expanduser()
+    if not src.is_file():
+        raise FileNotFoundError(f"{src}: no such recording")
+    if out.suffix.lower() not in (".wav", ".flac"):
+        raise ValueError("a corrected transfer is written as .wav or .flac, so nothing more is lost")
+    if not 20 <= expected <= 3900:
+        raise ValueError("expected is a frequency from 20 to 3900 Hz")
+    if measured is None:
+        heard = audio.read(src, sr=TONE_SR, channels=1, start=start, dur=seconds)
+        measured = find_tone(heard, TONE_SR, expected)
+    if not measured > 0 or not 0.5 <= expected / measured <= 2.0:
+        raise ValueError(f"a correction from {measured:g} Hz to {expected:g} Hz is more than twice or less than half: "
+                         f"check the two numbers")
+    factor = expected / measured
+    fields = _probe.av_fields(src)
+    rate = int(fields["sample_rate"] or 0)
+    if not rate:
+        raise ValueError(f"{src.name} has no sound")
+    done = (f"speed and pitch corrected by {factor:.5f}: a reference of {expected:g} Hz was measured at "
+            f"{measured:.2f} Hz")
+    plan = Plan(f"correct the speed of {src.name}", overwrite=overwrite)
+
+    def run() -> None:
+        target = check_write(out, overwrite=overwrite)
+        tmp = target.with_name(f".{target.stem}.{os.getpid()}.part{target.suffix}")
+        codec = ["-c:a", "pcm_s24le"] if target.suffix.lower() == ".wav" else ["-c:a", "flac"]
+        try:
+            r = _ff.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", str(src), "-map", "0:a:0", "-af",
+                         f"asetrate={round(rate * factor)},aresample={rate}:resampler=swr:filter_size=64", *codec,
+                         str(tmp)], capture_output=True, text=True)
+            if r.returncode != 0:
+                raise RuntimeError(f"FFmpeg could not correct the speed: {r.stderr.strip()[-300:]}")
+            tmp.replace(target)
+        finally:
+            tmp.unlink(missing_ok=True)
+        plan.check = restoration(src, target, done)
+
+    length = float(fields["dur_s"] or 0) / factor
+    plan.steps.append(Step(done, [str(out)], est_bytes=int(length * rate * 3 * int(fields["channels"] or 2)),
+                           est_seconds=max(1.0, length / 50), run=run))
+    plan.notes.append(f"{'longer' if factor < 1 else 'shorter'} by {abs(1 / factor - 1):.2%} than the transfer")
+    return plan

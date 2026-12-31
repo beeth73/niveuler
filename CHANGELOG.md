@@ -8,6 +8,23 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 - FFmpeg failures say what went wrong and how to fix it (a full disk, a missing or damaged source, a missing
   encoder or filter, no memory), then FFmpeg's own words; anything unknown points to `doctor` and the issue tracker.
+- `nl.captions.place(table, faces)` or `(table, film=...)` (#15): each verse or caption at the bottom, or at the top
+  when a face is there.
+- Lines never break inside a letter with its marks or a Devanagari conjunct, and `nl.captions.weight_match(a, b)`
+  checks that two fonts look about as heavy (#8).
+- Grade arc (#12): per-shot warmth and strength along "rise", "fall", "peak", "valley" or your own levels (not yet
+  applied by the grade).
+- Intensity curve over cuts, sound, silences and colour (#11), with its peak and flattest stretch (not yet in the
+  timeline).
+- `nl.archive.pitch(recording, "out.wav", expected=50, measured=51.2)` (#19): a plan that corrects a transfer's speed
+  and pitch from a reference of known frequency (found by itself when not given), recorded as a restoration.
+- Match cuts by movement (#12): `tl.rhymes` also ranks shots that start moving the way the named shot is moving as
+  it ends (optical flow with OpenCV, frame differences without).
+- Multicam by content (#7): `nl.multicam(..., by="sound")` gives the picture to the angle that is sounding, so an
+  accompanist's solo gets their angle; "interval" (in turn) stays the default and the fallback.
+- Two nights of one piece (#16): `nl.align_nights(a, b)` lines them up by their sound, and `nl.weave(...)` picks for
+  each section the night whose level holds steadier. `nl.selftape(file, max_seconds=90)` reports length, picture,
+  sound level, slate and framing.
 - Wired into the timeline (#14, #11, #17): `tl.acts(boundaries, interval_after=, bows=)` places chapter cues, the
   interval card and curtain-call cards; `tl.act_rhythm()` gives rhythm act by act from the chapter cues;
   `tl.show_report(tl.check(film))` reads the finished film as a show report; `nl.dailies(files, folder)` renders one

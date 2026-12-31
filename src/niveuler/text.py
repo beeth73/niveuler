@@ -33,6 +33,8 @@ from . import _color, _ff, cache, config, fonts
 
 if TYPE_CHECKING:
     import pandas as pd
+
+from ._graphemes import clusters
 from .plan import Plan, Step
 from .theme import get, pick
 
@@ -165,7 +167,7 @@ def _measure(text: str, size: int, bold: bool, language: str | None, font) -> fl
 
 def wrap(text: str, width_px: int, *, size: int, bold: bool = False, language: str | None = None, font=None) -> list[str]:
     """Break text into lines no wider than width_px. Words break at spaces; Chinese, Japanese and
-    Thai, which do not use spaces, may break between characters."""
+    Thai, which do not use spaces, may break between characters, never inside a letter with its marks or a conjunct."""
     lines: list[str] = []
     for para in text.split("\n"):
         words = para.split(" ")
@@ -178,12 +180,12 @@ def wrap(text: str, width_px: int, *, size: int, bold: bool = False, language: s
                 lines.append(cur)
                 cur = w
             # a single word or a spaceless CJK/Thai run wider than the line: break between characters
-            while _measure(cur, size, bold, language, font) > width_px and len(cur) > 1:
-                cut = len(cur)
-                while cut > 1 and _measure(cur[:cut], size, bold, language, font) > width_px:
+            while _measure(cur, size, bold, language, font) > width_px and len(parts := clusters(cur)) > 1:
+                cut = len(parts)
+                while cut > 1 and _measure("".join(parts[:cut]), size, bold, language, font) > width_px:
                     cut -= 1
-                lines.append(cur[:cut])
-                cur = cur[cut:]
+                lines.append("".join(parts[:cut]))
+                cur = "".join(parts[cut:])
         lines.append(cur)
     return lines
 

@@ -18,6 +18,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import numpy as np
 import pandas as pd
 
 from . import _probe, text
@@ -374,3 +375,98 @@ def scc(subtitles: Any, path: str | os.PathLike[str], *, overwrite: bool = False
     out = check_write(out, overwrite=overwrite)
     config.write_text_atomic(out, body)
     return SccFile(str(out), len(cues), notes)
+
+
+# ------------------------------------------------------------ two scripts of one weight
+
+def _stem(ink: Any) -> float:
+    """The usual width of an upright stroke, over the height of the inked picture: the median run of ink along the
+    rows of the middle half."""
+    rows = np.flatnonzero(ink.any(axis=1))
+    if not rows.size:
+        raise ValueError("the sample drew nothing: pass a sample in letters the font has")
+    height = int(rows[-1] - rows[0] + 1)
+    runs: list[int] = []
+    for row in ink[rows[0] + height // 4: rows[0] + 3 * height // 4 + 1]:
+        edges = np.flatnonzero(np.diff(np.concatenate([[0], row.astype(np.int8), [0]])))
+        runs += [int(b - a) for a, b in zip(edges[::2], edges[1::2])]
+    if not runs:
+        raise ValueError("no upright strokes found: pass a sample with letters that have them")
+    return float(np.median(runs)) / height
+
+
+def weight_match(first: Any, second: Any, *, first_sample: str = "nhlimu", second_sample: str = "कमलपन",
+                 tolerance: float = 0.25) -> dict[str, Any]:
+    """Whether two fonts look about as heavy, for two scripts on one screen: each sample is drawn and the width of
+    its upright strokes measured against its height.
+
+    - `first`, `second`: a font file, or a loaded Pillow font.
+    - `tolerance`: how far the ratio may be from 1.
+
+    Returns {"first", "second" (stroke over height), "ratio" (second over first), "matched", "advice"}. It is a rough
+    measure of weight, not of size or style: look at the two together.
+
+        >>> nl.captions.weight_match("NotoSans-Regular.ttf", "NotoSansDevanagari-Regular.ttf")"""
+    from PIL import Image, ImageDraw, ImageFont
+    stems = []
+    for font, sample in ((first, first_sample), (second, second_sample)):
+        if isinstance(font, str | os.PathLike):
+            path = Path(font).expanduser()
+            if not path.is_file():
+                raise FileNotFoundError(f"{path}: no such font file; pass the path of a .ttf or .otf")
+            font = ImageFont.truetype(str(path), 200)
+        left, top, right, bottom = font.getbbox(sample)
+        picture = Image.new("L", (int(right - left) + 40, int(bottom - top) + 40), 0)
+        ImageDraw.Draw(picture).text((20 - left, 20 - top), sample, font=font, fill=255)
+        stems.append(_stem(np.asarray(picture) > 127))
+    ratio = stems[1] / stems[0]
+    matched = abs(ratio - 1) <= tolerance
+    advice = "" if matched else ("choose a " + ("lighter" if ratio > 1 else "heavier") + " weight of the second font, "
+                                 "or a " + ("heavier" if ratio > 1 else "lighter") + " one of the first")
+    return {"first": round(stems[0], 4), "second": round(stems[1], 4), "ratio": round(ratio, 3), "matched": matched,
+            "advice": advice}
+
+
+# ------------------------------------------------------------ verses off the faces
+
+def place(table: pd.DataFrame, faces: list[list[tuple[float, float, float, float]]] | None = None, *,
+          film: str | os.PathLike[str] | None = None, band: float = 0.25) -> pd.DataFrame:
+    """A copy of a caption or verse table with `position` "bottom" or "top" for each row, keeping words off faces.
+
+    - `faces`: for each row, the face boxes as shares of the frame (x, y, width, height).
+    - `film`: instead of `faces`, the film the rows belong to: a frame at each row's middle is searched with the
+      optional face detector.
+    - `band`: the share of the frame's height the words take.
+
+    Bottom unless a face is there and the top covers less of one. Where faces fill both, the less covered wins.
+
+        >>> verses = nl.captions.place(nl.captions.verses(lines, taps), film="poem.mp4")"""
+    if not 0 < band <= 0.5:
+        raise ValueError(f"band is {band!r}: give a share of the height, more than 0 and at most 0.5")
+    if faces is None:
+        if film is None:
+            raise ValueError("nothing says where the faces are: pass faces= (a list per row) or film=")
+        faces = _faces_at(film, [(float(a) + float(b)) / 2 for a, b in zip(table.start_s, table.end_s)])
+    if len(faces) != len(table):
+        raise ValueError(f"{len(faces)} lists of faces for {len(table)} rows: give one list per row, empty for none")
+
+    def covered(boxes: list[tuple[float, float, float, float]], top: float, bottom: float) -> float:
+        return sum(w * max(0.0, min(y + h, bottom) - max(y, top)) for _, y, w, h in boxes)
+
+    out = table.copy()
+    out["position"] = ["top" if covered(f, 0.0, band) < covered(f, 1 - band, 1.0) else "bottom" for f in faces]
+    return out
+
+
+def _faces_at(film: str | os.PathLike[str], times: list[float]) -> list[list[tuple[float, float, float, float]]]:
+    from . import scoring
+    from ._performance import _faces_in
+    from .effects import _video_info
+    path = Path(film).expanduser()
+    if not path.is_file():
+        raise FileNotFoundError(f"{path}: no such film; pass the path of the video the captions belong to")
+    usable, why = scoring.faces_status()
+    if not usable:
+        raise RuntimeError(f"faces cannot be found here: {why}. Or pass faces= yourself")
+    info = _video_info(path)
+    return _faces_in(path, info["dur"], info["w"], info["h"], times)

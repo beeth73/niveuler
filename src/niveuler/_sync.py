@@ -9,8 +9,9 @@ long take costs little), and the offset is where the envelopes' normalised cross
 not stand well clear of the rest is not a match, and is reported as unmatched rather than guessed.
 
 Multicam: angles synced to the first, cut over one continuous sound (the first angle's, or a separate recording)
-that is never edited. Not yet: choosing angles by what is in them; keeping accompanists in frame by detection (for
-now the angles are shown whole, fit="contain", so nobody is cropped out)."""
+that is never edited. Angles change in turn, or, with by="sound", to whoever is sounding, so an accompanist's solo gets
+their angle. Not yet: judging by the picture, or keeping accompanists in frame by detection (for now the angles are
+shown whole, fit="contain", so nobody is cropped out)."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -21,6 +22,7 @@ ENV_RATE = 100           # envelope samples a second: offsets to 10 ms
 READ_SR = 8000
 MAX_SYNC_S = 3 * 3600.0  # longest recording read for syncing
 MIN_CONFIDENCE = 0.35    # how far the best peak must stand above the rest (0 none, 1 alone)
+AHEAD = 1.15             # how far another angle must sound ahead of the one shown to take the picture
 
 
 def _envelope(path, seconds: float | None = None) -> np.ndarray:
@@ -83,12 +85,59 @@ def sync(video_folder, audio_folder):
     return df
 
 
-def multicam(angles, *, sound=None, every: float = 4.0, size=(1920, 1080), fps: float = 25.0):
+def _activity(e: np.ndarray) -> np.ndarray:
+    """How much is going on in one angle's sound, against its own usual level (so a near microphone does not win by
+    being near): loudness over its own loud level (the 90th percentile, so the one who plays most is not marked
+    down for it), plus how sharply it rises (onsets), each smoothed over a second."""
+    usual = float(np.percentile(e, 90)) + 1e-6
+    box = np.ones(ENV_RATE) / ENV_RATE
+    level = np.convolve(e / usual, box, mode="same")
+    rise = np.convolve(np.maximum(np.diff(e, prepend=e[:1]), 0) / usual, box, mode="same")
+    return level + 2 * rise
+
+
+def _choose(scores: np.ndarray, shortest: int) -> list[tuple[int, int, int]]:
+    """(angle, first step, end step) from each angle's activity (angles x steps): the picture stays until another
+    angle is clearly ahead over the next `shortest` steps, and no shot is shorter than that."""
+    n = scores.shape[1]
+    total = np.concatenate([np.zeros((len(scores), 1)), np.cumsum(scores, axis=1)], axis=1)
+
+    def ahead(i: int) -> np.ndarray:
+        j = min(n, i + shortest)
+        return (total[:, j] - total[:, i]) / (j - i)
+
+    shots: list[tuple[int, int, int]] = []
+    start, shown = 0, int(np.argmax(ahead(0)))
+    i = shortest
+    while i <= n - shortest:
+        now = ahead(i)
+        best = int(np.argmax(now))
+        if best != shown and now[best] > now[shown] * AHEAD:
+            shots.append((shown, start, i))
+            start, shown = i, best
+            i += shortest
+        else:
+            i += ENV_RATE // 4
+    shots.append((shown, start, n))
+    return shots
+
+
+def multicam(angles, *, sound=None, every: float = 4.0, by: str = "interval", size=(1920, 1080), fps: float = 25.0):
     """A cut over one continuous sound from several angles of the same moment: each angle synced to the first by
     its sound, then the picture changes angle every `every` seconds, in turn, while the sound (the first angle's,
-    or `sound`, a separate recording) runs unedited underneath. Angles are shown whole, never cropped."""
+    or `sound`, a separate recording) runs unedited underneath. Angles are shown whole, never cropped.
+
+    - `by`: "interval" (in turn) or "sound": the picture goes to the angle whose own microphone has most going on
+      against its own loud level, and `every` is then the shortest shot. It hears, it does not see: it works when each
+      angle's microphone is nearer its own player. When no angle ever stands out, the angles change in turn.
+
+        >>> nl.multicam(["singer.mp4", "tabla.mp4"], sound="desk.wav", by="sound", every=3.0)"""
     from .effects import _video_info
     from .timeline import Timeline
+    if by not in ("interval", "sound"):
+        raise ValueError(f'by is "interval" or "sound", not {by!r}')
+    if not every > 0:
+        raise ValueError("every is more than 0 seconds")
     paths = [Path(a).expanduser() for a in angles]
     if len(paths) < 2:
         raise ValueError("multicam needs two angles or more")
@@ -105,17 +154,36 @@ def multicam(angles, *, sound=None, every: float = 4.0, size=(1920, 1080), fps: 
     t0, t1 = max(starts), min(ends)                       # the span every angle covers
     if t1 - t0 < every:
         raise ValueError(f"the angles overlap for only {max(0.0, t1 - t0):.1f} s")
+    plan: list[tuple[int, float, float]] = []             # (angle, from, seconds) on the reference's clock
+    said = "in turn"
+    if by == "sound":
+        from . import audio
+        heard = []
+        for s, p in zip(starts, paths):
+            x = audio.read(p, sr=READ_SR, channels=1, start=t0 - s, dur=t1 - t0)[:, 0]
+            step = READ_SR // ENV_RATE
+            x = x[: len(x) // step * step].reshape(-1, step)
+            heard.append(_activity(np.sqrt((x ** 2).mean(1))))
+        n_steps = min(len(a) for a in heard)
+        chosen = _choose(np.stack([a[:n_steps] for a in heard]), max(1, int(every * ENV_RATE)))
+        if len(chosen) > 1:
+            plan = [(a, t0 + i / ENV_RATE, (j - i) / ENV_RATE) for a, i, j in chosen]
+            said = "each to whoever is sounding"
+        else:
+            said = "in turn: no angle stood out by its sound"
+    if not plan:
+        t, k = t0, 0
+        while t < t1 - 0.5:
+            n = min(every, t1 - t)
+            plan.append((k % len(paths), t, n))
+            t += n
+            k += 1
     tl = Timeline(size=size, fps=fps)
-    t, k = t0, 0
-    while t < t1 - 0.5:
-        n = min(every, t1 - t)
-        p = paths[k % len(paths)]
-        tl.add(str(p), start=round(t - starts[k % len(paths)], 3), seconds=round(n, 3), sound=False)
-        t += n
-        k += 1
+    for a, t, n in plan:
+        tl.add(str(paths[a]), start=round(t - starts[a], 3), seconds=round(n, 3), sound=False)
     tl.song(str(ref), start=round(t0, 3))
     tl._note(f"multicam: {len(paths)} angles synced to {ref.name} by sound (offsets "
-             f"{', '.join(f'{s:+.2f} s' for s in starts)}); render with theme fit=\"contain\" to keep every "
+             f"{', '.join(f'{s:+.2f} s' for s in starts)}), {said}; render with theme fit=\"contain\" to keep every "
              f"angle whole, nobody cropped out")
     return tl
 

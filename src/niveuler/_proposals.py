@@ -6,7 +6,8 @@
 """Proposals (0.1.5, #12): niveuler suggests, with a reason, and nothing changes until you accept.
 
 Transitions for each cut, shots that rhyme with one you name, and the film's colour story. Each reads one small
-frame from the middle of each shot, as filmed: before the grade, the framing and any layers.
+frame from the middle of each shot, as filmed: before the grade, the framing and any layers. Rhymes also read a few
+frames at a clip's end or start, to compare which way things move across the cut.
 """
 from __future__ import annotations
 
@@ -31,6 +32,9 @@ GAP_S = 30.0          # one clip taken up this much later: time has passed
 HOURS_S = 3600.0      # two files taken this far apart: time has passed
 ALIKE = 0.5           # share of colour in common at which two shots may be one place
 BREAKS = 15.0         # Lab distance from the film's median colour at which a shot breaks the palette
+FW, FH = 128, 72      # the frames movement is read from
+SPAN_S = 0.3          # how much of a clip's end or start is read for movement
+MOVES_ALIKE = 0.7     # cosine of two directions at which a movement carries across a cut
 
 
 def _frame(shot: Shot) -> Array:
@@ -89,6 +93,69 @@ def _apart(a: Shot, b: Shot) -> float | None:
     if x is None or y is None or (x.tzinfo is None) != (y.tzinfo is None):
         return None
     return float(abs((y - x).total_seconds()))
+
+
+def _shift(a: Array, b: Array) -> tuple[float, float]:
+    """How far the whole picture moved from `a` to `b` in pixels (x, y), by phase correlation: a pan."""
+    f = np.fft.rfft2(b - b.mean()) * np.conj(np.fft.rfft2(a - a.mean()))
+    c = np.fft.irfft2(f / np.maximum(np.abs(f), 1e-9), s=a.shape)
+    y, x = np.unravel_index(int(np.argmax(c)), c.shape)
+    if c[y, x] < 0.15:                                    # no one shift explains the two frames
+        return 0.0, 0.0
+    h, w = a.shape
+    return float(x - w if x > w // 2 else x), float(y - h if y > h // 2 else y)
+
+
+def _direction(frames: list[Array], cv: Any = None) -> tuple[float, float] | None:
+    """The mean direction of movement over grey frames (0 to 1), as a unit vector (x right, y down), or None when
+    nothing clearly moves. With OpenCV (`cv`) it is the optical flow weighted by its strength; without, the
+    picture's shift, else where the changing part of the picture travels."""
+    total = np.zeros(2)
+    if cv is not None:
+        for a, b in zip(frames, frames[1:]):
+            flow = cv.calcOpticalFlowFarneback((a * 255).astype(np.uint8), (b * 255).astype(np.uint8), None,
+                                               0.5, 3, 15, 3, 5, 1.2, 0)
+            strength = np.linalg.norm(flow, axis=2)
+            if float(strength.max()) >= 0.5:
+                total += (flow * strength[..., None]).sum(axis=(0, 1)) / strength.sum()
+    else:
+        for a, b in zip(frames, frames[1:]):
+            total += _shift(a, b)
+        if np.linalg.norm(total) < 1.0:
+            centres = []
+            for a, b in zip(frames, frames[1:]):
+                d = np.abs(b - a)
+                d[d < 0.04] = 0
+                if np.count_nonzero(d) >= 12:
+                    ys, xs = np.indices(d.shape)
+                    centres.append(np.array([(xs * d).sum(), (ys * d).sum()]) / d.sum())
+            total = centres[-1] - centres[0] if len(centres) > 1 else np.zeros(2)
+    n = float(np.linalg.norm(total))
+    return (float(total[0] / n), float(total[1] / n)) if n >= 1.0 else None
+
+
+def _movement(shot: Shot, *, end: bool) -> tuple[float, float] | None:
+    """Which way things move at the end of a shot, or at its start, as filmed; None for a still or a freeze."""
+    if shot.still or getattr(shot, "freeze", False):
+        return None
+    from .effects import _frame_at
+    speed = getattr(shot, "speed", 1.0)
+    length = shot.seconds * speed
+    span = min(SPAN_S, length * 0.9)
+    first = shot.start + (max(0.0, length - span - 0.05) if end else 0.0)
+    cv: Any = None
+    try:
+        import cv2
+        cv = cv2
+    except ImportError:
+        pass
+    backwards = bool(getattr(shot, "reverse", False))      # played backwards: its end is the source's start
+    first = shot.start + (max(0.0, length - span - 0.05) if end != backwards else 0.0)
+    grey = np.array([0.299, 0.587, 0.114])
+    frames = [np.asarray(_frame_at(Path(shot.source), first + span * k / 3, FW, FH) @ grey) for k in range(4)]
+    if backwards:
+        frames.reverse()
+    return _direction(frames, cv)
 
 
 class TransitionProposals(Result):
@@ -157,8 +224,8 @@ def accept_transitions(tl: Timeline, proposals: TransitionProposals, cuts: Itera
 
 
 class Rhymes(Result):
-    """Shots that rhyme with one shot, best first. `matches`: dicts of shot, colour and edges (0 to 1) and `by`,
-    whichever of the two is stronger."""
+    """Shots that rhyme with one shot, best first. `matches`: dicts of shot, colour and edges (0 to 1), motion (0 to
+    1, or None when either does not clearly move) and `by`, whichever is strongest."""
 
     kind = "rhymes"
 
@@ -169,28 +236,38 @@ class Rhymes(Result):
         return {"shot": self.shot, "matches": [dict(m) for m in self.matches]}
 
     def __str__(self) -> str:
-        rows = [f"  shot {m['shot']}: {m['by']} (colour {m['colour']:.2f}, edges {m['edges']:.2f})"
-                for m in self.matches]
+        rows = [f"  shot {m['shot']}: {m['by']} (colour {m['colour']:.2f}, edges {m['edges']:.2f}"
+                + (f", movement {m['motion']:.2f}" if m.get("motion") is not None else "") + ")" for m in self.matches]
         return "\n".join([f"shots that rhyme with shot {self.shot}", *rows])
 
 
 def rhymes(tl: Timeline, shot: int, n: int = 5) -> Rhymes:
-    """Candidates for a match cut with `shot` (1 is the first): other files' shots that share a colour mass or
-    have edges in the same places. It compares still frames, so it cannot see a shared movement."""
+    """Candidates for a match cut with `shot` (1 is the first): other files' shots that share a colour mass, have
+    edges in the same places, or start moving the way `shot` is moving as it ends. Colour and edges compare one still
+    frame each; movement is the mean direction only, not what moves."""
     if not isinstance(shot, int) or not 1 <= shot <= len(tl.shots):
         raise ValueError(f"there is no shot {shot}: shots are 1 to {len(tl.shots)}")
     mine = tl.shots[shot - 1]
     a = _frame(mine)
     colours, layout = _colours(a), _layout(a)
-    found = []
+    leaving = _movement(mine, end=True)
+    found: list[dict[str, Any]] = []
     for i, s in enumerate(tl.shots, 1):
         if s.source == mine.source:
             continue
         b = _frame(s)
         c = float(np.minimum(colours, _colours(b)).sum())
         e = float(layout @ _layout(b))
-        found.append({"shot": i, "colour": round(c, 3), "edges": round(e, 3), "by": "colour" if c >= e else "edges",
-                      "best": max(c, e)})
+        entering = _movement(s, end=False) if leaving is not None else None
+        move = None
+        if leaving is not None and entering is not None:
+            move = round(max(0.0, min(1.0, leaving[0] * entering[0] + leaving[1] * entering[1])), 3)
+        scores = {"colour": c, "edges": e}
+        if move is not None and move >= MOVES_ALIKE:
+            scores["movement"] = move
+        by = max(scores, key=lambda k: scores[k])
+        found.append({"shot": i, "colour": round(c, 3), "edges": round(e, 3), "motion": move, "by": by,
+                      "best": scores[by]})
     found.sort(key=lambda m: -float(m["best"]))
     return Rhymes(shot, [{k: v for k, v in m.items() if k != "best"} for m in found[: max(0, n)]])
 
