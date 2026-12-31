@@ -6,6 +6,8 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- Rhythm per act (#11): shot-length figures for each act from the shot lengths and act starts (not yet in the
+  review).
 - CI: the Blender tests also run weekly, in their own workflow with the same pinned version and checksum check (#22).
 - Konte columns for your own thumbnail, camera and action (#17): `tl.konte().annotate(camera={1: "pan left"})`, or
   `annotate(sheet="konte.csv")` to take up what you typed; `from_konte` leaves them out of the cut.
