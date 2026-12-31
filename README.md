@@ -24,7 +24,7 @@
 
 *niveuler* is said "nee-vu-ler". It comes from the French *niveler*, "to level", with its middle e turned into "eu" (niv·eu·ler). It is written in code as `import niveuler as nl`.
 
-Status: alpha (0.1.4, *Indo-Gothic*). Names marked stable in the [public API](https://github.com/beeth73/niveuler/blob/main/docs/project/API.md) are meant to last; models and connectors are experimental; everything else may still change.
+Status: alpha (0.1.5, *Holmes*). Names marked stable in the [public API](https://github.com/beeth73/niveuler/blob/main/docs/project/API.md) are meant to last; models and connectors are experimental; everything else may still change.
 
 ## Install
 
@@ -128,7 +128,8 @@ tl.disclose()                                               # an end card saying
 tl.accept("review.black", "the film opens on black")        # a note that is meant, kept with its reason
 ```
 
-Titles can be 3D letters or words carved in stone, and photographs can be drawn in ink, all rendered in
+Titles can be 3D letters or words carved in stone, photographs can be drawn in ink, and whole flat illustrated
+scenes can be built shape by shape (experimental, `nl.scene.stage`), all rendered in
 [Blender](https://github.com/beeth73/niveuler/blob/main/docs/howto/scenes.md). Old records are
 [cleaned](https://github.com/beeth73/niveuler/blob/main/docs/howto/old-records.md), with everything taken off
 kept to listen to. Hindustani music cuts on its [tala](https://github.com/beeth73/niveuler/blob/main/docs/howto/tala.md).
@@ -153,7 +154,26 @@ place; clips shot at another rate then repeat or drop frames.
 
 The [surround guide](https://github.com/beeth73/niveuler/blob/main/docs/howto/surround.md), [narration](https://github.com/beeth73/niveuler/blob/main/docs/howto/narration.md) and [exporting for any screen](https://github.com/beeth73/niveuler/blob/main/docs/howto/export.md) go further.
 
-## A whole film, step by step: Indo-Gothic
+## A whole film, step by step: Holmes
+
+<a href="https://github.com/beeth73/niveuler/blob/main/docs/notebooks/holmes.ipynb"><img alt="A frame from the film: Sherlock Holmes in a flat illustrated style, built in Python and rendered in Blender" src="https://raw.githubusercontent.com/beeth73/niveuler/main/docs/notebooks/holmes.png" width="640"></a>
+
+*Holmes* is the name of 0.1.5, and its notebook is a tour of what 0.1.5 can do, with a 30-second film as its
+thread: *My Friend, Sherlock Holmes*. Watson tells Holmes's career, from the first deduction at 221B to the
+Reichenbach Falls and the return, one shot to a bar of Sarasate's *Zigeunerweisen*, each cut an object turning into
+the next scene. The lines are adapted from Arthur Conan Doyle and spoken by synthetic voices.
+
+The pictures are made with the new, experimental stage, `nl.scene.stage`: flat shapes, glows, haze and type set at
+depths in plain Python, a camera travelling through them with shakes and motion blur, rendered by Blender as flat
+colour or as a lit paper diorama in which lamps cast soft shadows. [The notebook](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/holmes.ipynb)
+shows each 0.1.5 feature with its output on the way. [holmes.html](https://raw.githubusercontent.com/beeth73/niveuler/main/docs/notebooks/holmes.html) is the same notebook as one offline page, with the film at the top.
+
+Unlike the earlier films, which fetch everything they use, this notebook runs against the film's own working
+folder (its shot code, its voices and its sounds), which is not in the repository; read it here with its
+outputs. To run a whole film yourself, the [Indo-Gothic notebook](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/indo-gothic.ipynb)
+below fetches everything it needs.
+
+## The 0.1.4 film: Indo-Gothic
 
 <a href="https://github.com/beeth73/niveuler/blob/main/docs/notebooks/indo-gothic.ipynb"><img alt="Indo-Gothic Bombay, with इंडो-गॉथिक मुंबई beneath it, cut into sandstone in Blender" src="https://raw.githubusercontent.com/beeth73/niveuler/main/docs/notebooks/indo-gothic.png" width="640"></a>
 
@@ -240,6 +260,7 @@ published as a site, its pages read on GitHub too:
 | Library reference | Every module, class and function, made from the docstrings (in the built site; `nl.help` and `help()` in Python) |
 | [Glossary](https://github.com/beeth73/niveuler/blob/main/docs/glossary.md) | The editing and sound terms used here |
 | [What's new](https://github.com/beeth73/niveuler/blob/main/CHANGELOG.md) | Every notable change |
+| [Holmes notebook](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/holmes.ipynb) | A tour of 0.1.5 as a film: *My Friend, Sherlock Holmes*, 30 seconds told by Watson, drawn as flat illustration with the stage in Blender |
 | [Indo-Gothic notebook](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/indo-gothic.ipynb) | A whole film of Bombay's Gothic buildings, with Blender and three cleaned records from 1902 to 1905 |
 | [Moonlight notebook](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/moonlight.ipynb) | A whole film from The Met's paintings and Beethoven, step by step |
 | [About the project](https://github.com/beeth73/niveuler/blob/main/docs/project/index.md) | The design, [public API](https://github.com/beeth73/niveuler/blob/main/docs/project/API.md), [decisions](https://github.com/beeth73/niveuler/blob/main/docs/project/DECISIONS.md), [quality criteria](https://github.com/beeth73/niveuler/blob/main/docs/project/QA.md), trials, critique and [roadmap](https://github.com/beeth73/niveuler/blob/main/docs/project/ROADMAP.md) |

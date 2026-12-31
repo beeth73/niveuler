@@ -70,7 +70,7 @@ def test_nearer_levels_move_faster_and_no_edge_shows():
 
 
 def test_a_card_like_an_odd_sized_still_fits_it_exactly(tmp_path):
-    """0.1.5, from the Belle Époque notebook: card(like=photo) rounded 1059x1497 down to even numbers, as video
+    """0.1.5, found making a demo film: card(like=photo) rounded 1059x1497 down to even numbers, as video
     needs, so masks.behind refused the title it made for that same photo."""
     from PIL import Image as _Image
 

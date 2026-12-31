@@ -149,6 +149,7 @@ class Song:
     at: float = 0.0                 # where in the cut it comes in (0.1.4: a further song; the main song is at 0)
     fade: float = 0.0               # seconds of crossfade from the song before it
     match: bool = True              # a further song brought to the first one's loudness (0.1.4)
+    licence: str | None = None      # for the music cue sheet and the credits (0.1.5)
 
 
 
@@ -457,19 +458,24 @@ class Timeline(Result):
         return said >= 0.5
 
     def song(self, source, *, start: float = 0.0, gain_db: float = 0.0, at: float | None = None,
-             crossfade: float = 0.0, on: str | None = None, match: bool = True) -> Timeline:
+             crossfade: float = 0.0, on: str | None = None, match: bool = True,
+             licence: str | None = None) -> Timeline:
         """The soundtrack, from `start` seconds into it. Given `at` (0.1.4), a further song instead: it comes in `at`
         seconds into the cut, `crossfade` seconds of equal-power fade from the song before it, and plays until the
         next song or the end. `on="phrase"` (or "harmony", "bar", "beat") moves its entry so the crossfade is centred
         on the outgoing song's nearest phrase, harmony change, bar or beat, and a note says where it went. A further
         song is brought to the loudness of the first, as heard in the cut (by at most 12 dB, and `gain_db` on top),
         so a record made louder than another does not jump out of it; `match=False` leaves it as it is.
+        `licence` (0.1.5) goes on the music cue sheet.
 
             >>> tl.song("first.wav").song("second.wav", at=42.0, crossfade=3.0, on="harmony")"""
         src = Path(source).expanduser().resolve()
         if not src.is_file():
             raise FileNotFoundError(f"{src} is not a file")
-        song = Song(str(src), _num("song start", start, 0.0, MAX_AT), _num("gain_db", gain_db, -60.0, 24.0))
+        if licence is not None and (not isinstance(licence, str) or len(licence) > 500):
+            raise ValueError("licence must be text of at most 500 characters")
+        song = Song(str(src), _num("song start", start, 0.0, MAX_AT), _num("gain_db", gain_db, -60.0, 24.0),
+                    licence=licence)
         _check_song_start(song)
         if at is None:
             if crossfade or on:
@@ -563,8 +569,9 @@ class Timeline(Result):
         are there, at full level on the dialogue track (the centre speaker in 5.1). The song dips under it by
         theme.duck_db wherever the voice actually speaks (measured from the file, so pauses let the music back up).
         `subtitles=True` (or a language code such as "en") transcribes it on this machine with whisper.cpp and adds
-        each line as a caption at the foot of the frame, timed to the voice; `tl.subtitles_plan("film.srt")` writes
-        them as a file instead of, or as well as, drawing them.
+        each line as a caption at the foot of the frame, timed to the voice; `tl.subtitles_plan("film.srt")` also
+        writes them as a file. For captions as a file only, with the picture left clean, narrate without
+        `subtitles` and write them with `nl.text.write_subtitles`.
 
             >>> tl.narrate("voice.m4a", at=1.0, subtitles=True)"""
         src = Path(source).expanduser().resolve()

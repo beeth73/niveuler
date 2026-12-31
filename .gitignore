@@ -26,3 +26,5 @@ docs/_build/
 
 # what the notebooks download and make (paintings, music, films), kept beside them
 docs/notebooks/*/
+# the Holmes notebook's kit: a link to the film's working folder
+docs/notebooks/holmes

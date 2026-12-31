@@ -5,7 +5,7 @@
 """Run inside Blender: build a stage recipe (nl.scene.stage) and render its frames as f_0000.png ... (0.1.5).
 
 Every shape is a flat plane; its material glows its colour (look "flat"), or glows part of it and takes light for the
-rest (look "lit", Cycles), and mixes with transparency so any shape can fade. Writes done.json at the end."""
+rest (look "lit", Cycles; "lit-fast", Eevee ray tracing), and mixes with transparency so any shape can fade. Writes done.json at the end."""
 import json
 import math
 import random
@@ -17,13 +17,13 @@ import bpy
 
 with open(sys.argv[sys.argv.index("--") + 1], encoding="utf-8") as fh:
     R = json.load(fh)
-OUT, LIT = R["out"], R["look"] == "lit"
+OUT, LIT, FAST = R["out"], R["look"] in ("lit", "lit-fast"), R["look"] == "lit-fast"
 AMBIENT = 0.55                    # in "lit", the share of each colour that glows by itself
 
 for o in list(bpy.data.objects):
     bpy.data.objects.remove(o)
 sc = bpy.context.scene
-if LIT:
+if LIT and not FAST:
     sc.render.engine = "CYCLES"
     try:
         prefs = bpy.context.preferences.addons["cycles"].preferences
@@ -51,6 +51,13 @@ else:
         sc.eevee.taa_render_samples = R["samples"]
     except AttributeError:
         pass
+    if FAST:                                                # Eevee's ray tracing: lamps shadow the paper behind
+        for k_, v_ in (("use_raytracing", True), ("use_shadows", True), ("shadow_ray_count", 2),
+                       ("shadow_step_count", 8), ("use_volumetric_shadows", True)):
+            try:
+                setattr(sc.eevee, k_, v_)
+            except (AttributeError, TypeError):
+                pass
 sc.render.resolution_x, sc.render.resolution_y = R["w"], R["h"]
 sc.render.resolution_percentage = 100
 sc.render.fps = int(round(R["fps"]))
@@ -91,13 +98,19 @@ if LIT:                                                     # the backdrop: seen
 
 
 def blended(m):
+    if FAST:                                                # dithered takes ray-traced light and shadow; alpha still keys
+        try:
+            m.surface_render_method = "DITHERED"
+            return
+        except AttributeError:
+            pass
     try:
         m.surface_render_method = "BLENDED"
     except AttributeError:
         m.blend_method = "BLEND"
 
 
-def material(color, a, radial=False):
+def material(color, a, radial=0.0, up=False):
     m = bpy.data.materials.new("m")
     m.use_nodes = True
     nt = m.node_tree
@@ -105,7 +118,7 @@ def material(color, a, radial=False):
     em = nt.nodes.new("ShaderNodeEmission")
     em.inputs[0].default_value = lin(color)
     surface = em
-    if LIT and not radial:                                  # part glow, part paper lit by the stage
+    if LIT and not radial and not up:                                  # part glow, part paper lit by the stage
         em.inputs[1].default_value = AMBIENT
         df = nt.nodes.new("ShaderNodeBsdfDiffuse")
         df.inputs[0].default_value = lin(color)
@@ -116,18 +129,31 @@ def material(color, a, radial=False):
     tr = nt.nodes.new("ShaderNodeBsdfTransparent")
     mix = nt.nodes.new("ShaderNodeMixShader")
     out = nt.nodes.new("ShaderNodeOutputMaterial")
-    if radial:                                              # opacity falls off from the centre
+    if radial or up:                                        # opacity falls off: from the centre, or upward
         tc = nt.nodes.new("ShaderNodeTexCoord")
-        g = nt.nodes.new("ShaderNodeTexGradient")
-        g.gradient_type = "SPHERICAL"
         pw = nt.nodes.new("ShaderNodeMath")
         pw.operation = "POWER"
         pw.inputs[1].default_value = 2.0
         mul = nt.nodes.new("ShaderNodeMath")
         mul.operation = "MULTIPLY"
         mul.inputs[1].default_value = a
-        nt.links.new(tc.outputs["Object"], g.inputs[0])
-        nt.links.new(g.outputs[1], pw.inputs[0])
+        if radial:
+            g = nt.nodes.new("ShaderNodeTexGradient")
+            g.gradient_type = "SPHERICAL"
+            sc_ = nt.nodes.new("ShaderNodeVectorMath")       # object space divided by the radius: 0 at the rim
+            sc_.operation = "SCALE"
+            sc_.inputs["Scale"].default_value = 1.0 / radial
+            nt.links.new(tc.outputs["Object"], sc_.inputs[0])
+            nt.links.new(sc_.outputs[0], g.inputs[0])
+            nt.links.new(g.outputs[1], pw.inputs[0])
+        else:
+            sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+            inv = nt.nodes.new("ShaderNodeMath")
+            inv.operation = "SUBTRACT"
+            inv.inputs[0].default_value = 1.0
+            nt.links.new(tc.outputs["Generated"], sep.inputs[0])
+            nt.links.new(sep.outputs[1], inv.inputs[1])
+            nt.links.new(inv.outputs[0], pw.inputs[0])
         nt.links.new(pw.outputs[0], mul.inputs[0])
         nt.links.new(mul.outputs[0], mix.inputs[0])
     else:
@@ -140,6 +166,7 @@ def material(color, a, radial=False):
 
 
 NODES: dict = {}
+PARENTS: list = []
 
 
 def place(ob, op, z=None):
@@ -147,7 +174,7 @@ def place(ob, op, z=None):
     if z is not None:
         ob.location.z = z
     if op.get("parent"):
-        ob.parent = NODES[op["parent"]]
+        PARENTS.append((ob, op["parent"]))                  # set once every object exists (a parent may come later)
     NODES[op["id"]] = ob
     return ob
 
@@ -201,11 +228,25 @@ for op in R["ops"]:
         me.materials.append(material(op["color"], op["alpha"]))
         place(bpy.data.objects.new("ring", me), op, op["z"])
     elif k == "glow":
-        me = mesh_from([(math.cos(2 * math.pi * i / 48), math.sin(2 * math.pi * i / 48)) for i in range(48)])
-        me.materials.append(material(op["color"], op["alpha"], radial=True))
+        r = op["r"]
+        me = mesh_from([(r * math.cos(2 * math.pi * i / 48), r * math.sin(2 * math.pi * i / 48)) for i in range(48)])
+        me.materials.append(material(op["color"], op["alpha"], radial=r))
         ob = place(bpy.data.objects.new("glow", me), op)
-        ob.location = (op["c"][0], op["c"][1], op["z"])      # a unit disc scaled to r: the gradient spans the radius
-        ob.scale = (op["r"], op["r"], 1)
+        ob.location = (op["c"][0], op["c"][1], op["z"])      # centred on its origin, so its scale can be keyed
+    elif k == "haze":
+        x0, y0, x1, y1 = op["box"]
+        me = mesh_from([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
+        me.materials.append(material(op["color"], op["alpha"], up=True))
+        place(bpy.data.objects.new("haze", me), op, op["z"])
+    elif k == "place":
+        ob = NODES.get(op["id"])
+        if ob is not None:
+            if "location" in op:
+                ob.location = op["location"]
+            if "rotation" in op:
+                ob.rotation_euler = [math.radians(x) for x in op["rotation"]]
+            if "scale" in op:
+                ob.scale = op["scale"]
     elif k == "text":
         cu = bpy.data.curves.new("t", "FONT")
         cu.body = op["words"]
@@ -255,6 +296,10 @@ for op in R["ops"]:
             node.keyframe_insert("default_value", frame=f)
     elif k == "shake":
         shakes.append(op)
+
+
+for child, pid in PARENTS:
+    child.parent = NODES[pid]
 
 
 def fcurves(action):

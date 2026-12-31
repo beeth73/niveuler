@@ -113,7 +113,13 @@ class Scene(Result):
         opaque = self.recipe.get("kind") in ("drawing", "carved", "stage")
         # Blender's frames are display-referred sRGB pictures, which niveuler shows as Rec.709, as it does a photo:
         # tagged with the sRGB curve, the film would convert their tones and lift them (Gene, Indo-Gothic round 1)
-        return ["-vf", "scale=out_color_matrix=bt709:out_range=tv," + _color.TAG_FRAMES, "-c:v", "prores_ks",
+        look = ""
+        if self.recipe.get("kind") == "stage":                # a stage's film grain and vignette, made once, here
+            if self.recipe.get("grain"):
+                look += f"noise=alls={self.recipe['grain']:g}:allf=t,"
+            if self.recipe.get("vignette"):
+                look += "vignette=PI/5.5,"
+        return ["-vf", look + "scale=out_color_matrix=bt709:out_range=tv," + _color.TAG_FRAMES, "-c:v", "prores_ks",
                 "-profile:v", "3" if opaque else "4444", "-pix_fmt", "yuv422p10le" if opaque else "yuva444p10le",
                 "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"]
 

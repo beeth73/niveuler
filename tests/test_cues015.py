@@ -85,3 +85,13 @@ def test_chapter_cues_become_markers_in_the_file(tmp_path):
     assert got == [(0.0, "Opening"), (1.0, "The house"), (2.0, "Night; = after")]
     assert any("2 chapter cues written" in str(n) for n in tl.notes)
     assert not list(tmp_path.glob("chapter*"))                      # no temporary files left behind
+
+
+def test_a_song_carries_its_licence_to_the_music_cue_sheet(tmp_path):
+    """0.1.5, found making the Holmes film: the cue sheet read a song's licence, but song() could not take one."""
+    tl = _tl()
+    tl.song(nl.example("song"), licence="CC BY-SA 4.0, the players")
+    assert list(tl.cue_sheet(kind="music").licence) == ["CC BY-SA 4.0, the players"]
+    assert nl.Timeline.load(tl.save(tmp_path / "cut.json")).music.licence == "CC BY-SA 4.0, the players"
+    with pytest.raises(ValueError, match="licence must be text"):
+        tl.song(nl.example("song"), licence=7)

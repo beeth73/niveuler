@@ -17,7 +17,8 @@
 
 Every shape is a flat plane in the XY plane and its depth is Z, so the perspective camera gives parallax: the look of
 illustrated story films, where the camera travels through layered paper. Every shape can fade (`fade`) and move
-(`key`); keys ease in and out unless `ease="linear"`. `look="lit"` renders with Cycles: part of each colour glows by
+(`key`); keys ease in and out unless `ease="linear"`. `look="lit"` renders with Cycles (`"lit-fast"`: the same on Eevee's ray tracing, far quicker, a little less
+clean): part of each colour glows by
 itself and the rest is lit by the stage's lamps and a raking key light, so layers cast soft shadows on the ones behind,
 a lit paper diorama. `look="flat"` (the default) is pure flat colour in Eevee, fast.
 
@@ -31,7 +32,8 @@ from collections.abc import Sequence
 from typing import Any
 
 LOOKS = {"flat": "flat colour, Eevee (fast)",
-         "lit": "ray-traced paper diorama, Cycles: lamps and a raking key light cast soft shadows (slow)"}
+         "lit": "ray-traced paper diorama, Cycles: lamps and a raking key light cast soft shadows (slow)",
+         "lit-fast": "the same diorama on Eevee's ray tracing: lamps light and shadow (fast, a little less clean)"}
 EASES = ("bezier", "linear", "constant")
 PATHS = ("location", "rotation", "scale")
 MAX_POINTS = 4096
@@ -74,9 +76,16 @@ def _alpha(v: Any) -> float:
     return a
 
 
+def _grain(v: Any) -> float:
+    g = _num("grain", v)
+    if not 0 <= g <= 30:
+        raise StageError(f"grain is film grain strength from 0 (none) to 30, not {g:g}")
+    return g
+
+
 def _samples(v: Any, look: str) -> int:
     if v is None:
-        return 48 if look == "lit" else 16
+        return {"lit": 48, "lit-fast": 32}.get(look, 16)
     if isinstance(v, bool) or not isinstance(v, int) or not 1 <= v <= 4096:
         raise StageError(f"samples must be a whole number from 1 to 4096, not {v!r}")
     return v
@@ -112,6 +121,33 @@ class Node:
         self.stage._add({"op": "fade", "id": self.id, "keys": ks})
         return self
 
+    def place(self, location: Sequence[float] | None = None, rotation: Sequence[float] | None = None,
+              scale: Sequence[float] | None = None) -> Node:
+        """Where it rests when not keyed: location, rotation in degrees about X, Y, Z, and scale."""
+        op: dict[str, Any] = {"op": "place", "id": self.id}
+        for name, v in (("location", location), ("rotation", rotation), ("scale", scale)):
+            if v is not None:
+                op[name] = _vec(name, v)
+        if len(op) == 2:
+            raise StageError("place needs location, rotation or scale")
+        self.stage._add(op)
+        return self
+
+    def recolour(self, color: str) -> Node:
+        """Change a shape's colour (before rendering): a figure turned silhouette, say."""
+        if self.kind not in ("poly", "ring", "glow", "text", "haze"):
+            raise StageError(f"a {self.kind} has no colour")
+        self.stage._op(self.id)["color"] = _color("color", color)
+        return self
+
+    def attach(self, parent: Node) -> Node:
+        """Hang it from a group after it was made."""
+        pid = self.stage._parent(parent)
+        if pid == self.id:
+            raise StageError("a group cannot hang from itself")
+        self.stage._op(self.id)["parent"] = pid
+        return self
+
     def __repr__(self) -> str:
         return f"<stage {self.kind} {self.id}>"
 
@@ -121,7 +157,7 @@ class Stage:
 
     def __init__(self, *, seconds: float, size: tuple[int, int] = (1920, 1080), fps: float = 24.0,
                  background: str = "#16222E", look: str = "flat", ease: str = "bezier", motion_blur: float = 0.5,
-                 samples: int | None = None, font: str | None = None):
+                 samples: int | None = None, font: str | None = None, grain: float = 0.0, vignette: bool = False):
         seconds, fps = _num("seconds", seconds), _num("fps", fps)
         if not 0 < seconds <= 600:
             raise StageError("seconds must be above 0 and at most 600")
@@ -143,13 +179,17 @@ class Stage:
         self.recipe: dict[str, Any] = {
             "kind": "stage", "w": w, "h": h, "fps": fps, "frames": frames, "background": _color("background", background),
             "look": look, "ease": ease, "motion_blur": mb,
-            "samples": _samples(samples, look), "font": font, "ops": []}
+            "samples": _samples(samples, look), "font": font, "grain": _grain(grain), "vignette": bool(vignette),
+            "ops": []}
         self._next = 0
         self._camera = False
 
     # --- internals ---
     def _add(self, op: dict) -> None:
         self.recipe["ops"].append(op)
+
+    def _op(self, nid: int) -> dict:
+        return next(o for o in self.recipe["ops"] if o.get("id") == nid and o["op"] not in ("key", "fade", "place"))
 
     def _new(self, kind: str, op: dict) -> Node:
         self._next += 1
@@ -177,8 +217,8 @@ class Stage:
     def _parent(self, parent) -> int | None:
         if parent is None:
             return None
-        if not isinstance(parent, Node) or parent.kind != "group" or parent.stage is not self:
-            raise StageError("parent must be a group from this stage (st.group(...))")
+        if not isinstance(parent, Node) or parent.kind == "lamp" or parent.stage is not self:
+            raise StageError("parent must be a group, shape or the camera of this stage (st.group(...), st.poly(...))")
         return parent.id
 
     def _shape(self, kind: str, pts, color, z, alpha, parent) -> Node:
@@ -228,6 +268,12 @@ class Stage:
         return self._new("glow", {"c": [_num("x", x), _num("y", y)], "r": _pos("r", r), "color": _color("color", color),
                                   "z": _num("z", z), "alpha": _alpha(alpha), "parent": self._parent(parent)})
 
+    def haze(self, x0, y0, x1, y1, color: str, z: float = 0.0, alpha: float = 0.4, parent: Node | None = None) -> Node:
+        """A rectangle of mist or fog: `alpha` at the bottom edge, clear at the top."""
+        return self._new("haze", {"box": [_num("x0", x0), _num("y0", y0), _num("x1", x1), _num("y1", y1)],
+                                  "color": _color("color", color), "z": _num("z", z), "alpha": _alpha(alpha),
+                                  "parent": self._parent(parent)})
+
     def text(self, words: str, x, y, z, *, size: float, color: str, alpha: float = 1.0, spacing: float = 1.0,
              align: str = "center", font: str | None = None, parent: Node | None = None) -> Node:
         """Flat type in the world (letters set one by one, as Blender sets them: Latin, Greek and Cyrillic)."""
@@ -242,7 +288,7 @@ class Stage:
 
     def lamp(self, x, y, z, color: str = "#FFE6B0", watts: float = 300.0, radius: float = 0.5,
              parent: Node | None = None) -> Node:
-        """A real light where a drawn lamp glows. It lights and shadows in look="lit"; in "flat" it does nothing."""
+        """A real light where a drawn lamp glows. It lights and shadows in the lit looks; in "flat" it does nothing."""
         return self._new("lamp", {"at": _vec("at", (x, y, z)), "color": _color("color", color),
                                   "watts": _pos("watts", watts), "radius": _pos("radius", radius, zero=True),
                                   "parent": self._parent(parent)})
@@ -296,7 +342,8 @@ def describe(r: dict) -> list[str]:
         count[op["op"]] = count.get(op["op"], 0) + 1
     parts = ", ".join(f"{v} {k}" for k, v in sorted(count.items()))
     return [f"stage: {parts or 'empty'}",
-            f"look: {r['look']} ({LOOKS[r['look']]}), background {r['background']}, motion blur {r['motion_blur']:g}",
+            f"look: {r['look']} ({LOOKS[r['look']]}), background {r['background']}, motion blur {r['motion_blur']:g}"
+            + (f", grain {r['grain']:g}" if r.get("grain") else "") + (", vignette" if r.get("vignette") else ""),
             f"film: opaque, {r['w']}x{r['h']} at {r['fps']:g} fps, {r['frames']} frames"]
 
 

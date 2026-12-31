@@ -62,7 +62,7 @@ def test_transitions_are_proposed_and_applied_only_when_accepted(cut, monkeypatc
 
 
 def test_a_short_slow_clip_played_backwards_can_be_rhymed(tmp_path):
-    """0.1.5, from the Belle Époque notebook: a 4.7 s clip at 10 fps (a GIF of 1900) played backwards was read at
+    """0.1.5, found making a demo film: a 4.7 s clip at 10 fps (a GIF of 1900) played backwards was read at
     4.65 s for its first movement, after its last frame began, and rhymes stopped with 'could not read a frame'."""
     import subprocess
     clip = tmp_path / "pavement.mp4"
@@ -78,7 +78,7 @@ def test_a_short_slow_clip_played_backwards_can_be_rhymed(tmp_path):
 
 
 def test_pictures_laid_over_a_black_base_are_judged_as_seen(tmp_path):
-    """0.1.5, from the Belle Époque notebook: a film of paintings moved as layers over black shots was judged by the
+    """0.1.5, found making a demo film: a film of paintings moved as layers over black shots was judged by the
     black, so every cut was a 'jump cut between the same still', and the colour story was all black."""
     black, red, blue = tmp_path / "black.png", tmp_path / "red.png", tmp_path / "blue.png"
     Image.new("RGB", (320, 180)).save(black)
@@ -90,8 +90,16 @@ def test_pictures_laid_over_a_black_base_are_judged_as_seen(tmp_path):
     tl.layer(red, 0, 3)
     tl.layer(blue, 3, 3)
     tl.layer(red, 6, 3, scale=0.2)              # too small to stand for its shot: shot 3 stays the black under it
+    words = tmp_path / "words.png"              # a full-frame title with transparency is over the shot, not the shot
+    Image.new("RGBA", (320, 180), (255, 255, 255, 0)).save(words)
+    tl.layer(words, 0, 3)
+    card = tmp_path / "card.png"                # an opaque picture saved with an alpha channel still covers the shot
+    Image.new("RGBA", (320, 180), (20, 160, 60, 255)).save(card)
+    tl.layer(card, 3, 3)
     jumps = [line for line in str(tl.review()).splitlines() if "jump cut" in line]
     assert not jumps
     story = tl.colour_story()
     assert story.colours[0] != story.colours[1] and story.colours[2] == "#000000"
+    assert story.colours[0] == "#c81e1e"        # the red picture, not the transparent title laid over it
+    assert story.colours[1] == "#14a03c"        # the opaque card with an alpha channel, laid over the blue
     assert (1, 3) not in tl.repeats()

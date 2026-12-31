@@ -269,14 +269,44 @@ def test_key_values_need_three_numbers_and_one_keyframe():
         g.key("position", [(0, (0, 0, 0))])
 
 
-def test_parent_must_be_a_group():
+def test_parents_are_groups_shapes_or_the_camera():
+    """Shapes may hang from shapes, and overlays from the camera (a slash that rides the lens); lamps parent nothing."""
     st = _st()
     shape = st.rect(0, 0, 1, 1, "#000000")
-    for bad in (shape, 1, "group", st.lamp(0, 0, 0)):
-        with pytest.raises(StageError, match=r"parent must be a group from this stage"):
+    cam = st.camera([(0, (0, 0, 30))])
+    assert st.rect(0, 0, 1, 1, "#000000", parent=shape).stage is st
+    assert st.rect(0, 0, 1, 1, "#000000", parent=cam).stage is st
+    assert st.group(parent=shape).kind == "group"
+    for bad in (1, "group", st.lamp(0, 0, 0), _st().group()):
+        with pytest.raises(StageError, match=r"parent must be a group, shape or the camera of this stage"):
             st.rect(0, 0, 1, 1, "#000000", parent=bad)
-    with pytest.raises(StageError, match="parent must be a group"):
-        st.group(parent=shape)
+
+
+def test_place_recolour_attach_and_haze():
+    st = _st()
+    g, r = st.group(), st.rect(0, 0, 1, 1, "#000000")
+    r.place(location=(1, 2, 3), rotation=(0, 0, 90), scale=(2, 2, 1)).recolour("#ffffff").attach(g)
+    op = st._op(r.id)
+    assert op["color"] == "#FFFFFF" and op["parent"] == g.id
+    assert st.recipe["ops"][-1] == {"op": "place", "id": r.id, "location": [1.0, 2.0, 3.0],
+                                    "rotation": [0.0, 0.0, 90.0], "scale": [2.0, 2.0, 1.0]}
+    with pytest.raises(StageError, match="place needs"):
+        r.place()
+    with pytest.raises(StageError, match="a group has no colour"):
+        g.recolour("#000000")
+    with pytest.raises(StageError, match="a group cannot hang from itself"):
+        g.attach(g)
+    h = st.haze(0, 0, 4, 2, "#DCE6EB", z=-3, alpha=0.3)
+    assert st._op(h.id)["box"] == [0.0, 0.0, 4.0, 2.0]
+
+
+def test_grain_and_vignette_reach_the_encode():
+    st = _stage.Stage(seconds=1, grain=6, vignette=True)
+    st.camera([(0, (0, 0, 10))])
+    vf = st.scene()._encode()[1]
+    assert vf.startswith("noise=alls=6:allf=t,vignette=PI/5.5,")
+    with pytest.raises(StageError, match="grain is film grain strength"):
+        _stage.Stage(seconds=1, grain=99)
 
 
 @pytest.mark.parametrize("kind", ["group", "lamp", "camera"])
@@ -331,7 +361,7 @@ def test_bad_seconds_are_refused(seconds):
 
 
 def test_bad_look_ease_and_motion_blur_are_refused():
-    with pytest.raises(StageError, match="look must be one of flat, lit, not 'toon'"):
+    with pytest.raises(StageError, match="look must be one of flat, lit, lit-fast, not 'toon'"):
         _st(look="toon")
     with pytest.raises(StageError, match="ease must be one of bezier, linear, constant, not 'smooth'"):
         _st(ease="smooth")
@@ -512,7 +542,7 @@ def test_a_full_stage_emits_only_handled_ops():
 def test_review_fixes_refuse_bad_values():
     """Found in review (1 Jan 2027): each of these once slipped through to Blender."""
     st, other = _st(), _st()
-    with pytest.raises(StageError, match="parent must be a group from this stage"):
+    with pytest.raises(StageError, match="parent must be a group, shape or the camera of this stage"):
         st.rect(0, 0, 1, 1, "#000000", parent=other.group())
     with pytest.raises(StageError, match="alpha must be between 0 and 1"):
         st.glow(0, 0, 1, "#FFFFFF", alpha=3)
@@ -535,3 +565,11 @@ def test_review_fixes_refuse_bad_values():
         st.shake([3], length=0)
     with pytest.raises(StageError, match="amount must be zero or more"):
         st.shake([3], amount=-1)
+
+
+def test_lit_fast_is_the_diorama_on_eevee():
+    st = _stage.Stage(seconds=1, look="lit-fast")
+    assert st.recipe["samples"] == 32
+    assert "Eevee" in st.describe()[1]
+    st.lamp(0, 0, 3, "#FFC56E")
+    assert st.recipe["ops"][-1]["op"] == "lamp"

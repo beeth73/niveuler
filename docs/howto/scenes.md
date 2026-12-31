@@ -1,4 +1,4 @@
-# Scenes in Blender: 3D titles, carved stone and ink drawings
+# Scenes in Blender: 3D titles, carved stone, ink drawings and stages
 
 `nl.scene` makes short clips in 3D with Blender: a title in solid letters, an inscription cut into stone, and a
 photograph drawn in ink before the photograph itself comes through. Each is a *recipe* first. You can print it,
@@ -84,6 +84,42 @@ how the picture sits on the sheet: `"cover"` fills the frame and `"contain"` kee
 round it. `"auto"`, the default, picks by the picture's shape, so a portrait is never cropped to a strip. A
 photograph turned by its EXIF tag is measured the right way up. `detail` sets how many outlines are found;
 raise it if a picture comes back with too few.
+
+## A flat illustrated stage (experimental)
+
+`scene.stage` builds a whole scene in the style of an illustrated story film: flat shapes at depths, and a camera
+travelling through them, so the layers move past each other like cut paper. It is new in 0.1.5 and experimental:
+its recipe is tested in CI, its pictures only on a machine with Blender.
+
+```{code-block} python
+st = nl.scene.stage(seconds=1.7, background="#16222E")
+moon = st.disc(-11, 19, 2.4, "#F3E7C8", z=-58)
+st.glow(-11, 19, 9, "#F3E7C8", z=-58.5, alpha=0.22)
+door = st.group(at=(0, -20, -12))
+st.rect(-2, 0, 2, 6, "#1C3A2E", parent=door)
+st.text("LONDON", 0, -1.2, -17.5, size=4.6, color="#EADBB8")
+st.camera([(0, (0, 0, 30)), (40, (0, -18, 4))])
+st.shake([24])                 # a short kick on an impact
+print(st)                      # what will be rendered, before it is
+clip = st.render()             # Blender, headless, cached by recipe
+```
+
+Every shape lies flat and its depth is `z`; the camera looks straight down at the stage from its path of
+keyframes. The shapes are `poly` (any outline), `rect`, `disc` (an ellipse with `ry=`), `ring`, `glow` (a soft disc
+of light), `haze` (a band of mist, `alpha` at its bottom edge and clear at its top) and `text`. A `group` holds
+shapes that move together, and `lamp` puts a real light where a drawn lamp glows.
+
+What each call returns can be changed afterwards: `key("location" | "rotation" | "scale", [(frame, (x, y, z))])`
+moves it, `fade([(frame, alpha)])` fades a shape, `place(...)` sets where it rests when not keyed, `recolour(...)`
+gives a shape a new colour, and `attach(group)` hangs it from a group. Keys ease in and out unless the stage is made
+with `ease="linear"` or `"constant"`. `frame_size(distance)` says how wide and tall the frame is at a distance from
+the camera, for laying type out inside it.
+
+`look="flat"`, the default, is flat colour in Eevee and fast. `look="lit"` ray-traces the stage in Cycles: part of
+each colour glows by itself and the rest is lit by the lamps and a raking key light, so each layer casts a soft
+shadow on the ones behind, like a lit paper diorama. It is much slower. `motion_blur=` is the shutter, from 0 (off)
+to 1; `grain=` (0 to 30) and `vignette=True` are added once, when the clip is encoded. The clip is an opaque ProRes
+422 HQ picture of the whole frame.
 
 ## Saying what was made
 

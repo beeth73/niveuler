@@ -93,7 +93,7 @@ def test_hardware_encoders_are_read_from_ffmpeg_s_list():
 
 
 def test_a_scan_is_dated_by_the_year_in_its_name_not_the_day_it_was_scanned(tmp_path):
-    """0.1.5, from the Belle Époque notebook: 'Eiffel Tower ... at night, Paris, 1889.jpg' was dated 2008, the day
+    """0.1.5, found making a demo film: 'Eiffel Tower ... at night, Paris, 1889.jpg' was dated 2008, the day
     the scanner wrote into it, and a Blériot photograph named '... 1909' got no year at all."""
     from PIL import Image
     scan = tmp_path / "Eiffel Tower at night, Paris, 1889.jpg"

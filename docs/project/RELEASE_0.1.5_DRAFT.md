@@ -1,10 +1,18 @@
-# Release notes for 0.1.5 *Belle Époque* (draft)
+# Release notes for 0.1.5 *Holmes* (draft)
 
 A draft from the CHANGELOG's `[Unreleased]` section, as of dev-mac 2c86cfb. The name and theme are the maintainer's:
-*Belle Époque*, Paris and France from 1860 to 1909. Check every line against the final CI run before publishing.
+*Holmes*, after Arthur Conan Doyle's Sherlock Holmes.
+Check every line against the final CI run before publishing.
 
-The film of this release and its notebook, `docs/notebooks/belle-epoque.ipynb`, are being made with the
-experimental 0.1.5 itself; this paragraph is written when the film is done.
+The notebook, `docs/notebooks/holmes.ipynb`, is a tour of 0.1.5 with a 30-second film as its thread: Holmes's
+career told by Watson, in a flat illustrated style, built shape by shape with the new experimental stage
+(`nl.scene.stage`) and rendered by Blender. Its lines are adapted from Doyle, who is in the public domain, and its
+voices are synthetic. Each new feature is shown with its output on the way.
+
+A first demo film was made with 0.1.5 before release, and the faults it found were fixed
+first: the review and proposals judged the black under a picture layer, and then a transparent title over a shot as
+if it were the shot; a slow clip's last frame could not be read; a title made like an odd-sized photograph came out a
+pixel small; and scans were dated by the day they were scanned.
 
 Most new features are minimum viable versions: they do one useful thing, and say what they do not yet do. Their new
 names are Provisional in the [public API](API.md).
@@ -61,6 +69,18 @@ names are Provisional in the [public API](API.md).
 | #20 Good first issues | drafted | filed |
 | #22 CI | fonts and optional packages installed; an optional Blender job and a weekly run; a skip-count check; the FFmpeg formats of each runner printed | a camera RAW sample |
 
+
+## A stage in Blender (experimental)
+
+`nl.scene.stage(seconds=, look=)` builds a flat illustrated scene in plain Python, and Blender renders it. Shapes
+(`poly`, `rect`, `disc`, `ring`, `glow`, and `haze`, a band of mist clear at its top), type, lamps and groups are flat
+planes at a depth, so a moving camera gives the parallax of layered paper. Anything on the stage can be moved with
+`key`, faded with `fade`, set at rest with `place`, given a new colour with `recolour` and hung from a group with
+`attach`; `shake` kicks the camera on an impact, whatever moves blurs as a camera shutter would, and film grain and a
+vignette are added once, when the clip is encoded. `look="flat"` is flat colour in Eevee; `look="lit"` ray-traces it
+in Cycles, so the lamps and a raking key light cast soft shadows on the layers behind. The recipe is plain data,
+checked in Python and printed before it renders; `render()` gives an opaque ProRes 422 HQ clip, cached by recipe.
+It is experimental because its pictures are checked only on a machine with Blender; the recipe is tested in CI.
 
 ## Checked beyond GitHub CI
 
