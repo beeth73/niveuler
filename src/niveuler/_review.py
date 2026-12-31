@@ -198,6 +198,15 @@ def check(tl, path):
         extra = pd.DataFrame(found, columns=["start_s", "end_s", "kind", "detail"])
         extra.insert(2, "severity", "look")
         iss = pd.concat([iss, extra[iss.columns]], ignore_index=True).sort_values("start_s", kind="stable")
+    from . import _opening
+    try:                                                # nothing happens in the first 3 s (0.1.5)
+        empty = _opening.opening_note(path, [ti.at for ti in tl.titles])
+    except (OSError, RuntimeError):                     # an extra note: never what makes the review fail
+        empty = None
+    if empty:
+        import pandas as pd
+        row = pd.DataFrame([empty], columns=["start_s", "end_s", "severity", "kind", "detail"])
+        iss = pd.concat([iss, row[iss.columns]], ignore_index=True).sort_values("start_s", kind="stable")
     iss, r.accepted = _held(tl, iss)
     from . import notes as notes_mod
     if notes_mod.of(tl.notes, "mix.dynamics"):          # loudness under the target was kept on purpose (0.1.4)

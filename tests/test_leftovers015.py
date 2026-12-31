@@ -229,3 +229,21 @@ def test_a_look_fades_in_over_a_count_and_survives_a_save(tmp_path):
     assert back.shots[1].lut_fade == 1.0 and back.shots[1].lut == s.lut
     with pytest.raises(ValueError, match="fade is from 0"):
         tl.look_state(dark, (2, 2), fade=5)
+
+
+@needs_ffmpeg
+def test_a_delivery_with_a_leader_keeps_the_tone_level_and_joins_without_encoding_the_film_again(tmp_path):
+    import json
+    import subprocess
+    tl = nl.Timeline(size=(320, 180), fps=25)
+    tl.add(nl.example("clip"), seconds=2.0)
+    tl.deliver(tmp_path / "out", name="f", leader=True, bars=2.0, slate_s=1.0, black=1.0,
+               slate={"version": "v3"}).apply()
+    out = tmp_path / "out"
+    led = out / "f-leader.mp4"
+    dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+                                str(led)], capture_output=True, text=True, check=True).stdout)
+    assert dur == pytest.approx(2.0 + 1.0 + 1.0 + 2.0 + 1.0, abs=0.15)
+    qc = json.loads((out / "qc.json").read_text(encoding="utf-8"))
+    assert qc["leader"]["tone_measured_dbfs"] == pytest.approx(-18.0, abs=1.0)
+    assert sorted(p.name for p in out.iterdir()) == ["f-leader.mp4", "f-textless.mp4", "f.mp4", "qc.json"]

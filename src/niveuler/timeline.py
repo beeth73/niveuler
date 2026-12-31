@@ -1224,6 +1224,8 @@ class Timeline(Result):
             m.vow = self.vow.check(self, self.vow_reasons)._fields()
         if self.consent is not None:
             m.consent = self.consent.records(self, m)
+        from . import masks  # each cut-out's record travels in its PNG (0.1.5, #18)
+        m.masks = masks.records_of([x.source for x in self.layers] + [s.source for s in self.shots])
         if self.disclosure:   # what the end card says was made, not filmed (0.1.4)
             m.notes = "made, not filmed: " + "; ".join(self.disclosure["lines"])
         if self.accepted:   # what the critic said and the person accepted, with why (0.1.4)
@@ -1744,27 +1746,64 @@ class Timeline(Result):
             raise ValueError("render the cut first (tl.plan(...).apply()): stems are the parts of a finished mix")
         return mixed.stems_plan(folder, bits=bits, suffix=suffix, overwrite=overwrite, mne=mne)
 
-    def deliver(self, folder, *, name: str = "film", suffix: str = ".mp4", overwrite: bool = False) -> Plan:
+    def deliver(self, folder, *, name: str = "film", suffix: str = ".mp4", overwrite: bool = False,
+                leader: bool = False, bars: float = 10.0, tone_db: float = -18.0, slate: dict | None = None,
+                slate_s: float = 5.0, black: float = 2.0) -> Plan:
         """One plan for a delivery (0.1.5): the film, its textless version (`textless()`), and a QC sheet,
         `qc.json`, the review of the finished film with the basis of each issue, so whoever receives it sees what
-        was checked. Not yet: slate, bars and tone, black at head and tail, a named broadcaster's spec."""
+        was checked. `leader=True` also writes `{name}-leader{suffix}`: colour bars with a 1 kHz line-up tone at
+        `tone_db` dBFS, a slate (`slate`, a dict of fields such as title, version, duration), black, the film and
+        black again, joined by a stream copy so the film is still encoded once; the tone's level is measured in
+        that file and recorded in the QC sheet. Every value is a setting: no broadcaster's spec is claimed."""
         import json as _json
 
-        from . import config
+        from . import _leader, config
         from .plan import Step
         folder = Path(folder).expanduser()
         film, bare, qc = folder / f"{name}{suffix}", folder / f"{name}-textless{suffix}", folder / "qc.json"
         main = self.plan(film, overwrite=overwrite)
         clean = self.textless().plan(bare, overwrite=overwrite)
+        extra: list = []
+        found: dict = {}
+        if leader:
+            from .theme import theme as _scoped_theme
+            fields = {"title": name, "duration": f"{self.duration:.2f} s", **(slate or {})}
+            head = _leader.leader_cut(self, bars=bars, tone_db=tone_db, slate=fields, slate_s=slate_s, black=0.0)
+            tail = _leader.leader_cut(self, bars=0.0, tone_db=tone_db, slate=None, slate_s=0.0, black=max(black, 0.04))
+            pre = _leader.leader_cut(head, bars=0.0, tone_db=tone_db, slate=None, slate_s=0.0, black=black) \
+                if black else None
+            parts = [folder / f".{name}-lead{suffix}", *([folder / f".{name}-black{suffix}"] if pre else []),
+                     film, folder / f".{name}-tail{suffix}"]
+            led = folder / f"{name}-leader{suffix}"
+
+            def render_leader() -> None:
+                with _scoped_theme(loudness=None):         # the tone as asked, not brought to the film's loudness
+                    head.plan(parts[0], overwrite=True).apply()
+                    if pre:
+                        pre.plan(parts[1], overwrite=True).apply()
+                    tail.plan(parts[-1], overwrite=True).apply()
+                try:
+                    _leader.join(parts, led)
+                finally:
+                    for p in parts:
+                        if p != film:
+                            p.unlink(missing_ok=True)
+                found["tone_dbfs"] = _leader.tone_level(led, bars) if bars else None
+
+            extra.append(Step(f"render the leader (bars {bars:g} s, slate {slate_s:g} s, black {black:g} s) and join "
+                              f"it to the film by a stream copy", [str(led)], run=render_leader))
 
         def sheet() -> None:
             r = self.check(film)
             d = {"film": film.name, "textless": bare.name, "ok": r.ok, "loudness": r.loudness,
-                 "issues": r.by_basis.to_dict(orient="records")}
+                 "issues": r.by_basis.to_dict(orient="records"),
+                 **({"leader": {"file": f"{name}-leader{suffix}", "bars_s": bars, "tone_asked_dbfs": tone_db,
+                                "tone_measured_dbfs": found.get("tone_dbfs"), "slate_s": slate_s, "black_s": black}}
+                    if leader else {})}
             config.write_text_atomic(qc, _json.dumps(d, indent=1, default=str))
 
         return Plan(f"deliver {name} to {folder.name}", overwrite=overwrite,
-                    steps=[*main.steps, *clean.steps, Step("write the QC sheet", [str(qc)], run=sheet)],
+                    steps=[*main.steps, *clean.steps, *extra, Step("write the QC sheet", [str(qc)], run=sheet)],
                     notes=[*main.notes, *[n for n in clean.notes if n not in main.notes]],
                     refusals=[*main.refusals, *clean.refusals])
 
