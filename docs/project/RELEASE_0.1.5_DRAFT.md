@@ -1,6 +1,6 @@
 # Release notes for 0.1.5 (draft)
 
-A draft from the CHANGELOG's `[Unreleased]` section, as of dev-mac 9009f8f. It has no release
+A draft from the CHANGELOG's `[Unreleased]` section, as of dev-mac df6538f. It has no release
 name or theme: the maintainer chooses them. Add what lands after these commits, and check every line against the
 final CI run.
 
@@ -32,19 +32,19 @@ names are Provisional in the [public API](API.md).
 | Issue | What is new (minimum viable) | Not yet |
 |---|---|---|
 | #5 How a release is judged | pass criteria written down; a script comparing frames with stored ones | the test set, measurements, stored frames, reviewers |
-| #6 Newcomers | `niveuler doctor` says what works feature by feature and lists FFmpeg's hardware encoders; a first-hour page; how to deliver at 24 fps; new how-to guides | example clips, a published docs site, GPU, core and memory report, hardware drafts |
-| #7 Sync and multicam | `nl.sync` matches videos to recordings by sound and lists what did not match; `nl.multicam` cuts between angles over one sound | choosing angles by what is in them |
-| #8 Captions | `nl.captions.check`; two languages in one subtitle file | SCC, matched weight of the two scripts when burned in |
-| #9 Vow and consent | `tl.vow` holds the cut to your rules, and the review notes each break; `tl.consent` makes `tl.plan` refuse a file of someone who said no | the vow in the manifest or binding the agent tools and recipes, a consent column, faces |
+| #6 Newcomers | `niveuler doctor` says what the computer is, what works feature by feature and FFmpeg's hardware encoders; a first-hour page; how to deliver at 24 fps; new how-to guides | example clips, a published docs site |
+| #7 Sync and multicam | `nl.sync` matches videos to recordings by sound and lists what did not match; `nl.multicam` cuts between angles over one sound, in turn or, with `by="sound"`, to whoever is sounding | keeping accompanists in frame by detection |
+| #8 Captions | `nl.captions.check`; two languages in one subtitle file; SCC; no break inside a conjunct; a check that two fonts look about as heavy | SCC checked against a broadcast decoder |
+| #9 Vow and consent | `tl.vow` holds the cut to your rules, the review notes each break and the agent tools refuse one without a reason; `tl.consent` makes `tl.plan` refuse a file of someone who said no; a consent column in the media table | vows binding recipes; faces |
 | #10 Speed, titles, cleanup | speed, reverse, freeze; `tl.title_spot`; denoise and wind with what was removed | ramps, timing to music, sound kept in pitch |
-| #11 Holds and rhythm | holds, breathe, reveal, rhythm table, intensity curve for shot lengths | the curve driving sound and colour, rhythm per act |
-| #12 Proposals | transitions with reasons, rhyming shots, colour story, kuleshov, `tl.snap("against")` and a note when nearly every cut is on a beat | movement matches, grading along an arc |
-| #13 Sound that leads | proposed J cuts, chosen silence, a drop-out before a shot, a note on wall-to-wall music | L cuts proposed, cutting music to picture, the rising drone, all but one sound ducked |
-| #14 Cues | anchored cues, prompt book, music cue sheet, chapter cues, a pada between spoken parts, one look held across shots | fading between looks over a count, acts and curtain calls, chapters in the delivered file, show report |
-| #15 Speech and words | verses timed from taps; a mixed transcript labelled by script | better recognition of mixed speech, a tapping screen |
-| #16 Performances | takes side by side, an integrity report, repeats meant as repeats, `nl.answer` for two performers | aligning two nights, more than two performers, self-tapes |
-| #17 Pipeline | selects and stringouts, client notes, the konte, openers to compare | turnovers, delivery to a spec, dailies |
-| #18 Masks | shapes and keys without a model; a pop-up book move over a still | moving masks, selective grade, slides, depth, model masks |
-| #19 Archive | restoration records, museum labels, photographs ordered by year | speed and tonic correction of transfers |
+| #11 Holds and rhythm | holds, breathe, reveal, rhythm table and by act, intensity curve for shot lengths and measured over sound and colour | the measured curve in the timeline; a drawn curve moving sound and colour |
+| #12 Proposals | transitions with reasons, rhyming shots (also by movement), colour story, kuleshov, `tl.snap("against")`, a grade arc per shot | applying the arc in the grade |
+| #13 Sound that leads | proposed J and L cuts, chosen silence, a drop-out before a shot, one bar cut or repeated, a rising drone, all but one sound ducked, a note on wall-to-wall music | judgement by ear on real material |
+| #14 Cues | anchored cues, prompt book, music cue sheet, chapters written into the file, a pada between spoken parts, a look held across shots and faded in, acts with an interval card, show report | curtain-call cards on the cut |
+| #15 Speech and words | verses timed from taps (in a terminal with `nl.captions.tap`), captions kept off faces, a mixed transcript labelled by script | better recognition of mixed speech |
+| #16 Performances | takes side by side, an integrity report, repeats meant as repeats, `nl.answer` for two or more performers, two nights lined up by sound, a self-tape check | judgement on real performances |
+| #17 Pipeline | selects and stringouts, client notes, the konte, openers, a note on an empty opening, a textless copy, M&E stem, `tl.deliver` with a QC sheet and an optional leader, dailies | a named broadcaster's spec; picture turnovers with handles |
+| #18 Masks | shapes and keys without a model, moving masks, a cut from a still, compositing passes, mask records in the manifest, a pop-up book move | selective grade, slides, depth, model masks, gallery walk, caching |
+| #19 Archive | restoration records, museum labels, photographs by year, a label table, speed and pitch correction of a transfer | a check of cleanup on real drones and organ |
 | #20 Good first issues | drafted | filed |
-| #22 CI | fonts and optional packages installed; an optional Blender job | a camera RAW sample, a weekly Blender run, a skip-count check |
+| #22 CI | fonts and optional packages installed; an optional Blender job and a weekly run; a skip-count check; the FFmpeg formats of each runner printed | a camera RAW sample |

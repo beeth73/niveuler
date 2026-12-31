@@ -17,10 +17,10 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
   encoder or filter, no memory), then FFmpeg's own words; anything unknown points to `doctor` and the issue tracker.
 - Compositing passes (#18): `nl.masks.passes(plate, cutout, folder)` writes beauty, matte, shadow and composite PNGs.
 - Masks in the manifest (#18): `nl.masks.record` and `nl.masks.save` keep what made a cut-out, and `Manifest.masks`
-  holds it (the timeline fills it once wired).
+  holds it.
 - Moving masks and a cut from a still (#18): `nl.masks.moving_shape(...)` takes keyframes for position, size and
   feather; `nl.masks.cut(photo, background="#00ff00")` keys a still and cleans the edge.
-- Empty opening (#17): a check for three still, silent, untitled seconds at the start (not yet in the review).
+- Empty opening (#17): a check for three still, silent, untitled seconds at the start.
 - A vow binds agents (#9): `propose_cut` takes `vow=`, and it, `edit_cut` and `render_draft` refuse a cut that breaks
   the cut's vow without a reason.
 - `nl.captions.place(table, faces)` or `(table, film=...)` (#15): each verse or caption at the bottom, or at the top
