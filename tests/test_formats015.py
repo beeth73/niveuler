@@ -7,13 +7,11 @@ machines shows in the log. `python -m pytest -q -s tests/test_formats015.py` pri
 from niveuler import _ff
 
 # filters every build has: without one of these a cut cannot be made
-NEEDED_FILTERS = ("adeclick aformat afftdn aresample blend color concat crop ebur128 fade format fps gblur highpass "
-                  "lowpass overlay pad pan scale setpts setsar split tpad trim volume xfade").split()
+NEEDED_FILTERS = ["adeclick", "aformat", "afftdn", "aresample", "blend", "color", "concat", "crop", "ebur128", "fade", "format", "fps", "gblur", "highpass", "lowpass", "overlay", "pad", "pan", "scale", "setpts", "setsar", "split", "tpad", "trim", "volume", "xfade"]
 # filters only some builds have, or only one kind of source needs: recorded, never required
-OTHER_FILTERS = "colorspace eq geq lut3d subtitles zscale".split()
-NEEDED_ENCODERS = "aac ffv1 flac gif pcm_s16le pcm_s24le png".split()
-OTHER_ENCODERS = ("ac3 alac dnxhd eac3 libaom-av1 libmp3lame libopus libsvtav1 libvpx-vp9 libwebp_anim libx264 "
-                  "libx265 prores_ks h264_nvenc h264_videotoolbox h264_vaapi h264_qsv h264_mf libopenh264").split()
+OTHER_FILTERS = ["colorspace", "eq", "geq", "lut3d", "subtitles", "zscale"]
+NEEDED_ENCODERS = ["aac", "ffv1", "flac", "gif", "pcm_s16le", "pcm_s24le", "png"]
+OTHER_ENCODERS = ["ac3", "alac", "dnxhd", "eac3", "libaom-av1", "libmp3lame", "libopus", "libsvtav1", "libvpx-vp9", "libwebp_anim", "libx264", "libx265", "prores_ks", "h264_nvenc", "h264_videotoolbox", "h264_vaapi", "h264_qsv", "h264_mf", "libopenh264"]
 
 
 def test_the_runner_records_its_ffmpeg_formats():
