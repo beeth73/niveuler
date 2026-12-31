@@ -150,7 +150,7 @@ Each decision gets a number, a date, what was decided, and why. Later decisions 
 
 ## D25. Effects are rendered headless from a recipe, in the source's shape, and judged by eye (2026-12-26)
 
-**Decided:** `effects.render(effect, seconds, like=source, **params)` writes a JSON recipe and runs Blender with `-b --factory-startup` and a time limit; frames go to a temporary folder in the cache and are renamed into place only when complete. The cache key is the recipe, the effect script's bytes and the Blender version. `like=` gives the layer the source's shape and frame rate; an overlay refuses a layer of a different shape instead of stretching it. Three effects ship: leak, glint, rings.
+**Decided:** `effects.render(effect, seconds, like=source, **params)` writes a JSON recipe and runs Blender with `-b --factory-startup`, watched for a stall (0.1.5: no total time limit unless `timeout=` is given, see the scenes entry); frames go to a temporary folder in the cache and are renamed into place only when complete. The cache key is the recipe, the effect script's bytes and the Blender version. `like=` gives the layer the source's shape and frame rate; an overlay refuses a layer of a different shape instead of stretching it. Three effects ship: leak, glint, rings.
 
 **Why:** looking at frames, not numbers, found that the first versions looked like graphics: the leak clipped to a white band and, over real footage, hazed the whole frame; the glint was a hard sticker-like star; the rings were even cream circles. Defaults were lowered until nothing clipped, the leak got gaps and an edge fringe, the glint a bloom and a brief swell, the rings uneven noise. A 16:9 glint was stretched onto a 4:3 photo in the first trial, hence the shape rule.
 
@@ -1116,3 +1116,14 @@ records them keeps the film traceable, which was the point of D23 in the first p
 matrix named, never guessed), with the layer's alpha times its opacity as the mask. The blend formulas were measured
 on FFmpeg 9 before use: its overlay mode decides on its first input and its softlight is the Pegtop formula, so the
 cut is always the first input. Tests check each mode against its formula on flat colours.
+
+
+## Blender renders: a stall watchdog, not a time limit (0.1.5)
+
+**Decided:** scenes and effects run Blender with no total time limit unless the caller passes `timeout=`. `_blender_run`
+watches the frames arrive and stops Blender only when no new frame has come for 10 minutes, or ten times the slowest
+frame so far, whichever is longer, with an error that says it looks stuck and what to check.
+**Why:** the old limit (8 s a frame for carvings, 3 s for titles, 2 s for effects, scaled by size) was a budget guessed
+from the 16 GB laptop's GPU. On the Lenovo's Iris Xe the opening stone of the Indo-Gothic notebook ran at about 18 s a
+frame and was stopped at 2400 s while still making steady progress. The limit existed to catch a hung Blender holding
+the render lock; a stall watchdog catches exactly that and nothing else.

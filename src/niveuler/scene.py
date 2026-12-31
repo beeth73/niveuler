@@ -27,13 +27,12 @@ import hashlib
 import json
 import os
 import shutil
-import subprocess
 import tempfile
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from . import _color, _ff, cache, fonts, integrations, text
+from . import _blender_run, _color, _ff, cache, fonts, integrations, text
 from .result import Result
 
 if TYPE_CHECKING:
@@ -165,7 +164,10 @@ class Scene(Result):
 
     def render(self, *, timeout: float | None = None) -> Path:
         """Render with Blender, headless, into a transparent ProRes 4444 clip in niveuler's cache, and return
-        its path. The same recipe on the same Blender is rendered once; one scene renders at a time."""
+        its path. The same recipe on the same Blender is rendered once; one scene renders at a time.
+
+        There is no time limit unless `timeout` (seconds) is given: a slow GPU may take hours and still finish.
+        Blender is stopped only if it stops writing frames for 10 minutes, which means it is stuck (0.1.5)."""
         blender = integrations.blender_path()
         if not blender:
             raise SceneError("Blender was not found. Install it from blender.org or set NIVEULER_BLENDER to its "
@@ -187,19 +189,12 @@ class Scene(Result):
             try:
                 rfile = work / "recipe.json"
                 rfile.write_text(json.dumps({**self.recipe, "out": str(work)}), encoding="utf-8")
-                n, w, h = self.recipe["frames"], self.recipe["w"], self.recipe["h"]
-                per = 8.0 if self.recipe.get("kind") == "carved" else 3.0   # a slab of a million faces, with
-                # its shadows, takes about 2.7 s a frame at 1080p on a 16 GB laptop: the 3 s allowance stopped it
-                limit = timeout or max(180.0, n * per * (w * h) / (1920 * 1080) * max(1, self.recipe["samples"] / 16))
+                n = self.recipe["frames"]
                 t0 = time.time()
-                try:
-                    r = subprocess.run([blender, "-b", "--factory-startup", "-noaudio", "-P", str(self._script), "--",
-                                        str(rfile)], capture_output=True, text=True, timeout=limit,
-                                       encoding="utf-8", errors="replace")
-                except subprocess.TimeoutExpired as e:
-                    raise SceneError(f"Blender took longer than {limit:.0f} s and was stopped: make the scene shorter or smaller") from e
+                r = _blender_run.run([blender, "-b", "--factory-startup", "-noaudio", "-P", str(self._script), "--",
+                                      str(rfile)], work, n, timeout=timeout, error=SceneError)
                 if r.returncode != 0 or not (work / "done.json").exists():
-                    tail = "\n".join((r.stdout + r.stderr).strip().splitlines()[-12:])
+                    tail = "\n".join(r.stdout.strip().splitlines()[-12:])
                     raise SceneError(f"Blender could not render the scene (exit {r.returncode}):\n{tail}")
                 got = len(list(work.glob("f_*.png")))
                 if got != n:

@@ -7,11 +7,12 @@ Blender is not installed, CI included. It answers `--version`, and for `-b ... -
 the frames the recipe asks for, as niveuler's real scripts do: a plain gradient that moves, transparent for a title
 and opaque for a drawing or a carving. It renders nothing; the real scripts are tested where Blender is.
 
-FAKE_BLENDER_MODE picks a failure: "fail" (exit 1 with a message), "short" (a frame missing), "silent" (exit 0 with
+FAKE_BLENDER_MODE picks a failure: "fail" (exit 1 with a message), "short" (a frame missing), "stall" (hangs after two frames), "slow" (0.1 s a frame), "silent" (exit 0 with
 no done.json). FAKE_BLENDER_CALLS names a file that gets a line for every render, to count them."""
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 
@@ -33,6 +34,10 @@ def main(argv: list[str]) -> int:
     alpha = recipe.get("kind", "title") not in ("drawing", "carved")
     x = np.linspace(0, 255, w)[None, :].repeat(h, axis=0)
     for k in range(1, n + 1 - (mode == "short")):
+        if mode == "stall" and k == 3:
+            time.sleep(3600)                                      # hangs after two frames, like a stuck driver
+        if mode == "slow":
+            time.sleep(0.1)                                       # steady but slow, like a weak GPU
         g = ((x + 8 * k) % 256).astype(np.uint8)
         rgb = np.stack([g, 255 - g, np.full_like(g, 90)], axis=2)
         if alpha:

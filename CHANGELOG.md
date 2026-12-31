@@ -167,6 +167,8 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- Blender scenes and effects have no total time limit any more. The old limit was guessed from a fast GPU and stopped a healthy carved-stone render on a laptop with integrated graphics (about 18 s a frame). A watchdog now stops Blender only when it writes no new frame for 10 minutes (or ten times its slowest frame), and says it looks stuck; `render(timeout=)` remains as an opt-in cap.
+
 - Denoise no longer dulls a held tone (#19): with no quiet stretch (a drone, an organ) the noise floor was measured
   as the tone itself, and up to 3.5 dB came off the upper partials; the floor is now also read between the spectral
   peaks. The rumble filter is eight-pole, so a 55 Hz note keeps its level (0.9 dB, not 2.3) and rumble below it falls

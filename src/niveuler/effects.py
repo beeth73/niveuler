@@ -22,13 +22,12 @@ from __future__ import annotations
 import hashlib
 import json
 import shutil
-import subprocess
 import tempfile
 from pathlib import Path
 
 import numpy as np
 
-from . import _color, _decode, _ff, _probe, cache, config, integrations
+from . import _blender_run, _color, _decode, _ff, _probe, cache, config, integrations
 from .plan import Plan, Step
 from .result import Result
 
@@ -144,14 +143,10 @@ def render(effect: str, seconds: float, *, like=None, size: tuple[int, int] = (1
     try:
         rfile = work / "recipe.json"
         rfile.write_text(json.dumps({**recipe, "out": str(work)}), encoding="utf-8")
-        limit = timeout or max(120.0, frames * 2.0 * (w * h) / (1920 * 1080) * max(1, samples / 16))
         import time
         t0 = time.time()
-        try:
-            r = subprocess.run([blender, "-b", "--factory-startup", "-noaudio", "-P", str(SCRIPT), "--", str(rfile)],
-                               capture_output=True, text=True, timeout=limit, encoding="utf-8", errors="replace")
-        except subprocess.TimeoutExpired as e:
-            raise EffectError(f"Blender took longer than {limit:.0f} s and was stopped: make the effect shorter or smaller") from e
+        r = _blender_run.run([blender, "-b", "--factory-startup", "-noaudio", "-P", str(SCRIPT), "--", str(rfile)],
+                             work, frames, timeout=timeout, error=EffectError, what=f"'{effect}'")
         took = time.time() - t0
         if r.returncode != 0 or not (work / "done.json").exists():
             tail = "\n".join((r.stdout + r.stderr).strip().splitlines()[-12:])
