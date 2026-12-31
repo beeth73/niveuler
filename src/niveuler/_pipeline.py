@@ -15,7 +15,7 @@ import io
 import json
 import os
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -30,7 +30,9 @@ if TYPE_CHECKING:
     from .timeline import Timeline
 
 SELECT = ["path", "id", "start", "end", "rating", "tags"]
-KONTE = ["number", "file", "start", "seconds", "koma", "sound", "voice", "hold", "speed", "reverse", "freeze"]
+KONTE = ["number", "file", "start", "seconds", "koma", "sound", "voice", "hold", "speed", "reverse", "freeze",
+         "thumbnail", "camera", "action"]
+NOTES = {"thumbnail": 1024, "camera": 200, "action": 200}     # what a person writes on a cut, and its length
 FLAGS = ("sound", "voice", "reverse", "freeze")
 NOTE = ["n", "time", "note", "who", "status", "answer"]
 MAX_NOTES = 2000
@@ -189,6 +191,62 @@ def openers(tl: Timeline, shots: Iterable[int]) -> dict[int, Timeline]:
     return out
 
 
+# ------------------------------------------------------------ dailies
+
+_DAY_DATE = re.compile(r"(?<!\d)(20\d\d)[-_.]?(0[1-9]|1[0-2])[-_.]?(0[1-9]|[12]\d|3[01])(?!\d)")
+_DAY_WORD = re.compile(r"(?<![a-z])day[ _.-]?(\d{1,3})(?!\d)", re.IGNORECASE)
+_SCENE = re.compile(r"(?<![a-z])(?:scene|scn|sc)[ _.-]?(\d{1,4}[a-z]?)(?![a-z\d])", re.IGNORECASE)
+
+
+def _natural(text: str) -> list[int | str]:
+    return [int(t) if t.isdecimal() else t.casefold() for t in re.split(r"(\d+)", text)]
+
+
+def _found(parts: list[str], *patterns: re.Pattern[str]) -> re.Match[str] | None:
+    """The first match in the file's name, else in the nearest folder that has one."""
+    for part in reversed(parts):
+        for pattern in patterns:
+            m = pattern.search(part)
+            if m:
+                return m
+    return None
+
+
+def dailies_plan(files: Iterable[str | os.PathLike[str]]) -> dict[str, Any]:
+    """Group clips into dailies by shooting day and scene, from their names and folders alone; no file is opened.
+
+    - `files`: the paths of a folder listing.
+
+    A day is a date (2026-05-02, 20260502) or "day 3"; a scene is "scene 12", "sc12" or "scn 12A". The file's own
+    name is read first, then its folders, nearest first. Returns {"dailies": [{"day", "scene", "name", "files"}],
+    "skipped": paths that are not video by their extension}, in order of day and scene, files in natural order.
+    What cannot be told is left empty ("" day or scene), not guessed.
+
+        >>> for group in dailies_plan(sorted(Path("rushes").rglob("*")))["dailies"]:
+        ...     print(group["name"], len(group["files"]))"""
+    groups: dict[tuple[str, str], list[str]] = {}
+    skipped: list[str] = []
+    for item in files:
+        p = Path(item).expanduser()
+        if p.name.startswith(".") or _probe.kind_of(p) != "video":
+            skipped.append(str(p))
+            continue
+        parts = [*p.parts[:-1], p.stem]
+        day, m = "", _found(parts, _DAY_DATE, _DAY_WORD)
+        if m:
+            day = "-".join(m.groups()) if len(m.groups()) == 3 else f"day {int(m[1])}"
+        s = _found(parts, _SCENE)
+        scene = s[1].upper().lstrip("0") or "0" if s else ""
+        groups.setdefault((day, scene), []).append(str(p))
+    out = []
+    for day, scene in sorted(groups, key=lambda k: (not k[0], _natural(k[0]), not k[1], _natural(k[1]))):
+        label = [f"day-{day.removeprefix('day ')}" if day else "day-unknown",
+                 f"scene-{scene}" if scene else "scene-unknown"]
+        out.append({"day": day, "scene": scene, "name": "_".join(["dailies", *label]),
+                    "files": sorted(groups[day, scene], key=lambda f: _natural(Path(f).name))})
+    return {"dailies": out, "skipped": skipped}
+
+
 # ------------------------------------------------------------ client notes
 
 def _seconds(raw: str) -> float:
@@ -299,7 +357,8 @@ def decline(tl: Timeline, n: int, why: str) -> Timeline:
 
 class Konte(Result):
     """The cut as a sheet, one row per cut: number, file, start, seconds, seconds+koma at the film's rate,
-    whether the clip's sound is on, whether it is a voice, and the reason for a hold."""
+    whether the clip's sound is on, whether it is a voice, the reason for a hold, and your own thumbnail (a path),
+    camera and action."""
 
     kind = "konte"
 
@@ -310,10 +369,43 @@ class Konte(Result):
         """One row per cut."""
         return pd.DataFrame(self.rows, columns=KONTE)
 
+    def annotate(self, *, thumbnails: Mapping[int, str | os.PathLike[str]] | None = None,
+                 camera: Mapping[int, str] | None = None, action: Mapping[int, str] | None = None,
+                 sheet: str | os.PathLike[str] | None = None) -> Konte:
+        """Write on the cuts: a thumbnail's path, the camera, the action. Each is given by cut number (1 is the
+        first). No picture is opened or made. Returns this konte.
+
+        - `sheet`: a konte CSV you edited; its thumbnail, camera and action are taken up, cut by cut in order.
+          What you give by number overrides it.
+
+            >>> tl.konte().annotate(camera={1: "pan left"}, action={1: "she turns"}).save("konte.csv")"""
+        if sheet is not None:
+            read = _read_csv(Path(sheet).expanduser())
+            head = [c.strip().lower() for c in read[0]] if read else []
+            if len(read) - 1 != len(self.rows):
+                raise ValueError(f"the sheet has {max(0, len(read) - 1)} cuts and this konte {len(self.rows)}")
+            cells = [dict(zip(head, r)) for r in read[1:]]
+            for name in NOTES:
+                for i, r in enumerate(cells, 1):
+                    if r.get(name, "").strip():
+                        self._write(name, i, r[name])
+        for name, said in (("thumbnail", thumbnails), ("camera", camera), ("action", action)):
+            for n, value in (said or {}).items():
+                self._write(name, n, os.fspath(value))
+        return self
+
+    def _write(self, name: str, n: int, value: str) -> None:
+        if isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= len(self.rows):
+            raise ValueError(f"there is no cut {n}: cuts are 1 to {len(self.rows)}")
+        if not isinstance(value, str) or len(value) > NOTES[name]:
+            raise ValueError(f"cut {n}: {name} is text of at most {NOTES[name]} characters")
+        words = value.strip() if name == "thumbnail" else " ".join(value.split())
+        self.rows[n - 1][name] = words or None
+
     def save(self, path: str | os.PathLike[str], *, overwrite: bool = False) -> Path:
         """Write the sheet as CSV. Never inside a folder of originals; another file only with overwrite=True."""
         out = check_write(path, overwrite=overwrite)
-        _write_csv(out, KONTE, [[("yes" if r[c] else "no") if c in FLAGS else r[c] for c in KONTE]
+        _write_csv(out, KONTE, [[("yes" if r[c] else "no") if c in FLAGS else "" if r[c] is None else r[c] for c in KONTE]
                                 for r in self.rows])
         return out
 
@@ -338,7 +430,7 @@ def konte(tl: Timeline) -> Konte:
         rows.append({"number": i, "file": s.source, "start": round(s.start, 4), "seconds": round(s.seconds, 4),
                      "koma": f"{frames // base}+{frames % base}", "sound": s.sound, "voice": s.voice, "hold": s.hold,
                      "speed": getattr(s, "speed", 1.0), "reverse": getattr(s, "reverse", False),
-                     "freeze": getattr(s, "freeze", False)})
+                     "freeze": getattr(s, "freeze", False), "thumbnail": None, "camera": None, "action": None})
     return Konte(rows, tl.fps)
 
 
@@ -355,7 +447,8 @@ def _yes(raw: str, what: str, default: bool) -> bool:
 
 def from_konte(csv_path: str | os.PathLike[str], size: tuple[int, int], fps: float) -> Timeline:
     """A Timeline from a konte sheet. Needs the columns file and seconds or koma; start, sound, voice and hold are
-    optional; speed, reverse and freeze too; rows are cuts in order. Every value is checked as Timeline.load checks it, and every file must exist
+    optional; speed, reverse and freeze too; thumbnail, camera and action are not read into the cut (see
+    `Konte.annotate`); rows are cuts in order. Every value is checked as Timeline.load checks it, and every file must exist
     (a relative path is from the sheet's folder). It holds the shots only: no titles, song or dissolves."""
     from .timeline import FPS_RANGE, MAX_SHOTS, Timeline, _num
     p = Path(csv_path).expanduser()

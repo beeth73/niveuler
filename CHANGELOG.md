@@ -6,6 +6,8 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- Konte columns for your own thumbnail, camera and action (#17): `tl.konte().annotate(camera={1: "pan left"})`, or
+  `annotate(sheet="konte.csv")` to take up what you typed; `from_konte` leaves them out of the cut.
 - `niveuler doctor` starts with what the computer is: processor, cores, memory and graphics names (#6); a how-to page
   drafts settings by class of machine.
 - Consent in the media table (#9): `people.mark(nl.scan("shoot"))` adds a `consent` column, "yes", "no" or empty.
