@@ -94,10 +94,16 @@ def emissive_material(name):
 
 def comp(*passes):
     """Compositor chain of glare passes, each a dict: type, threshold, strength, size (+ streaks, angle)."""
-    ng = bpy.data.node_groups.new("comp", "CompositorNodeTree")
-    sc.compositing_node_group = ng
-    ng.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
-    rl, go = ng.nodes.new("CompositorNodeRLayers"), ng.nodes.new("NodeGroupOutput")
+    if hasattr(sc, "compositing_node_group"):          # Blender 5: a compositor node group on the scene
+        ng = bpy.data.node_groups.new("comp", "CompositorNodeTree")
+        sc.compositing_node_group = ng
+        ng.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
+        rl, go = ng.nodes.new("CompositorNodeRLayers"), ng.nodes.new("NodeGroupOutput")
+    else:                                              # Blender 4: the scene's own node tree, a Composite output
+        sc.use_nodes = True
+        ng = sc.node_tree
+        ng.nodes.clear()
+        rl, go = ng.nodes.new("CompositorNodeRLayers"), ng.nodes.new("CompositorNodeComposite")
     sock = rl.outputs["Image"]
     for ps in passes:
         gl = ng.nodes.new("CompositorNodeGlare")
@@ -109,10 +115,34 @@ def comp(*passes):
             try:
                 gl.inputs[k].default_value = v
             except (KeyError, TypeError, AttributeError):
-                pass
+                _old_glare(gl, k, v)                   # Blender 4 keeps these as node properties, not inputs
         ng.links.new(sock, gl.inputs["Image"])
         sock = gl.outputs["Image"]
     ng.links.new(sock, go.inputs[0])
+
+
+def _old_glare(gl, k, v):
+    """A glare setting on Blender 4's node: its properties have other names and ranges."""
+    try:
+        if k == "Type":
+            gl.glare_type = {"Fog Glow": "FOG_GLOW", "Streaks": "STREAKS", "Bloom": "BLOOM", "Ghosts": "GHOSTS",
+                             "Simple Star": "SIMPLE_STAR"}.get(v, "FOG_GLOW")
+        elif k == "Quality":
+            gl.quality = "HIGH"
+        elif k == "Threshold":
+            gl.threshold = float(v)
+        elif k == "Strength":
+            gl.mix = max(-1.0, min(1.0, float(v) * 2 - 1))
+        elif k == "Size":
+            gl.size = max(1, min(9, round(5 + 4 * float(v))))
+        elif k == "Streaks":
+            gl.streaks = int(v)
+        elif k == "Streaks Angle":
+            gl.angle_offset = float(v)
+        elif k == "Fade":
+            gl.fade = float(v)
+    except (AttributeError, TypeError, ValueError):
+        pass
 
 
 def envelope(t, dur, attack, release):

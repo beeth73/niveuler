@@ -71,7 +71,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ffmpeg libfribidi0 fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji
       - name: FFmpeg (macOS)
         if: runner.os == 'macOS'
-        run: brew install ffmpeg fribidi
+        # Homebrew's lib folder on Apple-silicon runners is not one the loader searches: Pillow found no FriBiDi there
+        run: |
+          brew install ffmpeg fribidi
+          echo "DYLD_FALLBACK_LIBRARY_PATH=$(brew --prefix)/lib:/usr/local/lib:/usr/lib" >> "$GITHUB_ENV"
       - name: FFmpeg (Windows)
         if: runner.os == 'Windows'
         run: choco install ffmpeg -y --no-progress
@@ -80,8 +83,14 @@ jobs:
         shell: pwsh
         # Pillow loads the DLL by name; beside python.exe it is found without putting all of MSYS2 on the PATH
         run: |
-          C:\msys64\usr\bin\pacman.exe -Sy --noconfirm mingw-w64-x86_64-fribidi
-          Copy-Item C:\msys64\mingw64\bin\libfribidi-0.dll (Split-Path (Get-Command python).Source)
+          # MSYS2's UCRT64 package first (its default environment now), then the older MINGW64 one
+          $dest = Split-Path (Get-Command python).Source
+          foreach ($pair in @(@('mingw-w64-ucrt-x86_64-fribidi', 'ucrt64'), @('mingw-w64-x86_64-fribidi', 'mingw64'))) {
+            C:\msys64\usr\bin\pacman.exe -Sy --noconfirm $pair[0]
+            $dll = "C:\msys64\$($pair[1])\bin\libfribidi-0.dll"
+            if (Test-Path $dll) { Copy-Item $dll $dest; exit 0 }
+          }
+          Write-Error "no FriBiDi DLL from MSYS2: shaping tests would fail; check the package names"; exit 1
       - name: Install
         env:
           PIP_CONSTRAINT: constraints/build.txt
@@ -134,7 +143,7 @@ jobs:
       - name: FFmpeg and what Blender needs without a screen
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg libfribidi0 fonts-noto-core libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libsm6 libxkbcommon0
+          sudo apt-get install -y ffmpeg libfribidi0 fonts-noto-core libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libegl1 libsm6 libxkbcommon0
       - name: Blender, checked against the release's own checksums
         run: |
           base="https://download.blender.org/release/Blender${BLENDER%.*}"

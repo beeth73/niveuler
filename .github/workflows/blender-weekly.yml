@@ -26,7 +26,7 @@ jobs:
       - name: FFmpeg and what Blender needs without a screen
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg libfribidi0 fonts-noto-core libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libsm6 libxkbcommon0
+          sudo apt-get install -y ffmpeg libfribidi0 fonts-noto-core libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libegl1 libsm6 libxkbcommon0
       - name: Blender, checked against the release's own checksums
         run: |
           base="https://download.blender.org/release/Blender${BLENDER%.*}"

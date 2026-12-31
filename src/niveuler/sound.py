@@ -971,7 +971,7 @@ class MixResult(Result):
         if mne:
             rest = [st for b, st in self._stems.items() if b != "dialogue"]
             if rest:
-                plans.append(audio.write_plan(sum(rest) * self._stem_k, folder / f"mne{suffix}", sr=self.sr,
+                plans.append(audio.write_plan(np.sum(rest, axis=0) * self._stem_k, folder / f"mne{suffix}", sr=self.sr,
                                               bits=bits, overwrite=overwrite))
         return Plan(f"write {len(plans)} stems", overwrite=overwrite, steps=[s for p in plans for s in p.steps])
 
