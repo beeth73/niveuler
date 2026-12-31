@@ -157,7 +157,8 @@ def see_through(source: str) -> bool:
             with Image.open(source) as im:
                 if "A" not in im.getbands() and "transparency" not in im.info:
                     return False
-                return im.convert("RGBA").getchannel("A").getextrema()[0] < 250
+                low = im.convert("RGBA").getchannel("A").getextrema()[0]   # one band: (min, max)
+                return float(low[0] if isinstance(low, tuple) else low) < 250
         except OSError:
             return has_alpha(source)
     return has_alpha(source)
