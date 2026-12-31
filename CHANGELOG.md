@@ -6,6 +6,8 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- `nl.archive.pitch(recording, "out.wav", expected=50, measured=51.2)` (#19): a plan that corrects a transfer's speed
+  and pitch from a reference of known frequency (found by itself when not given), recorded as a restoration.
 - Match cuts by movement (#12): `tl.rhymes` also ranks shots that start moving the way the named shot is moving as
   it ends (optical flow with OpenCV, frame differences without).
 - Multicam by content (#7): `nl.multicam(..., by="sound")` gives the picture to the angle that is sounding, so an
