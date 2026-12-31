@@ -6,6 +6,8 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- Multicam by content (#7): `nl.multicam(..., by="sound")` gives the picture to the angle that is sounding, so an
+  accompanist's solo gets their angle; "interval" (in turn) stays the default and the fallback.
 - Two nights of one piece (#16): `nl.align_nights(a, b)` lines them up by their sound, and `nl.weave(...)` picks for
   each section the night whose level holds steadier. `nl.selftape(file, max_seconds=90)` reports length, picture,
   sound level, slate and framing.
