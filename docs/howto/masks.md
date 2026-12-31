@@ -30,6 +30,21 @@ print(len(spot), np.asarray(spot[0]).shape)               # one mask for each fr
   `composite.png` (all of them over the plate).
 - A film made from cut-outs saved this way lists their records in its manifest, under `masks`.
 
+## What a mask is for, on a still
+
+```python
+words = Image.new("RGBA", figure.size, (0, 0, 0, 0))
+ImageDraw.Draw(words).rectangle((20, 70, 300, 100), fill=(20, 20, 20, 255))    # stands for a title
+
+nl.masks.behind(figure, mask, words).save("title-behind.png")
+nl.masks.blur_background(figure, mask, radius=8).save("soft-background.png")
+nl.masks.grade_apart(figure, mask, background={"saturation": 0.2, "brightness": 0.8}).save("apart.png")
+nl.masks.double_exposure(figure, Image.open("wall.png"), mask).save("double.png")
+```
+
+`nl.masks.cut_cached("photo.jpg", background="#00ff00")` keeps a cut in the cache, so the same file and settings are
+cut once. These work on stills; none of them follows a moving subject in a video.
+
 Limits:
 
 - `cut` keys on a colour or on brightness. It suits a plain or green background; hair, motion blur and a background
