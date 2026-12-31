@@ -31,4 +31,5 @@ title-spots
 cues
 consent
 book
+hardware
 ```

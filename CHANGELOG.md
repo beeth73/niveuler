@@ -6,6 +6,20 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- Rhythm per act (#11): shot-length figures for each act from the shot lengths and act starts (not yet in the
+  review).
+- CI: the Blender tests also run weekly, in their own workflow with the same pinned version and checksum check (#22).
+- Konte columns for your own thumbnail, camera and action (#17): `tl.konte().annotate(camera={1: "pan left"})`, or
+  `annotate(sheet="konte.csv")` to take up what you typed; `from_konte` leaves them out of the cut.
+- `niveuler doctor` starts with what the computer is: processor, cores, memory and graphics names (#6); a how-to page
+  drafts settings by class of machine.
+- Consent in the media table (#9): `people.mark(nl.scan("shoot"))` adds a `consent` column, "yes", "no" or empty.
+- `nl.archive.table(photos, order="year"|"name"|"added", captions=said)` (#19): a row for each museum label.
+- Show report (#14): `nl.showreport.report(review, tl.cue_sheet())` numbers the cues and says which went, were held,
+  late, early or missed, with the review's notes and their basis; `nl.showreport.acts(...)` gives chapter cues, an
+  interval card and the curtain call as data.
+- SCC captions (#8): `nl.captions.scc(subtitles, "talk.scc")` writes CEA-608 pop-on captions in 29.97 drop-frame,
+  and refuses characters 608 cannot show. Not yet checked against a broadcast decoder.
 - CI fails on a rising skip count (#22): `NIVEULER_MAX_SKIPS` makes a run with more skipped tests than the limit fail,
   naming it; the fast Linux job sets 15 until the first dev-ci run measures what Linux skips.
 - Turnovers and delivery, part of #17: `tl.textless()` (the cut with no titles or captions), `tl.stems_plan(folder,

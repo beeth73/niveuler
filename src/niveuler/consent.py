@@ -28,6 +28,8 @@ from .notes import Note
 from .result import Result
 
 if TYPE_CHECKING:
+    import pandas as pd
+
     from .manifest import Manifest
     from .plan import Plan
     from .timeline import Timeline
@@ -103,6 +105,24 @@ class Register(Result):
         return [{"who": who, "consent": r["consent"], "on": r["on"], "note": r["note"],
                  "file_ids": [f["id"] for f in r["files"] if f["id"] in used]}
                 for who, r in self.people.items() if any(f["id"] in used for f in r["files"])]
+
+    def mark(self, table: pd.DataFrame) -> pd.DataFrame:
+        """A copy of a media table (from `nl.scan`) with a `consent` column: "no" where the file is listed for
+        anyone who said no, "yes" where it is listed only for people who said yes, and empty where nobody has been
+        recorded for it. Empty is not a yes.
+
+            >>> media = people.mark(nl.scan("shoot"))
+            >>> media[media.consent != "yes"]"""
+        if "id" not in table.columns:
+            raise ValueError("the table has no id column: pass the media table that nl.scan returns")
+        said: dict[str, str] = {}
+        for r in self.people.values():
+            for f in r["files"]:
+                if said.get(f["id"]) != "no":
+                    said[f["id"]] = r["consent"]
+        out = table.copy()
+        out["consent"] = [said.get(i, "") for i in out["id"]]
+        return out
 
     def save(self, path: str | os.PathLike[str], *, overwrite: bool = False) -> Path:
         """Write the register as JSON. It names people: keep it private. Never inside a folder of originals."""

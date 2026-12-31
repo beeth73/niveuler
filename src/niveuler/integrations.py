@@ -261,8 +261,10 @@ class Toolbox(Result):
 
     kind = "toolbox"
 
-    def __init__(self, tools: list[Tool], features: list[dict] | None = None, hardware: list[dict] | None = None):
+    def __init__(self, tools: list[Tool], features: list[dict] | None = None, hardware: list[dict] | None = None,
+                 machine: dict | None = None):
         self.tools = tools
+        self.machine = machine or {}        # this computer: system, processor, cores, memory_gb, graphics
         self.hardware = hardware or []      # hardware encoders FFmpeg lists here: api, encoders, used
         self.features = features or []      # what works here, feature by feature: feature, works, needs
 
@@ -279,10 +281,12 @@ class Toolbox(Result):
         return pd.DataFrame([asdict(t) for t in self.tools])
 
     def _fields(self) -> dict:
-        return {"tools": [asdict(t) for t in self.tools], "features": self.features, "hardware": self.hardware}
+        return {"tools": [asdict(t) for t in self.tools], "features": self.features, "hardware": self.hardware,
+                "machine": self.machine}
 
     def __str__(self) -> str:
-        lines = ["tools on this machine:"]
+        from . import _machine
+        lines = [*(_machine.lines(self.machine) if self.machine else []), "tools on this machine:"]
         for t in self.tools:
             state = "found" if t.found else "missing"
             if t.found and not t.enabled:
@@ -308,6 +312,6 @@ class Toolbox(Result):
 def available() -> Toolbox:
     """Detect the outside tools niveuler can use. Nothing is installed or enabled by this call.
     Paths can be pinned with NIVEULER_WHISPER_CLI, NIVEULER_WHISPER_MODEL and NIVEULER_BLENDER."""
-    from . import _ff
+    from . import _ff, _machine
     listed = _by_hardware(_ff.encoders()) if shutil.which("ffmpeg") else []
-    return Toolbox(_detect(), _features(), listed)
+    return Toolbox(_detect(), _features(), listed, _machine.machine())

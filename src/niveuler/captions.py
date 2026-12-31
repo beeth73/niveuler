@@ -200,3 +200,177 @@ def verses(lines: str | os.PathLike[str] | Iterable[str], taps: Iterable[float],
             raise ValueError(f"the last line starts at {times[-1]:g} s, so it cannot end at {last:g} s")
         times.append(last)
     return pd.DataFrame({"start_s": times[:-1], "end_s": times[1:], "text": words})
+
+
+# ------------------------------------------------------------ SCC (CEA-608)
+
+_SCC_RATE = 30000 / 1001
+_COLUMNS, _ROWS = 32, 4
+# the basic character set: ASCII from space to DEL, except where 608 puts another letter
+_BASIC = {chr(c): c for c in range(0x20, 0x7F) if chr(c) not in "*\\^_`{|}~"}
+_BASIC.update(zip("\u2019\u00e1\u00e9\u00ed\u00f3\u00fa\u00e7\u00f7\u00d1\u00f1\u2588",
+                  (0x27, 0x2A, 0x5C, 0x5E, 0x5F, 0x60, 0x7B, 0x7C, 0x7D, 0x7E, 0x7F)))
+# special characters, sent as a doubled two-byte code (0x39, the transparent space, is left out)
+_SPECIAL = dict(zip("\u00ae\u00b0\u00bd\u00bf\u2122\u00a2\u00a3\u266a\u00e0", range(0x30, 0x39)))
+_SPECIAL.update(zip("\u00e8\u00e2\u00ea\u00ee\u00f4\u00fb", range(0x3A, 0x40)))
+_PAC = {12: (0x13, 0x40), 13: (0x13, 0x60), 14: (0x14, 0x40), 15: (0x14, 0x60)}     # row: preamble bytes
+
+
+def _parity(byte: int) -> int:
+    """The byte with its top bit set so that the number of ones is odd."""
+    return byte if bin(byte).count("1") % 2 else byte | 0x80
+
+
+def _word(a: int, b: int) -> str:
+    return f"{_parity(a):02x}{_parity(b):02x}"
+
+
+def _control(a: int, b: int) -> list[str]:
+    """A control code, sent twice as 608 decoders expect."""
+    return [_word(a, b)] * 2
+
+
+def _scc_rows(words: str, number: int) -> list[str]:
+    """The cue's lines, wrapped to 32 columns; characters 608 cannot show are refused."""
+    bad = sorted({c for c in words if c != "\n" and c not in _BASIC and c not in _SPECIAL})
+    if bad:
+        raise ValueError(f"caption {number}: CEA-608 has no {', '.join(map(repr, bad[:8]))}; SCC carries English "
+                         f"and a few accented letters only (write .srt or .vtt for other scripts)")
+    rows: list[str] = []
+    for line in words.split("\n"):
+        row = ""
+        for word in line.split():
+            if len(word) > _COLUMNS:
+                raise ValueError(f"caption {number}: a word of {len(word)} characters does not fit {_COLUMNS} columns")
+            if row and len(row) + 1 + len(word) > _COLUMNS:
+                rows.append(row)
+                row = word
+            else:
+                row = f"{row} {word}" if row else word
+        if row:
+            rows.append(row)
+    if not rows:
+        raise ValueError(f"caption {number} has no words")
+    if len(rows) > _ROWS:
+        raise ValueError(f"caption {number} needs {len(rows)} rows of {_COLUMNS} columns; at most {_ROWS} fit: "
+                         f"split it")
+    return rows
+
+
+def _scc_load(rows: list[str]) -> list[list[str]]:
+    """What is sent before a caption is shown, in units that must not be broken apart."""
+    units = [_control(0x14, 0x2E), _control(0x14, 0x20)]        # erase the hidden memory; load into it (pop-on)
+    for k, row in enumerate(rows):
+        column = (_COLUMNS - len(row)) // 2
+        first, second = _PAC[16 - len(rows) + k]
+        units.append(_control(first, second + 0x10 + column // 4 * 2))
+        if column % 4:
+            units.append(_control(0x17, 0x20 + column % 4))       # tab to the exact column
+        pair: list[int] = []
+        for c in row:
+            if c in _SPECIAL:
+                if pair:
+                    units.append([_word(pair[0], 0)])
+                    pair = []
+                units.append(_control(0x11, _SPECIAL[c]))
+                continue
+            pair.append(_BASIC[c])
+            if len(pair) == 2:
+                units.append([_word(*pair)])
+                pair = []
+        if pair:
+            units.append([_word(pair[0], 0)])
+    return units
+
+
+class SccFile(Result):
+    """What `scc` wrote: the file, its captions, and a note for every caption that could not be shown on time."""
+
+    kind = "scc"
+
+    def __init__(self, path: str, cues: int, notes: list[Note]):
+        self.path, self.cues, self.notes = path, cues, notes
+
+    def _fields(self) -> dict[str, Any]:
+        return {"path": self.path, "cues": self.cues, "notes": [n.to_dict() for n in self.notes]}
+
+    def __str__(self) -> str:
+        return "\n".join([f"{self.cues} captions written to {Path(self.path).name} (CEA-608, 29.97 drop-frame)",
+                          *(f"  {n}" for n in self.notes[:20])])
+
+
+def scc(subtitles: Any, path: str | os.PathLike[str], *, overwrite: bool = False) -> SccFile:
+    """Write captions as a Scenarist .scc file: CEA-608 channel 1, pop-on, timed in 29.97 drop-frame.
+
+    - `subtitles`: an .srt or .vtt file, a transcript, or a table with start_s, end_s, text.
+
+    Lines are wrapped to 32 columns, up to 4 rows at the foot of the picture, centred. CEA-608 sends two characters
+    a frame, so a caption has to be sent before it shows: one that starts too soon appears late, with a note.
+    Characters outside the 608 basic and special sets are refused. Never inside a folder of originals; an existing
+    file only with overwrite=True. Not yet checked against a broadcast decoder.
+
+        >>> nl.captions.scc("talk.en.srt", "talk.scc")"""
+    from . import config, timecode
+    from .plan import check_write
+    table = _cues(subtitles)
+    cues = sorted(((float(r.start_s), float(r.end_s), str(r.text)) for r in table.itertuples()), key=lambda r: r[:2])
+    if not cues:
+        raise ValueError("there are no captions")
+    loads: list[list[list[str]]] = []
+    shows: list[int] = []
+    ends: list[int] = []
+    notes: list[Note] = []
+    free = 0                                          # the first frame after the previous caption was shown
+    for i, (a, b, words) in enumerate(cues, 1):
+        if a < 0 or b <= a:
+            raise ValueError(f"caption {i} runs from {a:g} to {b:g} s")
+        load = _scc_load(_scc_rows(words, i))
+        need = sum(map(len, load))
+        wanted = round(a * _SCC_RATE)
+        show = max(wanted, free + need + 2 * len(ends))     # room left for the erase codes that may fall inside
+        if show - wanted > 1:
+            late = (show - wanted) / _SCC_RATE
+            if show >= round(b * _SCC_RATE):
+                raise ValueError(f"caption {i} at {a:.2f} s cannot be sent in time: it takes {need} frames; give the "
+                                 f"captions before it more room")
+            notes.append(Note(f"caption {i} appears {late:.2f} s late: it takes {need} frames to send",
+                              "captions.scc_late", cue=i, late=round(late, 3)))
+        loads.append(load)
+        shows.append(show)
+        ends.append(max(show + 2, round(b * _SCC_RATE)))
+        free = show + 2
+    slots: dict[int, str] = {}
+
+    def put(at: int, unit: list[str]) -> None:
+        for k, word in enumerate(unit):
+            slots[at + k] = word
+
+    for k, show in enumerate(shows):
+        put(show, _control(0x14, 0x2F))                  # end of caption: the hidden memory is shown
+        following = shows[k + 1] if k + 1 < len(shows) else None
+        if following is None or ends[k] + 2 <= following:
+            put(ends[k], _control(0x14, 0x2C))           # erase the screen; otherwise the next one replaces it
+    for load, show in zip(loads, shows):
+        at = show
+        for unit in reversed(load):                      # backwards from the moment of showing, around erases
+            at -= len(unit)
+            while any(at + k in slots for k in range(len(unit))):
+                at -= 1
+            if at < 0:
+                raise ValueError("a caption cannot be sent before the film starts")
+            put(at, unit)
+    lines: list[tuple[int, list[str]]] = []
+    previous = -2
+    for frame in sorted(slots):
+        if frame != previous + 1:
+            lines.append((frame, []))
+        lines[-1][1].append(slots[frame])
+        previous = frame
+    rate = timecode.rate("29.97", drop=True)
+    body = "Scenarist_SCC V1.0\n\n" + "".join(f"{timecode.of(f, rate)}\t{' '.join(w)}\n\n" for f, w in lines)
+    out = Path(path).expanduser()
+    if out.suffix.lower() != ".scc":
+        raise ValueError(f"an SCC file is named .scc, not {out.name!r}")
+    out = check_write(out, overwrite=overwrite)
+    config.write_text_atomic(out, body)
+    return SccFile(str(out), len(cues), notes)

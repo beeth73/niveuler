@@ -67,6 +67,7 @@ speech
 :maxdepth: 1
 
 critique
+showreport
 ```
 
 ## Safety, settings and records
