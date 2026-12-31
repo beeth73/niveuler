@@ -6,6 +6,8 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- SCC captions (#8): `nl.captions.scc(subtitles, "talk.scc")` writes CEA-608 pop-on captions in 29.97 drop-frame,
+  and refuses characters 608 cannot show. Not yet checked against a broadcast decoder.
 - CI fails on a rising skip count (#22): `NIVEULER_MAX_SKIPS` makes a run with more skipped tests than the limit fail,
   naming it; the fast Linux job sets 15 until the first dev-ci run measures what Linux skips.
 - Turnovers and delivery, part of #17: `tl.textless()` (the cut with no titles or captions), `tl.stems_plan(folder,
