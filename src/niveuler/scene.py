@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from . import _blender_run, _color, _ff, cache, fonts, integrations, text
+from ._stage import Stage, StageError, stage  # noqa: F401  (nl.scene.stage, 0.1.5 experimental)
 from .result import Result
 
 if TYPE_CHECKING:
@@ -40,7 +41,8 @@ if TYPE_CHECKING:
 
 SCRIPT = Path(__file__).with_name("_blender_scene.py")
 SCRIPTS = {"title": SCRIPT, "drawing": Path(__file__).with_name("_blender_drawing.py"),
-           "carved": Path(__file__).with_name("_blender_carved.py")}
+           "carved": Path(__file__).with_name("_blender_carved.py"),
+           "stage": Path(__file__).with_name("_blender_stage.py")}
 STYLES = {
     "lines": "the picture's outlines in ink, the strongest first, each drawn from one end to the other",
     "one line": "one continuous line that never lifts from the paper, through the picture's strongest outlines",
@@ -108,7 +110,7 @@ class Scene(Result):
 
     def _encode(self) -> list[str]:
         """FFmpeg's settings for the clip: ProRes 4444 with alpha for a layer, ProRes 422 HQ for a whole shot."""
-        opaque = self.recipe.get("kind") in ("drawing", "carved")
+        opaque = self.recipe.get("kind") in ("drawing", "carved", "stage")
         # Blender's frames are display-referred sRGB pictures, which niveuler shows as Rec.709, as it does a photo:
         # tagged with the sRGB curve, the film would convert their tones and lift them (Gene, Indo-Gothic round 1)
         return ["-vf", "scale=out_color_matrix=bt709:out_range=tv," + _color.TAG_FRAMES, "-c:v", "prores_ks",
@@ -120,6 +122,9 @@ class Scene(Result):
         return SCRIPTS[self.recipe.get("kind", "title")]
 
     def _describe(self) -> list[str]:
+        if self.recipe.get("kind") == "stage":
+            from ._stage import describe
+            return describe(self.recipe)
         if self.recipe.get("kind") == "drawing":
             r = self.recipe
             n = sum(len(g["lines"]) for g in r["groups"])

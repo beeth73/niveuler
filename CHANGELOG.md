@@ -9,6 +9,7 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 - `NIVEULER_BLENDER_GPU` chooses Blender's GPU backend (`vulkan`, `opengl` or `metal`; unset, Blender chooses). On Intel Iris Xe graphics under Linux a long carving ran at about the same speed on Vulkan and OpenGL.
 - Blender renders show a bar of frames and the time left; progress bars now also show in Jupyter, not only on a terminal.
 - `niveuler doctor` says that Blender renders on the graphics chip, so integrated graphics are slower, and how to choose its backend.
+- A stage, experimental: `nl.scene.stage(seconds=, look=)` builds a flat illustrated scene in plain Python, and Blender renders it. Shapes (`poly`, `rect`, `disc`, `ring`, `glow`), type, lamps and groups are flat planes at a depth, so a moving camera gives the parallax of layered paper; any of them can be moved with `key` and faded with `fade`, and `shake` kicks the camera on an impact. `look="flat"` is flat colour in Eevee; `look="lit"` ray-traces it in Cycles, so the lamps and a raking key light cast soft shadows on the layers behind. The recipe is plain data, checked in Python, and prints before it renders; `render()` gives an opaque ProRes 422 HQ clip, cached by recipe. Experimental because the pictures are checked only on a machine with Blender.
 
 - OTIO: a shot's speed, reverse, ramp and freeze leave as OTIO's own LinearTimeWarp and FreezeFrame effects, so other editors play them as niveuler does, and another editor's time warps and freezes are read back (a ramp as its mean speed outside niveuler).
 

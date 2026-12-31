@@ -61,6 +61,7 @@ niveuler is at 0.1.4 (*Indo-Gothic*): an alpha. This page says which names are m
 | Two nights, self-tapes *(new in 0.1.5)* | `nl.align_nights`, `nl.weave`, `nl.selftape` | Provisional |
 | Turnovers and specs *(new in 0.1.5)* | `nl.turnover`, `nl.delivery` (`load_spec`, `check`, `deliver`, `compare`, `SpecCheck`) | Provisional |
 | Stills and masks, mixed speech *(new in 0.1.5)* | `nl.masks.behind`, `blur_background`, `grade_apart`, `double_exposure`, `cut_cached`; `nl.speech.transcribe_mixed`; `Register.faces_without_consent` | Provisional |
+| Stages in Blender *(new in 0.1.5)* | `nl.scene.stage`, `Stage` (`poly`, `rect`, `disc`, `ring`, `glow`, `text`, `lamp`, `group`, `camera`, `shake`, `frame_size`, `scene`, `render`, `describe`), `Node.key`, `Node.fade`, `StageError`. Experimental for the same reason as the 0.1.4 scenes: the recipe is tested in CI, the pictures only on a machine with Blender | Experimental |
 | Command line | `niveuler cut`, `doctor`, `tools`, `mcp`, `protected`, `fonts`, `exports`, `help` | Provisional |
 
 ### What "experimental" means for models and connectors
