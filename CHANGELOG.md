@@ -6,6 +6,7 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- Consent in the media table (#9): `people.mark(nl.scan("shoot"))` adds a `consent` column, "yes", "no" or empty.
 - `nl.archive.table(photos, order="year"|"name"|"added", captions=said)` (#19): a row for each museum label.
 - Show report (#14): `nl.showreport.report(review, tl.cue_sheet())` numbers the cues and says which went, were held,
   late, early or missed, with the review's notes and their basis; `nl.showreport.acts(...)` gives chapter cues, an
