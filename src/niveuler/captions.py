@@ -18,6 +18,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import numpy as np
 import pandas as pd
 
 from . import _probe, text
@@ -374,3 +375,54 @@ def scc(subtitles: Any, path: str | os.PathLike[str], *, overwrite: bool = False
     out = check_write(out, overwrite=overwrite)
     config.write_text_atomic(out, body)
     return SccFile(str(out), len(cues), notes)
+
+
+# ------------------------------------------------------------ two scripts of one weight
+
+def _stem(ink: Any) -> float:
+    """The usual width of an upright stroke, over the height of the inked picture: the median run of ink along the
+    rows of the middle half."""
+    rows = np.flatnonzero(ink.any(axis=1))
+    if not rows.size:
+        raise ValueError("the sample drew nothing: pass a sample in letters the font has")
+    height = int(rows[-1] - rows[0] + 1)
+    runs: list[int] = []
+    for row in ink[rows[0] + height // 4: rows[0] + 3 * height // 4 + 1]:
+        edges = np.flatnonzero(np.diff(np.concatenate([[0], row.astype(np.int8), [0]])))
+        runs += [int(b - a) for a, b in zip(edges[::2], edges[1::2])]
+    if not runs:
+        raise ValueError("no upright strokes found: pass a sample with letters that have them")
+    return float(np.median(runs)) / height
+
+
+def weight_match(first: Any, second: Any, *, first_sample: str = "nhlimu", second_sample: str = "कमलपन",
+                 tolerance: float = 0.25) -> dict[str, Any]:
+    """Whether two fonts look about as heavy, for two scripts on one screen: each sample is drawn and the width of
+    its upright strokes measured against its height.
+
+    - `first`, `second`: a font file, or a loaded Pillow font.
+    - `tolerance`: how far the ratio may be from 1.
+
+    Returns {"first", "second" (stroke over height), "ratio" (second over first), "matched", "advice"}. It is a rough
+    measure of weight, not of size or style: look at the two together.
+
+        >>> nl.captions.weight_match("NotoSans-Regular.ttf", "NotoSansDevanagari-Regular.ttf")"""
+    from PIL import Image, ImageDraw, ImageFont
+    stems = []
+    for font, sample in ((first, first_sample), (second, second_sample)):
+        if isinstance(font, str | os.PathLike):
+            path = Path(font).expanduser()
+            if not path.is_file():
+                raise FileNotFoundError(f"{path}: no such font file; pass the path of a .ttf or .otf")
+            font = ImageFont.truetype(str(path), 200)
+        left, top, right, bottom = font.getbbox(sample)
+        picture = Image.new("L", (int(right - left) + 40, int(bottom - top) + 40), 0)
+        ImageDraw.Draw(picture).text((20 - left, 20 - top), sample, font=font, fill=255)
+        stems.append(_stem(np.asarray(picture) > 127))
+    ratio = stems[1] / stems[0]
+    matched = abs(ratio - 1) <= tolerance
+    advice = "" if matched else ("choose a " + ("lighter" if ratio > 1 else "heavier") + " weight of the second font, "
+                                 "or a " + ("heavier" if ratio > 1 else "lighter") + " one of the first")
+    return {"first": round(stems[0], 4), "second": round(stems[1], 4), "ratio": round(ratio, 3), "matched": matched,
+            "advice": advice}
+

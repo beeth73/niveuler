@@ -6,6 +6,8 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- Lines never break inside a letter with its marks or a Devanagari conjunct, and `nl.captions.weight_match(a, b)`
+  checks that two fonts look about as heavy (#8).
 - Grade arc (#12): per-shot warmth and strength along "rise", "fall", "peak", "valley" or your own levels (not yet
   applied by the grade).
 - Intensity curve over cuts, sound, silences and colour (#11), with its peak and flattest stretch (not yet in the
