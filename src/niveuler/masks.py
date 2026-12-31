@@ -23,8 +23,10 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import numpy.typing as npt
-from PIL import Image, ImageColor, ImageDraw, ImageFilter
+from PIL import Image, ImageColor, ImageDraw, ImageEnhance, ImageFilter
 from PIL.PngImagePlugin import PngInfo
+
+from . import cache
 
 if TYPE_CHECKING:
     from .plan import Plan
@@ -427,3 +429,96 @@ def passes(plate: str | os.PathLike[str], cutout: str | os.PathLike[str], folder
     plan.steps.append(Step("beauty, matte, shadow and composite", [str(p) for p in targets.values()],
                            est_bytes=pixels * 8, est_seconds=max(1.0, pixels / 4e6), run=run))
     return plan
+
+
+def _fit(mask: Any, size: tuple[int, int]) -> Mask:
+    m = np.asarray(mask, np.float32)
+    if m.shape != (size[1], size[0]) or not np.isfinite(m).all():
+        raise ValueError(f"the mask must be {size[1]} x {size[0]} (height x width) of numbers, not {m.shape}: "
+                         f"make it from this picture")
+    return np.clip(m, 0, 1)
+
+
+def _mix(base: Mask, over: Mask, m: Mask) -> Image.Image:
+    return Image.fromarray(np.rint(base + (over - base) * m[..., None]).astype(np.uint8), "RGB")
+
+
+def _rgb(image: Any, size: tuple[int, int] | None = None) -> Mask:
+    a = np.asarray(_rgba(image)[..., :3] * 255, np.float32)
+    if size is not None and (a.shape[1], a.shape[0]) != size:
+        raise ValueError(f"both pictures must be {size[0]}x{size[1]}; one is {a.shape[1]}x{a.shape[0]}: resize it")
+    return a
+
+
+def behind(picture: Any, mask: Any, overlay: Any) -> Image.Image:
+    """`overlay` (a title or graphic with transparency, the picture's size) laid behind the subject the mask keeps:
+    over the picture everywhere else (0.1.5)."""
+    base = _rgb(picture)
+    size = (base.shape[1], base.shape[0])
+    top = _rgb(overlay, size)
+    alpha = np.asarray(_rgba(overlay)[..., 3] * (1 - _fit(mask, size)), np.float32)
+    return _mix(base, top, alpha)
+
+
+def blur_background(picture: Any, mask: Any, radius: float = 12.0) -> Image.Image:
+    """The subject left sharp and everything else blurred by `radius` pixels (0.1.5)."""
+    base = _rgb(picture)
+    size = (base.shape[1], base.shape[0])
+    soft = Image.fromarray(base.astype(np.uint8), "RGB").filter(
+        ImageFilter.GaussianBlur(_number("radius", radius, 0, 500)))
+    return _mix(np.asarray(soft, np.float32), base, _fit(mask, size))
+
+
+def grade_apart(picture: Any, mask: Any, *, subject: Mapping[str, float] | None = None,
+                background: Mapping[str, float] | None = None) -> Image.Image:
+    """Grade the subject and the background apart (0.1.5): a selective grade by the mask.
+
+    - `subject`, `background`: any of "brightness", "contrast" and "saturation", each a factor where 1 leaves it
+      as it is (0 to 4).
+    """
+    base = _rgb(picture)
+    size = (base.shape[1], base.shape[0])
+    plate = Image.fromarray(base.astype(np.uint8), "RGB")
+    tools = {"brightness": ImageEnhance.Brightness, "contrast": ImageEnhance.Contrast,
+             "saturation": ImageEnhance.Color}
+
+    def graded(changes: Mapping[str, float] | None) -> Mask:
+        out = plate
+        for k, v in (changes or {}).items():
+            if k not in tools:
+                raise ValueError(f"a grade takes brightness, contrast and saturation, not {k!r}")
+            out = tools[k](out).enhance(_number(k, v, 0, 4))
+        return np.asarray(out, np.float32)
+
+    return _mix(graded(background), graded(subject), _fit(mask, size))
+
+
+def double_exposure(picture: Any, inside: Any, mask: Any, strength: float = 1.0) -> Image.Image:
+    """A second picture screened into the silhouette the mask keeps, as a double exposure (0.1.5). `inside` is the
+    picture's size; `strength` from 0 to 1."""
+    base = _rgb(picture)
+    size = (base.shape[1], base.shape[0])
+    other = _rgb(inside, size)
+    screen = 255 - (255 - base) * (255 - other) / 255
+    keep = np.asarray(_fit(mask, size) * _number("strength", strength, 0, 1), np.float32)
+    return _mix(base, np.asarray(screen, np.float32), keep)
+
+
+def cut_cached(path: str | os.PathLike[str], **settings: Any) -> Mask:
+    """`cut` of a still file, kept in the cache by the file's content and the settings, so the same cut is made
+    once (0.1.5). The settings are `cut`'s."""
+    source = Path(path).expanduser()
+    if not source.is_file():
+        raise FileNotFoundError(f"{source}: no such picture; check the path")
+    key = hashlib.sha256()
+    key.update(source.read_bytes())
+    key.update(json.dumps(settings, sort_keys=True, default=list).encode())
+    kept = cache.root() / "masks" / f"{key.hexdigest()[:32]}.png"
+    if kept.is_file():
+        with Image.open(kept) as im:
+            return np.asarray(np.asarray(im, np.float32) / 255, np.float32)
+    with Image.open(source) as im:
+        mask = cut(im, **settings)
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    _write_png(Image.fromarray(np.rint(np.clip(mask, 0, 1) * 255).astype(np.uint8), "L"), kept)
+    return np.asarray(np.rint(np.clip(mask, 0, 1) * 255) / 255, np.float32)

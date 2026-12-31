@@ -68,6 +68,7 @@ speech
 
 critique
 showreport
+delivery
 ```
 
 ## Safety, settings and records

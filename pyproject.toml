@@ -64,7 +64,7 @@ niveuler = ["py.typed"]
 
 # Modules written for 0.1.5 are held to mypy --strict's rules (`strict` itself cannot be set per module).
 [[tool.mypy.overrides]]
-module = ["niveuler.captions", "niveuler.archive", "niveuler.consent", "niveuler.masks", "niveuler._proposals", "niveuler._pipeline", "niveuler._performance", "niveuler._vow", "niveuler.showreport", "niveuler._machine", "niveuler._actrhythm", "niveuler._intensity", "niveuler._arc", "niveuler._graphemes", "niveuler._opening"]
+module = ["niveuler.captions", "niveuler.archive", "niveuler.consent", "niveuler.masks", "niveuler._proposals", "niveuler._pipeline", "niveuler._performance", "niveuler._vow", "niveuler.showreport", "niveuler._machine", "niveuler._actrhythm", "niveuler._intensity", "niveuler._arc", "niveuler._graphemes", "niveuler._opening", "niveuler._turnover", "niveuler.delivery"]
 disallow_any_generics = true
 disallow_subclassing_any = true
 disallow_untyped_calls = true
