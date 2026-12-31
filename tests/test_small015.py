@@ -90,3 +90,22 @@ def test_hardware_encoders_are_read_from_ffmpeg_s_list():
     without = parse_hardware_encoders(ENCODERS.replace("libx264 ", "libnone "))
     assert without[0]["used"] == ["h264_videotoolbox"]
     assert parse_hardware_encoders("") == []
+
+
+def test_a_scan_is_dated_by_the_year_in_its_name_not_the_day_it_was_scanned(tmp_path):
+    """0.1.5, from the Belle Époque notebook: 'Eiffel Tower ... at night, Paris, 1889.jpg' was dated 2008, the day
+    the scanner wrote into it, and a Blériot photograph named '... 1909' got no year at all."""
+    from PIL import Image
+    scan = tmp_path / "Eiffel Tower at night, Paris, 1889.jpg"
+    exif = Image.Exif()
+    exif[0x0132] = "2008:05:01 10:00:00"                     # DateTime: when it was scanned
+    Image.new("RGB", (8, 8)).save(scan, exif=exif)
+    flight = tmp_path / "Départ de Blériot (25 juillet) 1909 - btv1b532397727.jpg"
+    phone = tmp_path / "IMG_1987.jpg"                        # a camera's counter, not a year
+    for f in (flight, phone):
+        Image.new("RGB", (8, 8)).save(f)
+    out = nl.archive.by_year([phone, flight, scan], {})
+    assert list(out.year[:2]) == [1889, 1909] and list(out.dated_by[:2]) == ["name", "name"]
+    assert out.path[2].endswith("IMG_1987.jpg") and out.dated_by[2] != "name"
+    caption = nl.archive.by_year([scan], {scan.name: "about 1890"})
+    assert caption.year[0] == 1890 and caption.dated_by[0] == "caption"

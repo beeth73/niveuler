@@ -171,6 +171,8 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Fixed
 
+- `nl.archive.by_year` (and `table`) date a scan by a year in its file name before its camera date, which on a scan is the day it was scanned; a camera's counter (`IMG_1987`) is not taken for a year.
+
 - The review (jump cuts, repeats), `colour_story`, `propose_transitions` and `rhymes` judge each shot as a viewer sees it: a picture in a layer that covers at least half the frame stands for the shot under it. A film of moving paintings over a black base was judged by the black.
 - A frame asked for after the start of a clip's last frame (a 10 fps clip played backwards) is that last frame; `rhymes` stopped with "could not read a frame".
 

@@ -36,6 +36,9 @@ NOTEBOOKS = {
     "indo-gothic": ("Indo-Gothic: Bombay, then and now, cut with niveuler", "indo-gothic.mp4",
                   "The film this notebook makes: Bombay's Indo-Gothic buildings in the 1860s to 1900s and today, to "
                   "Imdad Khan's sitar and Caruso's tenor, both recorded in 1904, titled in English and Marathi."),
+    "belle-epoque": ("Belle Époque: Ma chandelle est morte, a tour of niveuler 0.1.5", "belle-epoque.mp4",
+                     "The film this notebook makes: Paris answers the oldest recorded song, from 1860, with electric "
+                     "light, moving pictures, flight, colour and dance, to Debussy, Satie and Offenbach."),
     "room": ("A room of sound: a 5.1 film with niveuler 0.1.3", "room.mp4",
              "The film this notebook makes: niveuler's own example media, a scope frame and a warm print look, three "
              "sounds placed round the room. The page plays its stereo fold-down."),
@@ -101,7 +104,7 @@ def build(name: str) -> None:
     nb = nbformat.read(path, as_version=4)
     nb.metadata["title"] = title
     os.environ.pop("NIVEULER_NOTEBOOK_OUT", None)
-    NotebookClient(nb, timeout=3600, kernel_name="python3", resources={"metadata": {"path": str(DOCS)}}).execute()
+    NotebookClient(nb, timeout=None, kernel_name="python3", resources={"metadata": {"path": str(DOCS)}}).execute()
     film = DOCS / name / film_name
     clip = preview(film) if film.stat().st_size > 8e6 else film.read_bytes()
     clean(nb, name)

@@ -63,9 +63,10 @@ def by_year(photos: Iterable[str | os.PathLike[str]],
 
     - `captions`: your captions, by file name or full path. The first year in a caption (1800 to 2099) dates the
       picture, ahead of the file's own date, since a scan is dated when it was scanned.
-    - Without a year in the caption, the camera date is used, if there is one.
+    - Without one, a year in the file's name ("Paris, 1889.jpg"): archives name scans by what they show (0.1.5).
+    - Without either, the camera date, if there is one.
 
-    Returns path, year and dated_by ("caption", "camera" or empty), oldest first; undated pictures come last, in the
+    Returns path, year and dated_by ("caption", "name", "camera" or empty), oldest first; undated pictures come last, in the
     order given. Nothing in any file is changed."""
     said = captions or {}
     rows: list[dict[str, Any]] = []
@@ -74,9 +75,14 @@ def by_year(photos: Iterable[str | os.PathLike[str]],
         if not p.is_file():
             raise FileNotFoundError(f"{p}: no such photograph: check the path")
         year, how = None, ""
-        found = re.search(r"(?<!\d)(1[89]\d\d|20\d\d)(?!\d)", said.get(str(item)) or said.get(p.name) or "")
+        years = r"(?<!\d)(1[89]\d\d|20\d\d)(?!\d)"
+        found = re.search(years, said.get(str(item)) or said.get(p.name) or "")
+        counter = re.fullmatch(r"[A-Za-z]{1,6}[_-]?\d{3,}([_-]\d+)?", p.stem)   # IMG_1987, DSC01987: a camera's count
+        named = None if counter else re.search(years, p.stem)
         if found:
             year, how = int(found[1]), "caption"
+        elif named:
+            year, how = int(named[1]), "name"
         else:
             try:
                 taken = str(_probe.photo_fields(p).get("taken_at") or "")
