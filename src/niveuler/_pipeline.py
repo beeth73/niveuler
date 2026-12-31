@@ -500,7 +500,7 @@ def from_konte(csv_path: str | os.PathLike[str], size: tuple[int, int], fps: flo
 def dailies(files: Iterable[str | os.PathLike[str]], folder: str | os.PathLike[str], *,
             size: tuple[int, int] = (1280, 720), overwrite: bool = False) -> Any:
     """Dailies (0.1.5): one quick film per shooting day and scene, grouped by `dailies_plan` from the clips' names
-    and folders, each clip whole and in order, rendered as a draft into `folder` as "<day> <scene>.mp4". One plan;
+    and folders, each clip whole and in order, rendered as a draft into `folder` as "dailies_day-<day>_scene-<scene>.mp4". One plan;
     nothing is rendered until it is applied."""
     from pathlib import Path
 

@@ -32,4 +32,10 @@ cues
 consent
 book
 hardware
+delivery
+looks-and-chapters
+sound-moves
+acts
+dailies
+masks
 ```
