@@ -72,7 +72,7 @@ def by_year(photos: Iterable[str | os.PathLike[str]],
     for item in photos:
         p = Path(item).expanduser()
         if not p.is_file():
-            raise FileNotFoundError(f"{p}: no such photograph")
+            raise FileNotFoundError(f"{p}: no such photograph: check the path")
         year, how = None, ""
         found = re.search(r"(?<!\d)(1[89]\d\d|20\d\d)(?!\d)", said.get(str(item)) or said.get(p.name) or "")
         if found:
@@ -133,10 +133,10 @@ def restoration(original: str | os.PathLike[str], restored: str | os.PathLike[st
     for name in (original, restored):
         p = Path(name).expanduser()
         if not p.is_file():
-            raise FileNotFoundError(f"{p}: no such file")
+            raise FileNotFoundError(f"{p}: no such file: check the path")
         files.append({"id": sha256(p), "path": str(p.resolve())})
     if files[0]["id"] == files[1]["id"]:
-        raise ValueError("the restored file is the original, byte for byte: nothing was done to it")
+        raise ValueError("the restored file is the original, byte for byte: nothing was done to it: pass the restored copy")
     return Restoration(files[0], files[1], steps)
 
 
@@ -158,7 +158,7 @@ def label(title: str, photo: str | os.PathLike[str] | None = None, *, date: str 
         frame = shape_of(like, long_side=4096)
     W, H = frame
     if W < 160 or H < 160 or W * H > 8192 * 8192:
-        raise ValueError(f"a {W}x{H} frame cannot hold a label")
+        raise ValueError(f"a {W}x{H} frame cannot hold a label: pass a larger frame")
     margin, gap = int(min(W, H) * 0.06), int(min(W, H) * 0.012)
     sizes = [max(10, int(min(W, H) * share)) for words, share in lines if words]
     blocks = [text.render(words, size=size, color=ink, width=W - 2 * margin, align="left", language=language, font=font)
@@ -172,7 +172,7 @@ def label(title: str, photo: str | os.PathLike[str] | None = None, *, date: str 
     if photo is not None:
         path = Path(photo).expanduser()
         if not path.is_file():
-            raise FileNotFoundError(f"{path}: no such photograph")
+            raise FileNotFoundError(f"{path}: no such photograph: check the path")
         with Image.open(_decode.as_png(str(path))) as f:
             picture = _color.to_srgb(ImageOps.exif_transpose(f)).convert("RGBA")
         picture.thumbnail((W - 2 * margin, room), Image.Resampling.LANCZOS)     # only ever smaller
@@ -202,7 +202,7 @@ def find_tone(sound: npt.NDArray[Any], sr: int, expected: float, *, within: floa
     lo, hi = int(expected * (1 - within) / step), int(np.ceil(expected * (1 + within) / step))
     lo, hi = max(1, lo), min(len(power) - 2, hi)
     if hi <= lo:
-        raise ValueError(f"{expected:g} Hz is out of the range this can look in (up to {sr / 2:g} Hz)")
+        raise ValueError(f"{expected:g} Hz is out of the range this can look in (up to {sr / 2:g} Hz): pass a lower expected=")
     k = lo + int(np.argmax(power[lo:hi + 1]))
     if k in (lo, hi) or power[k] <= 30 * float(np.median(power[lo:hi + 1])) + 1e-20:
         raise ValueError(f"no clear tone within {within:.0%} of {expected:g} Hz: give measured=, or start= and "
@@ -232,7 +232,7 @@ def pitch(recording: str | os.PathLike[str], output: str | os.PathLike[str], *, 
     from .plan import check_write
     src, out = Path(recording).expanduser(), Path(output).expanduser()
     if not src.is_file():
-        raise FileNotFoundError(f"{src}: no such recording")
+        raise FileNotFoundError(f"{src}: no such recording: check the path")
     if out.suffix.lower() not in (".wav", ".flac"):
         raise ValueError("a corrected transfer is written as .wav or .flac, so nothing more is lost")
     if not 20 <= expected <= 3900:
@@ -247,7 +247,7 @@ def pitch(recording: str | os.PathLike[str], output: str | os.PathLike[str], *, 
     fields = _probe.av_fields(src)
     rate = int(fields["sample_rate"] or 0)
     if not rate:
-        raise ValueError(f"{src.name} has no sound")
+        raise ValueError(f"{src.name} has no sound: pass the recording of the transfer")
     done = (f"speed and pitch corrected by {factor:.5f}: a reference of {expected:g} Hz was measured at "
             f"{measured:.2f} Hz")
     plan = Plan(f"correct the speed of {src.name}", overwrite=overwrite)
@@ -261,7 +261,7 @@ def pitch(recording: str | os.PathLike[str], output: str | os.PathLike[str], *, 
                          f"asetrate={round(rate * factor)},aresample={rate}:resampler=swr:filter_size=64", *codec,
                          str(tmp)], capture_output=True, text=True)
             if r.returncode != 0:
-                raise RuntimeError(f"FFmpeg could not correct the speed: {r.stderr.strip()[-300:]}")
+                raise RuntimeError(f"FFmpeg could not correct the speed: {r.stderr.strip()[-300:]}. Check that the recording plays")
             tmp.replace(target)
         finally:
             tmp.unlink(missing_ok=True)

@@ -148,7 +148,7 @@ def transcribe(path: str | os.PathLike, *, language: str = "auto", words: bool =
     """
     src = Path(path).expanduser().resolve()
     if not src.is_file():
-        raise FileNotFoundError(src)
+        raise FileNotFoundError(f"{src}: no such file: check the path")
     cli = integrations.whisper_cli()
     mdl = Path(model).expanduser() if model else integrations.whisper_model()
     if not cli:
@@ -175,7 +175,7 @@ def transcribe(path: str | os.PathLike, *, language: str = "auto", words: bool =
         conv = _ff.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(src), "-vn", "-ac", "1", "-ar", "16000",
                                "-c:a", "pcm_s16le", str(wav)], capture_output=True, text=True)
         if conv.returncode != 0 or not wav.exists():
-            raise RuntimeError(f"could not read audio from {src.name}: {conv.stderr.strip()[:200] or 'no audio stream?'}")
+            raise RuntimeError(f"could not read audio from {src.name}: {conv.stderr.strip()[:200] or 'no audio stream?'}. Check that the file plays")
         base = Path(tmp) / "out"
         cmd = [cli, "-m", str(mdl), "-f", str(wav), "-oj", "-of", str(base), "-np", "-l", language]
         if words:
@@ -185,7 +185,7 @@ def transcribe(path: str | os.PathLike, *, language: str = "auto", words: bool =
         run = subprocess.run(cmd, capture_output=True, text=True, timeout=float(os.environ.get("NIVEULER_WHISPER_TIMEOUT", 7200)), encoding="utf-8", errors="replace")
         js = base.with_suffix(".json")
         if run.returncode != 0 or not js.exists():
-            raise RuntimeError(f"whisper.cpp failed: {(run.stderr or run.stdout).strip()[-300:]}")
+            raise RuntimeError(f"whisper.cpp failed: {(run.stderr or run.stdout).strip()[-300:]}. Check the model file and the language")
         segs, lang = parse_whisper_json(json.loads(js.read_text(encoding="utf-8", errors="replace")))
         segs, notes = _check_segments(segs, wav)
     lang = lang or (None if language == "auto" else language)

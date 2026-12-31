@@ -68,7 +68,7 @@ def get(layout: Layout | str | int) -> Layout:
     if isinstance(layout, int) and not isinstance(layout, bool):
         if layout in BY_CHANNELS:
             return BY_CHANNELS[layout]
-        raise ValueError(f"no layout has {layout} channels; layouts have {', '.join(map(str, sorted(BY_CHANNELS)))}")
+        raise ValueError(f"no layout has {layout} channels; layouts have {', '.join(map(str, sorted(BY_CHANNELS)))}: convert the audio to one of them")
     key = str(layout).strip().lower()
     if key in LAYOUTS:
         return LAYOUTS[key]
@@ -148,7 +148,7 @@ def convert(x: np.ndarray, to: Layout | str | int, src: Layout | str | int | Non
         raise ValueError(f"audio must be shaped (samples,) or (samples, channels), got {x.shape}")
     s = get(src) if src is not None else detect(x)
     if s.n != x.shape[1]:
-        raise ValueError(f"{s.name} has {s.n} channels, the audio has {x.shape[1]}")
+        raise ValueError(f"{s.name} has {s.n} channels, the audio has {x.shape[1]}: pass audio of that layout, or name the right layout")
     d = get(to)
     if s.name == d.name:
         return x

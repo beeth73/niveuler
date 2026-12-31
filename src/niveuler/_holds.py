@@ -50,7 +50,7 @@ def hold(tl, shot: int, *, koma: int | None = None, seconds: float | None = None
         want, said = float(seconds), f"a hold of {float(seconds):g} s"
     else:
         if until != "spent":
-            raise ValueError(f"until is \"spent\", not {until!r}")
+            raise ValueError(f"until is \"spent\", not {until!r}: pass until=\"spent\" or leave it out")
         if s.still:
             raise ValueError(f"shot {shot} is a still: nothing in it dies down; give koma= or seconds=")
         want, said = spent(s), "held until its movement and sound are spent"
@@ -112,7 +112,7 @@ def reveal(tl, shot: int, *, before: int = 2, quicken: float = 0.6, why: str | N
     """The `before` shots ahead of the reveal play at `quicken` of their length (never under MIN_SHOT_S); the time
     saved goes to the reveal, so the film keeps its length (a clip holds only as long as it runs)."""
     if not 0 < quicken < 1:
-        raise ValueError(f"quicken is between 0 and 1, not {quicken!r}")
+        raise ValueError(f"quicken is between 0 and 1, not {quicken!r}: try 0.3")
     s = _shot(tl, shot)
     saved = 0.0
     for p in tl.shots[max(0, shot - 1 - before): shot - 1]:
@@ -157,7 +157,7 @@ def intensity(tl, curve, *, calm: float = 1.6, tense: float = 0.5):
     try:
         ts, vs = (np.asarray(c, float) for c in curve)
     except (TypeError, ValueError):
-        raise ValueError("the curve is [times, values]: two lists of the same length") from None
+        raise ValueError("the curve is [times, values]: two lists of the same length, such as [[0, 30], [0.2, 0.9]]") from None
     if ts.ndim != 1 or ts.shape != vs.shape or len(ts) < 2 or np.any(np.diff(ts) <= 0) \
             or np.any((vs < 0) | (vs > 1)) or not np.isfinite(ts).all():
         raise ValueError("the curve is [times, values]: times rising, values from 0 to 1, at least two points")

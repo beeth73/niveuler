@@ -71,5 +71,5 @@ def read(r, limit: int = MAX_BODY) -> bytes:
     """Read a response body, refusing one larger than `limit` bytes."""
     data = r.read(limit + 1)
     if len(data) > limit:
-        raise ReplyTooLarge(f"the reply is over {limit // (1024 * 1024)} MB; niveuler stopped reading it")
+        raise ReplyTooLarge(f"the reply is over {limit // (1024 * 1024)} MB; niveuler stopped reading it: ask the service for less")
     return data

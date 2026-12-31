@@ -482,7 +482,7 @@ def nudge(tl, cut: int, *, frames: int | None = None, koma=None, sheet: int = 24
     if (frames is None) == (koma is None):
         raise ValueError("give frames= or koma=, one of them")
     if isinstance(sheet, bool) or not isinstance(sheet, int) or not 1 <= sheet <= 120:
-        raise ValueError("sheet is the timesheet's koma a second, 24 for most animation")
+        raise ValueError("sheet is the timesheet's koma a second, 24 for most animation: pass sheet=24 or your own rate")
     fps = timecode.rate(tl.fps).fps
     said = ""
     if koma is not None:

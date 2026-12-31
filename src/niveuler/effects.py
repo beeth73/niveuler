@@ -151,14 +151,14 @@ def render(effect: str, seconds: float, *, like=None, size: tuple[int, int] = (1
             r = subprocess.run([blender, "-b", "--factory-startup", "-noaudio", "-P", str(SCRIPT), "--", str(rfile)],
                                capture_output=True, text=True, timeout=limit, encoding="utf-8", errors="replace")
         except subprocess.TimeoutExpired as e:
-            raise EffectError(f"Blender took longer than {limit:.0f} s and was stopped") from e
+            raise EffectError(f"Blender took longer than {limit:.0f} s and was stopped: make the effect shorter or smaller") from e
         took = time.time() - t0
         if r.returncode != 0 or not (work / "done.json").exists():
             tail = "\n".join((r.stdout + r.stderr).strip().splitlines()[-12:])
             raise EffectError(f"Blender could not render '{effect}' (exit {r.returncode}):\n{tail}")
         got = len(list(work.glob("f_*.png")))
         if got != frames:
-            raise EffectError(f"Blender wrote {got} frames, expected {frames}")
+            raise EffectError(f"Blender wrote {got} frames, expected {frames}: run it again, and update Blender if it repeats")
         (work / "log.txt").write_text(r.stdout[-20000:], encoding="utf-8")
         if final.exists():
             shutil.rmtree(final)
@@ -175,7 +175,7 @@ def _video_info(path: Path) -> dict:
     info = _probe.ffprobe(path)
     v = next((s for s in info["streams"] if s.get("codec_type") == "video"), None)
     if v is None:
-        raise ValueError(f"{path.name} has no picture")
+        raise ValueError(f"{path.name} has no picture: pass a video or a photo")
     a = next((s for s in info["streams"] if s.get("codec_type") == "audio"), None)
     side = v.get("side_data_list") or []
     rot = next((int(float(s.get("rotation", 0))) for s in side if "rotation" in s), 0)
@@ -303,7 +303,7 @@ def _frame_at(path: Path, t: float, w: int, h: int) -> np.ndarray:
                           "-frames:v", "1", "-vf", f"scale={w}:{h}:flags=area:{_color.to709()}", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
                          capture_output=True)
     if out.returncode != 0 or len(out.stdout) != w * h * 3:
-        raise RuntimeError(f"could not read a frame at {t:.2f} s from {path.name}")
+        raise RuntimeError(f"could not read a frame at {t:.2f} s from {path.name}: check that the file plays to that time")
     return np.frombuffer(out.stdout, np.uint8).reshape(h, w, 3).astype(np.float32) / 255.0
 
 
@@ -341,9 +341,9 @@ def overlay_plan(source, layer: Layer, output, *, at_s: float = 0.0, opacity: fl
     src = Path(source).expanduser().resolve()
     out = Path(output).expanduser().resolve()
     if not src.is_file():
-        raise FileNotFoundError(src)
+        raise FileNotFoundError(f"{src}: no such file: check the path")
     if out == src:
-        raise ValueError("the output cannot be the source")
+        raise ValueError("the output cannot be the source: name another output")
     kind = _probe.kind_of(src, probe=True)
     if kind not in ("video", "photo"):
         raise ValueError(f"{src.name} is not a video or still niveuler can read")

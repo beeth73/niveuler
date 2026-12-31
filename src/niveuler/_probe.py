@@ -82,7 +82,7 @@ def ffprobe(path: str | os.PathLike) -> dict:
         key: tuple | None = (os.path.realpath(path), st.st_size, st.st_mtime_ns)
     except OSError:
         if "://" not in str(path):                   # a missing file, said plainly (0.1.4), not FFmpeg's "file:..."
-            raise FileNotFoundError(f"{path} is not a file") from None
+            raise FileNotFoundError(f"{path} is not a file: check the path") from None
         key = None
     if key is not None and key in _PROBED:
         return copy.deepcopy(_PROBED[key])

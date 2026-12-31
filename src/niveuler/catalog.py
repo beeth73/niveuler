@@ -89,7 +89,7 @@ def scan(folder: str | os.PathLike, *, probe: bool = True, rehash: bool = False)
     if not folder.exists():
         raise FileNotFoundError(f"{folder} is not a folder here: nothing by that name")
     if not folder.is_dir():
-        raise NotADirectoryError(folder)
+        raise NotADirectoryError(f"{folder} is not a folder: give the folder that holds the files")
     cdir = cache.folder_dir(folder, create=False)
     if cache.inside(cdir, folder):
         raise RuntimeError(f"niveuler's cache ({cdir}) is inside the folder being scanned; "

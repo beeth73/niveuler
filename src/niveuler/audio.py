@@ -55,7 +55,7 @@ def info(path) -> dict:
     from ._probe import ffprobe
     path = Path(path).expanduser()
     if not path.is_file():
-        raise FileNotFoundError(path)
+        raise FileNotFoundError(f"{path}: no such file: check the path")
     d = ffprobe(path)
     a: dict = next((s for s in d.get("streams", []) if s.get("codec_type") == "audio"), {})
     dur = d.get("format", {}).get("duration") or a.get("duration")
@@ -74,7 +74,7 @@ def read(path, *, sr: int = SR, channels: int = 2, start: float = 0.0, dur: floa
     if lay is not None:
         channels = lay.n
     if not path.is_file():
-        raise FileNotFoundError(path)
+        raise FileNotFoundError(f"{path}: no such file: check the path")
     total = duration(path)
     span = dur if dur is not None else (max(0.0, total - start) if total else None)
     if span is not None:
@@ -91,7 +91,7 @@ def read(path, *, sr: int = SR, channels: int = 2, start: float = 0.0, dur: floa
         cmd += ["-vn", "-ac", str(channels), "-ar", str(sr), "-f", "f32le", "-"]
     out = _ff.run(cmd, capture_output=True)
     if out.returncode != 0:
-        raise RuntimeError(f"could not decode {path.name}: {out.stderr.decode(errors='replace').strip()[:200]}")
+        raise RuntimeError(f"could not decode {path.name}: {out.stderr.decode(errors='replace').strip()[:200]}. Check that the file plays, or convert it to .wav")
     x = np.frombuffer(out.stdout, np.float32).copy()
     return x.reshape(-1, channels)
 
@@ -150,7 +150,7 @@ def format_codec(path, codec: str | None = None) -> str:
     """The codec a sound file of this name gets: pcm, flac, alac, aac, mp3, opus, ac3 or eac3."""
     suffix = Path(path).suffix.lower()
     if suffix not in OUT_FORMATS:
-        raise ValueError(f"niveuler writes sound as {', '.join(OUT_FORMATS)}, not {suffix or 'a name without an extension'!r}")
+        raise ValueError(f"niveuler writes sound as {', '.join(OUT_FORMATS)}, not {suffix or 'a name without an extension'!r}: name the output .wav, .flac, .m4a or .mp3")
     if codec is not None:
         if suffix != ".m4a" or codec not in ("aac", "alac"):
             raise ValueError("codec= chooses between aac and alac (Apple Lossless) for a .m4a file; other formats "

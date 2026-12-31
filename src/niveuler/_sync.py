@@ -148,7 +148,7 @@ def multicam(angles, *, sound=None, every: float = 4.0, by: str = "interval", si
         off, conf = (0.0, 1.0) if p == ref else offset(eref, _envelope(p))
         if conf < MIN_CONFIDENCE:
             raise ValueError(f"{p.name} could not be synced to {ref.name} by sound (confidence {conf:.2f}); "
-                             f"is it the same moment?")
+                             f"is it the same moment? If so, pass a clearer recording as sound=")
         starts.append(off)                                # this angle's 0 is at `off` in the reference
     ends = [s + _video_info(p)["dur"] for s, p in zip(starts, paths)]
     t0, t1 = max(starts), min(ends)                       # the span every angle covers
@@ -203,7 +203,7 @@ def answer(voice, instrument, *, sound=None, shortest: float = 1.5, size=(1920, 
         off, conf = (0.0, 1.0) if p == ref else offset(eref, _envelope(p))
         if conf < MIN_CONFIDENCE:
             raise ValueError(f"{p.name} could not be synced to {ref.name} by sound (confidence {conf:.2f}); "
-                             f"is it the same performance?")
+                             f"is it the same performance? If so, pass a clearer recording as sound=")
         starts.append(off)
     t0 = max(starts)
     t1 = min(s + _video_info(p)["dur"] for s, p in zip(starts, (a, b)))

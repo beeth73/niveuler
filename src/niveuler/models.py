@@ -143,7 +143,7 @@ def _pick(endpoint: str | Endpoint | None, sound: bool = False) -> Endpoint:
         local = [e for e in eps.values() if e.local]
         return (local or list(eps.values()))[0]  # a local endpoint first, when there is one
     if endpoint not in eps:
-        raise ModelError(f"no endpoint named '{endpoint}'; configured: {', '.join(eps) or 'none'}")
+        raise ModelError(f"no endpoint named '{endpoint}'; configured: {', '.join(eps) or 'none'}: use one of those, or add it to the config")
     return eps[endpoint]
 
 
@@ -166,16 +166,16 @@ def _post(ep: Endpoint, path: str, body: dict, headers: dict, secret: bool = Tru
         with _net.open(req, ep.timeout, sends_secret=secret) as r:  # scheme checked in _net.check
             data = json.loads(_net.read(r))
     except _net.ReplyTooLarge as e:
-        raise ModelError(f"{ep.name}: {e}") from e
+        raise ModelError(f"{ep.name}: {e}. Check the endpoint") from e
     except (json.JSONDecodeError, RecursionError) as e:
-        raise ModelError(f"{ep.name} sent a reply that is not JSON: {e}") from e
+        raise ModelError(f"{ep.name} sent a reply that is not JSON: {e}: check the endpoint address") from e
     except urllib.error.HTTPError as e:
         detail = e.read(2000).decode(errors="replace")[:400]
-        raise ModelError(f"{ep.name} answered {e.code}: {detail}") from e
+        raise ModelError(f"{ep.name} answered {e.code}: {detail}. Check the model name and the key") from e
     except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
-        raise ModelError(f"could not reach {ep.name} at {ep.base_url}: {e}") from e
+        raise ModelError(f"could not reach {ep.name} at {ep.base_url}: {e}. Check the address and the network") from e
     if not isinstance(data, dict):
-        raise ModelError(f"{ep.name} sent a reply that is not a JSON object")
+        raise ModelError(f"{ep.name} sent a reply that is not a JSON object: check the endpoint address")
     return data
 
 
@@ -211,7 +211,7 @@ def _call(ep: Endpoint, prompt: str, images: list[str], system: str | None, max_
     try:
         return d["choices"][0]["message"]["content"] or ""
     except (KeyError, IndexError, TypeError) as e:
-        raise ModelError(f"{ep.name} returned an answer niveuler could not read: {str(d)[:300]}") from e
+        raise ModelError(f"{ep.name} returned an answer niveuler could not read: {str(d)[:300]}: try another model") from e
 
 
 class Answer(Result):

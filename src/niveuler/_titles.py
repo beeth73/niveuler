@@ -38,7 +38,7 @@ def emptiest(gray: np.ndarray) -> tuple[str, list[float]]:
 def spot(tl, seconds: float = 3.0) -> dict:
     """Where a title of `seconds` should go: {"at", "position", "why"}. Nothing is placed."""
     if tl.duration < seconds:
-        raise ValueError(f"the film is {tl.duration:.1f} s, shorter than the title's {seconds:g} s")
+        raise ValueError(f"the film is {tl.duration:.1f} s, shorter than the title's {seconds:g} s: shorten the title, or add shots")
     starts = np.arange(0.5, max(0.5, tl.duration - seconds) + 1e-9, STEP_S)
     why = []
     if tl.music is not None:

@@ -368,10 +368,10 @@ def _face_from(font, bold: bool = False) -> Face:
         return min(same, key=lambda f: (not heavy(f) if bold else not plain(f), "italic" in f.style.lower(), f.style))
     p = Path(font).expanduser()
     if not p.is_file():
-        raise ValueError(f"{p} is not a font file (no such file)")
+        raise ValueError(f"{p} is not a font file (no such file): check the path")
     rec = _read_yours(p, strict=True)
     if not rec:
-        raise ValueError(f"{p} is not a font niveuler can read")
+        raise ValueError(f"{p} is not a font niveuler can read: use a .ttf or .otf file")
     if bold:   # a variable font gave a Regular and a Bold: the bold title gets the Bold
         rec.sort(key=lambda f: "bold" not in f["style"].lower())
     f = rec[0]
@@ -544,13 +544,13 @@ def _make_static(path: Path) -> list[Path]:
         raise FontError(f"{path.name} is a WOFF2 web font, which needs the brotli package to read: "
                         f"pip install brotli ({e})") from None
     except Exception as e:
-        raise FontError(f"{path.name} is not a font niveuler can read ({type(e).__name__}: {e})") from None
+        raise FontError(f"{path.name} is not a font niveuler can read ({type(e).__name__}: {e}): download it again, or use another font") from None
     try:
         made = _convert(f, path, out_dir)
     except FontError:
         raise
     except Exception as e:            # instancer or a missing table: one bad font must never break every lookup
-        raise FontError(f"{path.name} could not be made into a static font ({type(e).__name__}: {e})") from None
+        raise FontError(f"{path.name} could not be made into a static font ({type(e).__name__}: {e}): use a static .ttf of this family") from None
     complete.write_text("1", encoding="utf-8")
     return made
 
@@ -601,7 +601,7 @@ def _read_yours(path: Path, strict: bool = False) -> list[dict]:
         return []
     recs = _read(path)
     if not recs and strict:
-        raise FontError(f"{path.name} is not a font niveuler can read")
+        raise FontError(f"{path.name} is not a font niveuler can read: use a .ttf or .otf file")
     return recs
 
 
@@ -624,16 +624,16 @@ def add(path, *, keep: bool = False) -> list[str]:
     p = p.resolve()
     found = _font_files(p)
     if p.is_file() and p.suffix.lower() not in FONT_EXT | WEB_EXT:
-        raise FontError(f"{p.name} is not a font file (niveuler reads .ttf, .otf, .ttc, .otc, .woff and .woff2)")
+        raise FontError(f"{p.name} is not a font file (niveuler reads .ttf, .otf, .ttc, .otc, .woff and .woff2): convert it to one of these")
     if not found:
-        raise FontError(f"{p} holds no font files (.ttf, .otf, .ttc, .otc, .woff, .woff2)")
+        raise FontError(f"{p} holds no font files (.ttf, .otf, .ttc, .otc, .woff, .woff2): point at a folder that holds fonts")
     families: list[str] = []
     for f in found:                              # convert and check now, so a bad file is named here
         for r in _read_yours(f, strict=p.is_file()):
             if r["family"] not in families:
                 families.append(r["family"])
     if not families:
-        raise FontError(f"none of the {len(found)} font files in {p} could be read")
+        raise FontError(f"none of the {len(found)} font files in {p} could be read: use .ttf or .otf files")
     if p not in _ADDED:
         _ADDED.append(p)
     if keep:
@@ -711,7 +711,7 @@ def _css_faces(css: str) -> list[tuple[str, int, str]]:
         u = url.group(1).strip("'\"")
         parts = urllib.parse.urlparse(u)
         if parts.scheme != "https" or parts.hostname != FILE_HOST:
-            raise FontError(f"Google Fonts pointed at {u}, which is not on {FILE_HOST}; nothing was fetched")
+            raise FontError(f"Google Fonts pointed at {u}, which is not on {FILE_HOST}; nothing was fetched: try again later")
         out.append((style.group(1), int(weight.group(1)), u))
     return out
 
@@ -768,7 +768,7 @@ def google(family: str, *, weights=(400, 700), italic: bool = False, refresh: bo
         for style, weight, url in _css_faces(_get(base, 1024 * 1024).decode("utf-8", "replace")):
             got.setdefault((style, weight), url)
     if not got:
-        raise FontError(f"Google Fonts listed no font files for {family!r}")
+        raise FontError(f"Google Fonts listed no font files for {family!r}: check the family name")
     folder.mkdir(parents=True, exist_ok=True)
     files, name, fetched = [], family, set()
     for (style, weight), url in sorted(got.items()):
@@ -781,7 +781,7 @@ def google(family: str, *, weights=(400, 700), italic: bool = False, refresh: bo
             tmp.write_bytes(data)
             recs = _read(tmp)
             if not recs:
-                raise FontError(f"the file Google Fonts sent for {family} {weight} {style} is not a readable font")
+                raise FontError(f"the file Google Fonts sent for {family} {weight} {style} is not a readable font: try again later")
             name = recs[0]["family"]
             out = folder / f"{_slug(family)}-{weight}{'i' if style == 'italic' else ''}.ttf"
             os.replace(tmp, out)

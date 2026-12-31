@@ -157,7 +157,7 @@ def place(mix, lib: SfxLibrary, sound, at_s: float, *, align: str = "attack", ga
     if isinstance(sound, str):
         hit = lib.table[lib.table.id.str.startswith(sound)]
         if hit.empty:
-            raise KeyError(f"no sound with id starting '{sound}'")
+            raise KeyError(f"no sound with id starting '{sound}': list them with nl.sfx.list()")
         sound = hit.iloc[0]
     offset = {"attack": sound.attack_s, "peak": sound.peak_s, "start": 0.0}[align]
     dur = None if max_s is None else offset + max_s

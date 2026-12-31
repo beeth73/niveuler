@@ -13,13 +13,21 @@ A mask is a float array, height x width, from 0 (left out) to 1 (kept).
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import math
-from collections.abc import Sequence
-from typing import Any
+import os
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import numpy.typing as npt
 from PIL import Image, ImageColor, ImageDraw, ImageFilter
+from PIL.PngImagePlugin import PngInfo
+
+if TYPE_CHECKING:
+    from .plan import Plan
 
 Mask = npt.NDArray[np.float32]
 
@@ -65,7 +73,7 @@ def shape(size: tuple[int, int], kind: str = "ellipse", *, box: Sequence[float] 
             raise ValueError(f"a {kind} takes a box, not points")
         a, b, c, d = (0, 0, w, h) if box is None else (_number("box", v, -2 * MAX_SIDE, 2 * MAX_SIDE) for v in box)
         if c <= a or d <= b:
-            raise ValueError("a box is (left, top, right, bottom), right of left and bottom below top")
+            raise ValueError("a box is (left, top, right, bottom), right of left and bottom below top: swap the numbers")
         edges = (a * ss, b * ss, max(a * ss, c * ss - 1), max(b * ss, d * ss - 1))
         (draw.ellipse if kind == "ellipse" else draw.rectangle)(edges, fill=255)
     if ss > 1:
@@ -187,3 +195,235 @@ def multiplane(layers: Sequence[tuple[Any, float]], size: tuple[int, int], shift
                     "y": (round(0.5 - y / 2 / H, 6), round(0.5 + y / 2 / H, 6)),
                     "scale": round(scale, 6), "uncovers": round(uncovers, 2)})
     return out
+
+
+# ------------------------------------------------------------ moving shapes, and a cut from a still
+
+MAX_KEYS = 200          # keyframes of one value, as a layer takes
+MAX_FRAMES = 20000      # frames of one moving mask
+
+
+def _track(what: str, v: Any, seconds: float, lo: float, hi: float) -> Any:
+    """A number in range, or keyframes [[times], [values]] checked as a layer's are."""
+    from . import _keys
+    if not _keys.is_keys(v):
+        return _number(what, v, lo, hi)
+    ts = _keys.times(what, v[0], v[1], seconds, max_keys=MAX_KEYS, rising=True)
+    return [ts, [_number(f"a {what} keyframe value", x, lo, hi) for x in v[1]]]
+
+
+def moving_shape(size: tuple[int, int], kind: str, seconds: float, fps: float, *, x: Any, y: Any, width: Any,
+                 height: Any, feather: Any = 0.0, ease: str = "linear") -> Iterator[Mask]:
+    """The masks of a shape that moves, one for each frame.
+
+    - `kind`: "ellipse" or "rect".
+    - `x`, `y` (the centre), `width`, `height`, `feather`: pixels, each a number or keyframes [[times], [values]]
+      in seconds from the start, as a layer takes them.
+    - `ease`: "linear", "in", "out" or "in out", between keyframes.
+
+        >>> for mask in nl.masks.moving_shape((1920, 1080), "ellipse", 2.0, 25, x=[[0, 2], [400, 1500]], y=540,
+        ...                                   width=300, height=300, feather=30):
+        ...     ..."""
+    from ._layers import EASES, value_at
+    w, h = _size(size)
+    if kind not in ("ellipse", "rect"):
+        raise ValueError(f"a moving shape is an ellipse or a rect, not {kind!r}: use shape() for a polygon")
+    seconds, fps = _number("seconds", seconds, 0.04, 86400.0), _number("fps", fps, 1.0, 240.0)
+    count = max(1, round(seconds * fps))
+    if count > MAX_FRAMES:
+        raise ValueError(f"{count} frames are too many: at most {MAX_FRAMES}, so make the move shorter or in parts")
+    if ease not in EASES:
+        raise ValueError(f"ease is one of {', '.join(EASES)}, not {ease!r}")
+    tracks = {"x": _track("x", x, seconds, -w, 2 * w), "y": _track("y", y, seconds, -h, 2 * h),
+              "width": _track("width", width, seconds, 1, 2 * MAX_SIDE),
+              "height": _track("height", height, seconds, 1, 2 * MAX_SIDE),
+              "feather": _track("feather", feather, seconds, 0, 1000)}
+
+    def frame(n: int) -> Mask:
+        at = {k: value_at(v, n / fps, ease) for k, v in tracks.items()}
+        box = (at["x"] - at["width"] / 2, at["y"] - at["height"] / 2,
+               at["x"] + at["width"] / 2, at["y"] + at["height"] / 2)
+        return shape((w, h), kind, box=box, feather=at["feather"])
+
+    return map(frame, range(count))              # everything is checked above, before the first frame is asked for
+
+
+def cut(image: Any, *, background: str | Sequence[float] | None = None, tolerance: float = 0.15,
+        low: float | None = None, high: float | None = None, soft: float = 0.05, clean: int = 1,
+        feather: float = 1.0) -> Mask:
+    """A mask cut from a still by a key, with its edge cleaned.
+
+    - `background`: a colour to take away (a plain wall, a green screen), within `tolerance`; or
+    - `low` and `high`: the brightness (0 to 1) to keep.
+    - `clean`: pixels of specks to drop outside and holes to fill inside (0 leaves the key as it is).
+    - `feather`: how soft the finished edge is, in pixels.
+
+        >>> figure = nl.masks.apply(photo, nl.masks.cut(photo, background="#00ff00"))"""
+    if (background is None) == (low is None and high is None):
+        raise ValueError("say what to key on, one of the two: background= (a colour to take away) or low= and high= "
+                         "(the brightness to keep)")
+    if background is not None:
+        m = 1.0 - colour_key(image, background, tolerance, soft=soft)
+    else:
+        m = luma_key(image, 0.0 if low is None else low, 1.0 if high is None else high, soft=soft)
+    if isinstance(clean, bool) or not isinstance(clean, int) or not 0 <= clean <= 20:
+        raise ValueError(f"clean is a whole number of pixels from 0 to 20, not {clean!r}")
+    feather = _number("feather", feather, 0.0, 1000.0)
+    im = Image.fromarray(np.rint(np.clip(m, 0, 1) * 255).astype(np.uint8))
+    if clean:
+        k = 2 * clean + 1
+        for step in (ImageFilter.MinFilter, ImageFilter.MaxFilter,      # drops specks outside
+                     ImageFilter.MaxFilter, ImageFilter.MinFilter):     # fills holes inside
+            im = im.filter(step(k))
+    if feather:
+        im = im.filter(ImageFilter.GaussianBlur(feather / 2))
+    return np.asarray(im, np.float32) / 255.0
+
+
+# ------------------------------------------------------------ what made a mask
+
+TAG = "niveuler_mask"      # the PNG text field a saved cut-out keeps its record in
+RECORD = 4000              # characters of one record
+
+
+def record(mask: Any, made_by: str, **settings: Any) -> dict[str, Any]:
+    """What made a mask, for the manifest: {"made_by" (such as "shape", "cut" or a file's name), "settings",
+    "sha256" of the mask's pixels as 8-bit, with its size}."""
+    m = np.asarray(mask)
+    if m.ndim != 2 or not m.size:
+        raise ValueError("a mask is height x width: pass what shape(), cut() or a key returned")
+    pixels = np.rint(np.clip(m, 0, 1) * 255).astype(np.uint8)
+    digest = hashlib.sha256(f"{pixels.shape}".encode() + pixels.tobytes()).hexdigest()
+    out = {"made_by": str(made_by)[:100], "settings": settings, "sha256": digest}
+    try:
+        long = len(json.dumps(out)) > RECORD
+    except (TypeError, ValueError):
+        raise ValueError("settings are plain values (numbers, words, lists): a picture or an array cannot be "
+                         "written down, so name its file instead") from None
+    if long:
+        raise ValueError(f"the settings take over {RECORD} characters: record fewer, such as a file's name in place "
+                         f"of its points")
+    return out
+
+
+def save(picture: Image.Image, path: str | os.PathLike[str], made_by: Mapping[str, Any], *,
+         overwrite: bool = False) -> Path:
+    """Write a cut-out as a PNG that carries the record of its mask (from `record`), so a manifest can list it.
+    Never inside a folder of originals; an existing file only with overwrite=True."""
+    from .plan import check_write
+    if Path(path).suffix.lower() != ".png":
+        raise ValueError("a cut-out is saved as .png, which keeps its transparency and its record: name it so")
+    out = check_write(path, overwrite=overwrite)
+    info = PngInfo()
+    info.add_text(TAG, json.dumps(dict(made_by)))
+    _write_png(picture, out, info)
+    return out
+
+
+def _write_png(picture: Image.Image, out: Path, info: PngInfo | None = None) -> None:
+    """Whole or not at all: written beside the target, then renamed over it."""
+    out.parent.mkdir(parents=True, exist_ok=True)
+    part = out.with_name(f".{out.stem}.{os.getpid()}.part.png")
+    try:
+        picture.save(part, "PNG", pnginfo=info)
+        part.replace(out)
+    finally:
+        part.unlink(missing_ok=True)
+
+
+def records_of(files: Iterable[str | os.PathLike[str]]) -> list[dict[str, Any]]:
+    """The mask records carried by the PNG files among `files`, one for each file, with its name. Files without one,
+    or that cannot be read, are passed over."""
+    out: list[dict[str, Any]] = []
+    for f in dict.fromkeys(str(x) for x in files):
+        if not f.lower().endswith(".png") or len(out) >= 500:
+            continue
+        try:
+            with Image.open(f) as im:
+                raw = im.info.get(TAG)
+            d = json.loads(raw) if isinstance(raw, str) and len(raw) <= RECORD else None
+        except (OSError, ValueError):
+            continue
+        if isinstance(d, dict):
+            out.append({**d, "file": Path(f).name})
+    return out
+
+
+# ------------------------------------------------------------ compositing passes
+
+def composite(plate: Any, beauty: Any, matte: Any, shadow: Any = None) -> Image.Image:
+    """The passes put back together: the plate, multiplied by the shadow pass, with the beauty over it by the matte.
+    All are the same height and width; shadow is 1 (or 255) where there is none."""
+    back = _rgba(plate)[..., :3].copy()
+    front = _rgba(beauty)[..., :3]
+    a = np.asarray(matte, np.float32)
+    a = a / 255.0 if np.asarray(matte).dtype == np.uint8 else a
+    dark = None if shadow is None else _rgba(shadow)[..., :3]
+    if front.shape != back.shape or a.shape != back.shape[:2] or (dark is not None and dark.shape != back.shape):
+        raise ValueError(f"plate, beauty, matte and shadow must be one size; the plate is {back.shape[1]}x"
+                         f"{back.shape[0]}: resize the others to it")
+    if dark is not None:
+        back *= dark
+    a = a[..., None]
+    mixed = front * a + back * (1 - a)
+    return Image.fromarray(np.rint(np.clip(mixed, 0, 1) * 255).astype(np.uint8), "RGB")
+
+
+def shadow_pass(matte: Any, offset: Sequence[float] = (12, 18), *, softness: float = 16.0,
+                opacity: float = 0.5) -> Mask:
+    """The multiply pass of a drop shadow: the matte moved by `offset` pixels, softened, and darkened by `opacity`.
+    1 where there is no shadow."""
+    m = np.rint(np.clip(np.asarray(matte, np.float32), 0, 1) * 255).astype(np.uint8)
+    if m.ndim != 2:
+        raise ValueError("a matte is height x width: pass the mask, not the picture")
+    dx, dy = (round(_number("offset", v, -MAX_SIDE, MAX_SIDE)) for v in offset)
+    softness, opacity = _number("softness", softness, 0.0, 1000.0), _number("opacity", opacity, 0.0, 1.0)
+    moved = Image.new("L", (m.shape[1], m.shape[0]), 0)
+    moved.paste(Image.fromarray(m), (dx, dy))
+    if softness:
+        moved = moved.filter(ImageFilter.GaussianBlur(softness / 2))
+    return np.asarray(1.0 - opacity * np.asarray(moved, np.float32) / 255.0, np.float32)
+
+
+def passes(plate: str | os.PathLike[str], cutout: str | os.PathLike[str], folder: str | os.PathLike[str], *,
+           offset: Sequence[float] = (12, 18), softness: float = 16.0, opacity: float = 0.5,
+           overwrite: bool = False) -> Plan:
+    """A plan that writes a still's compositing passes into `folder`: beauty.png (the figure's colour), matte.png
+    (its shape), shadow.png (a multiply pass) and composite.png (all put back over the plate).
+
+    - `plate`: the background picture.
+    - `cutout`: a picture with transparency, the plate's size (from `apply`).
+
+        >>> nl.masks.passes("wall.jpg", "figure.png", "out/passes").apply()"""
+    from .plan import Plan, Step, check_write
+    back, figure, root = Path(plate).expanduser(), Path(cutout).expanduser(), Path(folder).expanduser()
+    for f in (back, figure):
+        if not f.is_file():
+            raise FileNotFoundError(f"{f}: no such picture; give the path of an existing file")
+    with Image.open(back) as b, Image.open(figure) as c:
+        if b.size != c.size:
+            raise ValueError(f"the cut-out is {c.size[0]}x{c.size[1]} and the plate {b.size[0]}x{b.size[1]}: cut it "
+                             f"from a picture of the plate's size, or resize one")
+        if "A" not in c.getbands():
+            raise ValueError(f"{figure.name} has no transparency: pass a cut-out made with nl.masks.apply")
+        pixels = b.size[0] * b.size[1]
+    names = ("beauty", "matte", "shadow", "composite")
+    targets = {n: root / f"{n}.png" for n in names}
+
+    def run() -> None:
+        out = {n: check_write(p, overwrite=overwrite) for n, p in targets.items()}
+        with Image.open(back) as b, Image.open(figure) as c:
+            rgba = c.convert("RGBA")
+            matte = np.asarray(rgba, np.float32)[..., 3] / 255.0
+            beauty = rgba.convert("RGB")
+            dark = shadow_pass(matte, offset, softness=softness, opacity=opacity)
+            grey = Image.fromarray(np.rint(dark * 255).astype(np.uint8))
+            _write_png(beauty, out["beauty"])
+            _write_png(Image.fromarray(np.rint(matte * 255).astype(np.uint8)), out["matte"])
+            _write_png(grey, out["shadow"])
+            _write_png(composite(b.convert("RGB"), beauty, matte, grey), out["composite"])
+
+    plan = Plan(f"write the compositing passes of {figure.name}", overwrite=overwrite)
+    plan.steps.append(Step("beauty, matte, shadow and composite", [str(p) for p in targets.values()],
+                           est_bytes=pixels * 8, est_seconds=max(1.0, pixels / 4e6), run=run))
+    return plan

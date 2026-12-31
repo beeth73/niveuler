@@ -480,7 +480,7 @@ def burn_plan(video, subtitles, output, *, size: int | None = None, language: st
         frame.alpha_composite(img, (x0 + (x1 - x0 - img.width) // 2, max(0, y1 - int(H * 0.08) - img.height)))
         cues.append((float(r.start_s), float(r.end_s), save_card(frame)))
     if not cues:
-        raise ValueError("no subtitle cues with text")
+        raise ValueError("no subtitle cues with text: pass a subtitle file or table with words")
     # One overlay stream, not one input per cue (QA round 2, finding 7): the cue cards and transparent gaps
     # play in order through FFmpeg's concat demuxer, each for its exact length, so the command stays short
     # (Windows allows 32,767 characters) and one card is in memory at a time. Overlapping cues are cut at

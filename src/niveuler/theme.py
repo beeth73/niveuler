@@ -276,7 +276,7 @@ def _check(t: Theme) -> None:
             isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 0.45 for v in sa)
             and sa[0] + sa[2] <= 0.6 and sa[1] + sa[3] <= 0.6):
         raise ValueError(f"safe_area is (top, right, bottom, left) as fractions of the frame, each 0 to 0.45 and "
-                         f"each pair under 0.6, not {sa!r}")
+                         f"each pair under 0.6, not {sa!r}: try (0.05, 0.05, 0.1, 0.05)")
     num("loudness", -70, 0, none=True)
     num("ceiling_db", -60, 0)
     num("max_limit_db", 0, 40)

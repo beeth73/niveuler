@@ -298,7 +298,7 @@ def song(folder: str, id: str) -> dict:
 def propose_cut(folder: str, ids: list, song: str = "", song_start: float = 0.0, seconds: float = 2.0,
                 snap: str = "beat", dissolve: str = "", titles: list | None = None, preset: str = "",
                 recipe: str = "", look: str = "", letterbox: str = "", size: str = "", video: str = "",
-                audio: str = "", quality: str = "", narration: str = "") -> dict:
+                audio: str = "", quality: str = "", narration: str = "", vow: list | None = None) -> dict:
     """Propose an edit: shots in the given order cut to a song, with titles, plus an editor's review of it.
 
     Use when: you are asked to make or suggest a cut; this writes no media. Show the person the timeline and
@@ -330,6 +330,8 @@ def propose_cut(folder: str, ids: list, song: str = "", song_start: float = 0.0,
         quality: optional: high, standard or small (how much a lossy encoder keeps).
         narration: optional id of a voice recording in the folder, played from the start over the cut; the song
             dips under it wherever it speaks.
+        vow: optional rules the person set for this cut, such as ["no grade", "no shot under 4 s"]; a cut that
+            breaks one is refused, here and by `edit_cut` and `render_draft`.
     """
     from . import grade as _grade
     from .theme import RECIPES
@@ -377,6 +379,9 @@ def propose_cut(folder: str, ids: list, song: str = "", song_start: float = 0.0,
     with _theme(preset or None, recipe=recipe or None, **extra) if (preset or recipe or size) \
             else contextlib.nullcontext():
         tl = Timeline()               # the preset's (or size's) frame and rate, else the house default
+        if vow:
+            from ._vow import vow as _vow
+            tl.vow = _vow(*vow)  # type: ignore[assignment]
         if look:
             tl.grade(look)
         if letterbox:
@@ -405,6 +410,7 @@ def _propose(tl, lib, root, rows, song, song_start, seconds, snap, dissolve, pai
             tl.dissolve(on=dissolve)
     for words, at, shot in pairs:
         tl.title(words, at=at, shot=shot)
+    _keeps_vow(tl)                    # inside the recipe's theme, so what the recipe adds counts too
     review = json.loads(json.dumps(plain(tl.review().to_dict()), default=str)
                         .replace("theme fit='cover' would crop it to fill", "preset instagram crops it to fill")
                         .replace("title(..., shot=n) keeps it on one shot",
@@ -422,6 +428,14 @@ def _propose(tl, lib, root, rows, song, song_start, seconds, snap, dissolve, pai
             "notes": list(tl.notes) + tl._fitted_titles()[1],
             "render_with": wrap,
             "load_with": "nl.Timeline.load(timeline, from_agent=True)  # checks every value and file again"}
+
+
+def _keeps_vow(tl) -> None:
+    """Refuse a cut that breaks the vow it carries (#9): an agent is bound by it as the person is."""
+    from ._vow import refusal
+    why = refusal(tl)
+    if why:
+        raise ToolError(why)
 
 
 MAX_CHANGES = 200      # edits in one edit_cut call
@@ -500,6 +514,7 @@ def edit_cut(timeline: dict, changes: list, folder: str = "") -> dict:
             raise ToolError(f"change {i} ({verb}) needs {e.args[0]!r}") from None
         except (ValueError, TypeError) as e:
             raise ToolError(f"change {i} ({verb}): {e}") from None
+    _keeps_vow(tl)
     diff = before.diff(tl)
     review = json.loads(json.dumps(plain(tl.review().to_dict()), default=str))
     return {"timeline": tl.to_dict(), "summary": str(tl), "changes": str(diff), "diff": diff.to_dict(),
@@ -526,7 +541,8 @@ def render_draft(timeline: dict) -> dict:
     from .timeline import Timeline
     tl = Timeline.load(timeline, from_agent=True)
     if not tl.shots:
-        raise ToolError("the timeline has no shots")
+        raise ToolError("the timeline has no shots: add shots with propose_cut")
+    _keeps_vow(tl)
     if tl.duration > MAX_DRAFT_S:
         raise ToolError(f"a draft is at most {MAX_DRAFT_S:.0f} s; this cut is {tl.duration:.0f} s")
     key = hashlib.sha256(json.dumps(tl.to_dict(), sort_keys=True, default=str).encode()).hexdigest()[:16]
@@ -601,7 +617,7 @@ def _check_size(args: dict) -> None:
     while stack:                                 # no recursion: a deep value cannot overflow the stack
         key, v, depth = stack.pop()
         if depth > MAX_DEPTH:
-            raise ToolError(f"{key} is nested more than {MAX_DEPTH} levels deep")
+            raise ToolError(f"{key} is nested more than {MAX_DEPTH} levels deep: pass flatter arguments")
         if isinstance(v, str) and len(v) > MAX_ARG_TEXT:
             raise ToolError(f"{key} is {len(v):,} characters; a string may have at most {MAX_ARG_TEXT:,}")
         if isinstance(v, (list, dict)):

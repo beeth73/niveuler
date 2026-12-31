@@ -44,7 +44,7 @@ def _video_frame(path: Path, dur_s, side: int) -> Image.Image:
                           "-vf", f"scale={side}:{side}:force_original_aspect_ratio=decrease:{_color.to709()}",
                           "-f", "image2pipe", "-vcodec", "png", "-"], capture_output=True)
     if out.returncode != 0 or not out.stdout:
-        raise RuntimeError("could not read a frame")
+        raise RuntimeError("could not read a frame: check that the file plays")
     return Image.open(io.BytesIO(out.stdout)).convert("RGB")
 
 
@@ -189,7 +189,7 @@ def strip(film, *, frames: int = 6, height: int = 180) -> FilmStrip:
     from .effects import _video_info
     src = Path(film).expanduser().resolve()
     if not src.is_file():
-        raise FileNotFoundError(f"{src} is not a file")
+        raise FileNotFoundError(f"{src} is not a file: check the path")
     if not 1 <= int(frames) <= 24:
         raise ValueError(f"frames must be 1 to 24, not {frames}")
     if not 48 <= int(height) <= 1080:

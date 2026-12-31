@@ -101,7 +101,7 @@ class Vow(Result):
         why = {" ".join(k.lower().split()): v for k, v in (reasons or {}).items()}
         unknown = sorted(set(why) - set(self.rules))
         if unknown:
-            raise ValueError(f"a reason for a rule that is not in the vow: {', '.join(unknown)}")
+            raise ValueError(f"a reason for a rule that is not in the vow: {', '.join(unknown)}: use the rule as the vow words it")
         rows = []
         for rule in self.rules:
             found = _checker(rule)(tl)
@@ -122,7 +122,7 @@ class Vow(Result):
         """Read a saved vow; every rule is checked again."""
         d = json.loads(Path(path).expanduser().read_text(encoding="utf-8"))
         if not isinstance(d, dict) or d.get("vow_format") != FORMAT or not isinstance(d.get("rules"), list):
-            raise ValueError(f"{path}: not a vow this niveuler reads")
+            raise ValueError(f"{path}: not a vow this niveuler reads: save it again with vow.save()")
         return vow(*d["rules"])
 
     def _fields(self) -> dict[str, Any]:
@@ -130,6 +130,19 @@ class Vow(Result):
 
     def __str__(self) -> str:
         return "\n".join(["a vow:", *(f"  {r}" for r in self.rules)])
+
+
+def refusal(tl: Timeline) -> str:
+    """Why an agent may not hand over or render this cut: the rules of its vow that are broken and have no reason,
+    and what to do; empty when there is no vow or nothing stands against it."""
+    if tl.vow is None:
+        return ""
+    broken = [f"\"{r['rule']}\" ({r['found']})" for r in tl.vow.check(tl, tl.vow_reasons).rows
+              if not r["kept"] and not r["reason"]]
+    if not broken:
+        return ""
+    return (f"the cut breaks its vow: {'; '.join(broken)}. Change the cut so the rule is kept. Only the person who "
+            f"made the vow may let a rule go: ask them, and put their words in tl.vow_reasons.")
 
 
 def vow(*rules: str) -> Vow:

@@ -40,7 +40,7 @@ MAX_NOTES = 2000
 
 def _read_csv(path: Path) -> list[list[str]]:
     if path.stat().st_size > 8 * 1024 * 1024:
-        raise ValueError(f"{path.name} is over 8 MB: too large for a sheet")
+        raise ValueError(f"{path.name} is over 8 MB: too large for a sheet: split it into smaller sheets")
     text = path.read_text(encoding="utf-8-sig")
     return [r for r in csv.reader(io.StringIO(text)) if any(c.strip() for c in r)]
 
@@ -87,12 +87,12 @@ def load_selects(path: str | os.PathLike[str]) -> pd.DataFrame:
     if p.suffix.lower() == ".json":
         d = json.loads(p.read_text(encoding="utf-8"))
         if not isinstance(d, dict) or not isinstance(d.get("selects"), list):
-            raise ValueError(f"{p.name}: not a selects file")
+            raise ValueError(f"{p.name}: not a selects file: give the file that select() wrote")
         raw = d["selects"]
     else:
         rows = _read_csv(p)
         if not rows or not {"path", "start", "end"} <= set(rows[0]):
-            raise ValueError(f"{p.name}: a selects sheet has the columns {', '.join(SELECT)}")
+            raise ValueError(f"{p.name}: a selects sheet has the columns {', '.join(SELECT)}: add that header row")
         raw = [dict(zip(rows[0], r)) for r in rows[1:]]
     return pd.DataFrame([_check_select(r, f"select {i}") for i, r in enumerate(raw, 1)], columns=SELECT)
 
@@ -120,7 +120,7 @@ def select(selects: str | os.PathLike[str] | pd.DataFrame | None, media: Any, st
     path = media if isinstance(media, str | os.PathLike) else media["path"]
     p = Path(path).expanduser()
     if not p.is_file():
-        raise FileNotFoundError(f"{p}: no such file")
+        raise FileNotFoundError(f"{p}: no such file: give the path of an existing file")
     row = _check_select({"path": str(p.resolve()), "id": sha256(p), "start": start, "end": end, "rating": rating,
                          "tags": [tags] if isinstance(tags, str) else list(tags)}, "the select")
     target = None
@@ -269,7 +269,7 @@ def check_client_notes(raw: object) -> list[dict[str, Any]]:
     out = []
     for i, r in enumerate(raw, 1):
         if not isinstance(r, dict) or set(r) != set(NOTE):
-            raise ValueError(f"client note {i} has the fields {', '.join(NOTE)}")
+            raise ValueError(f"client note {i} has the fields {', '.join(NOTE)}: save the timeline again with niveuler")
         texts = {k: r[k] for k in ("note", "who", "status", "answer")}
         if not all(isinstance(v, str) and len(v) <= 500 for v in texts.values()) or \
                 r["status"] not in ("open", "addressed", "declined") or r["n"] != i or isinstance(r["n"], bool):
@@ -383,7 +383,7 @@ class Konte(Result):
             read = _read_csv(Path(sheet).expanduser())
             head = [c.strip().lower() for c in read[0]] if read else []
             if len(read) - 1 != len(self.rows):
-                raise ValueError(f"the sheet has {max(0, len(read) - 1)} cuts and this konte {len(self.rows)}")
+                raise ValueError(f"the sheet has {max(0, len(read) - 1)} cuts and this konte {len(self.rows)}: use the sheet saved from this cut")
             cells = [dict(zip(head, r)) for r in read[1:]]
             for name in NOTES:
                 for i, r in enumerate(cells, 1):
@@ -455,7 +455,7 @@ def from_konte(csv_path: str | os.PathLike[str], size: tuple[int, int], fps: flo
     sheet = _read_csv(p)
     head = [c.strip().lower() for c in sheet[0]] if sheet else []
     if "file" not in head or not {"seconds", "koma"} & set(head):
-        raise ValueError(f"{p.name}: a konte has the columns file and seconds (or koma)")
+        raise ValueError(f"{p.name}: a konte has the columns file and seconds (or koma): add the header row file,seconds")
     if len(sheet) - 1 > MAX_SHOTS:
         raise ValueError(f"at most {MAX_SHOTS} cuts fit one timeline")
     fps = _num("fps", fps, *FPS_RANGE)

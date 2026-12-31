@@ -48,11 +48,11 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
         known = dataclasses.fields(cls_)
         unknown = sorted(set(raw) - {f.name for f in known})
         if unknown:
-            raise ValueError(f"{what} has unknown field(s) {unknown}")
+            raise ValueError(f"{what} has unknown field(s) {unknown}: remove them, or load with the niveuler that saved the file")
         missing = [f.name for f in known if f.name not in raw and f.default is dataclasses.MISSING
                    and f.default_factory is dataclasses.MISSING]
         if missing:
-            raise ValueError(f"{what} is missing {missing}")   # found by fuzzing (0.1.1)
+            raise ValueError(f"{what} is missing {missing}: add the field, or save the timeline again")   # found by fuzzing (0.1.1)
         return cls_(**raw)
 
     size = d.get("size")
@@ -102,7 +102,7 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
         from .text import check_fits
         check_fits(t.words, frame=tl.size, **t.options)
         if t.shot is not None and not (isinstance(t.shot, int) and 1 <= t.shot <= len(shots)):
-            raise ValueError(f"title {i}: there is no shot {t.shot}")
+            raise ValueError(f"title {i}: there is no shot {t.shot}: give a shot number from 1 to the last")
         t.within = bool(t.within) and t.shot is not None
     music = fields(Song, d["song"], "song") if d.get("song") else None
     if music is not None:
@@ -112,7 +112,7 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
     if not isinstance(raw_songs, list) or len(raw_songs) > 100:
         raise ValueError("songs must be a list of at most 100")
     if raw_songs and music is None:
-        raise ValueError("further songs need a first song")
+        raise ValueError("further songs need a first song: add song first, or move these under it")
     more = []
     for i, raw in enumerate(raw_songs, 1):
         s = fields(Song, raw, "song")
@@ -140,13 +140,13 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
         if not isinstance(dis, dict) or set(dis) != {"lines", "extra", "seconds"} or \
                 not all(isinstance(v, list) and all(isinstance(s, str) and len(s) <= 200 for s in v) and len(v) <= 20
                         for v in (dis["lines"], dis["extra"])):
-            raise ValueError("disclosure is {\"lines\", \"extra\", \"seconds\"} as tl.disclose() wrote it")
+            raise ValueError("disclosure is {\"lines\", \"extra\", \"seconds\"} as tl.disclose() wrote it: remove it and call tl.disclose() again")
         tl.disclosure = {"lines": list(dis["lines"]), "extra": list(dis["extra"]),
                          "seconds": _num("disclosure seconds", dis["seconds"], 1.0, 30.0)}
     end = d.get("ending")
     if end is not None:
         if not isinstance(end, dict) or set(end) != {"on", "at", "tail", "score"} or end["on"] not in ("cadence", "tonic"):
-            raise ValueError("ending is {\"on\", \"at\", \"tail\", \"score\"} as tl.end() wrote it")
+            raise ValueError("ending is {\"on\", \"at\", \"tail\", \"score\"} as tl.end() wrote it: remove it and call tl.end() again")
         tl.ending = {"on": end["on"], "at": _num("ending at", end["at"], 0.0, 1e6),
                      "tail": _num("ending tail", end["tail"], 0.0, 30.0), "score": _num("ending score", end["score"], -10, 10)}
     acc = d.get("accepted", [])
@@ -192,7 +192,7 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
         raise ValueError("tracks must be an object of track names to their settings")
     for name, s in trk.items():
         if set(s) - {"gain_db", "mute", "solo", "pan", "bus"}:
-            raise ValueError(f"track {name!r} has unknown setting(s) {sorted(set(s) - {'gain_db', 'mute', 'solo', 'pan', 'bus'})}")
+            raise ValueError(f"track {name!r} has unknown setting(s) {sorted(set(s) - {'gain_db', 'mute', 'solo', 'pan', 'bus'})}: remove the setting")
         tl.track(name, **s)
     fx = d.get("sound_effects", {})
     if not isinstance(fx, dict) or not all(isinstance(v, list) for v in fx.values()):

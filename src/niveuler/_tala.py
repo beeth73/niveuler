@@ -582,7 +582,7 @@ def cycles(y: np.ndarray, *, tala: str | None = None, sr: int | None = None, pat
     from . import sound
     sr = sr or sound.ASR
     if tala is not None and tala not in TALAS:
-        raise ValueError(f"tala={tala!r} is not one niveuler knows: {', '.join(TALAS)}")
+        raise ValueError(f"tala={tala!r} is not one niveuler knows: {', '.join(TALAS)}: use one of those")
     y = np.asarray(y, np.float32).reshape(-1)
     if sr != sound.ASR:                                   # resample by linear interpolation: onsets only need 23 ms
         y = np.interp(np.arange(0, len(y), sr / sound.ASR), np.arange(len(y)), y).astype(np.float32)
@@ -681,7 +681,7 @@ def attach(m: SongMap, *, system: str | None, tala: str | None) -> SongMap:
     if system != "hindustani":
         raise ValueError(f"system={system!r}: only \"hindustani\" is known so far")
     if tala is not None and tala not in TALAS:
-        raise ValueError(f"tala={tala!r} is not one niveuler knows: {', '.join(TALAS)}")
+        raise ValueError(f"tala={tala!r} is not one niveuler knows: {', '.join(TALAS)}: use one of those")
     key = cache.root() / "songs" / f"{m.file_id[:32]}-{system}-{tala or 'heard'}.json"
     cm = None
     if key.exists():
