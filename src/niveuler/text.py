@@ -448,12 +448,20 @@ def read_subtitles(path) -> pd.DataFrame:
     return out
 
 
+def _cue_at(frame: tuple[int, int], cue: tuple[int, int], place: str) -> tuple[int, int]:
+    """Where a subtitle card goes: centred, low or high inside the safe area, clear of an app's captions and buttons."""
+    x0, y0, x1, y1 = safe_box(frame)
+    margin = int(frame[1] * 0.08)
+    y = y0 + margin if place == "top" else y1 - margin - cue[1]
+    return x0 + (x1 - x0 - cue[0]) // 2, max(0, min(y, frame[1] - cue[1]))
+
+
 def burn_plan(video, subtitles, output, *, size: int | None = None, language: str | None = None,
               color=None, outline: int | None = None, overwrite: bool = False) -> Plan:
     """Plan drawing subtitles into the picture (for Instagram and players that ignore subtitle tracks).
     `subtitles` is a transcript, a table (start_s, end_s, text) or an .srt/.vtt file. Each cue is shaped
-    like any title (every script, emoji), outlined for busy pictures, placed low in the frame, and
-    everything is encoded once."""
+    like any title (every script, emoji), outlined for busy pictures, placed low in the frame (or high where a
+    `position` column says "top", as `nl.captions.place` gives), and everything is encoded once."""
     from . import effects
     if isinstance(subtitles, (str, Path)):
         segs = read_subtitles(subtitles)
@@ -468,16 +476,20 @@ def burn_plan(video, subtitles, output, *, size: int | None = None, language: st
     size = size or max(20, int(short * 0.055))
     outline = max(2, size // 14) if outline is None else outline
     color = pick(color, "title_color")
+    places = list(segs["position"]) if "position" in getattr(segs, "columns", ()) else ["bottom"] * len(segs)
+    unknown = sorted({str(v) for v in places} - {"top", "bottom"})
+    if unknown:
+        raise ValueError(f"position is top or bottom, not {', '.join(unknown[:3])}: take it from nl.captions.place, "
+                         f"or drop the column")
     cues = []
-    for r in segs.itertuples():
+    for r, place in zip(segs.itertuples(), places):
         words = " ".join(str(r.text).split()) if "\n" not in str(r.text) else str(r.text).strip()
         if not words or r.end_s <= r.start_s:
             continue
         img = render(words, size=size, color=color, width=int(W * 0.84), language=language, outline=outline,
                      shadow=0.5)
         frame = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        x0, _, x1, y1 = safe_box((W, H))                      # above the app's captions and buttons (0.1.3)
-        frame.alpha_composite(img, (x0 + (x1 - x0 - img.width) // 2, max(0, y1 - int(H * 0.08) - img.height)))
+        frame.alpha_composite(img, _cue_at((W, H), img.size, place))
         cues.append((float(r.start_s), float(r.end_s), save_card(frame)))
     if not cues:
         raise ValueError("no subtitle cues with text: pass a subtitle file or table with words")

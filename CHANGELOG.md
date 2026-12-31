@@ -6,6 +6,7 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- Burned-in captions and verses go to the top where `position` says so (#15), as `nl.captions.place` decides.
 - FFmpeg failures say what went wrong and how to fix it (a full disk, a missing or damaged source, a missing
   encoder or filter, no memory), then FFmpeg's own words; anything unknown points to `doctor` and the issue tracker.
 - Compositing passes (#18): `nl.masks.passes(plate, cutout, folder)` writes beauty, matte, shadow and composite PNGs.
