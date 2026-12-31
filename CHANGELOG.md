@@ -6,6 +6,8 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- OTIO: a shot's speed, reverse, ramp and freeze leave as OTIO's own LinearTimeWarp and FreezeFrame effects, so other editors play them as niveuler does, and another editor's time warps and freezes are read back (a ramp as its mean speed outside niveuler).
+
 - `tl.grade_arc("rise")` warms or cools each shot along an arc (#12); `tl.intensity_report(mix=)` gives the cut's
   intensity second by second from cutting, colour and sound (#11); `tl.gallery_walk(photos)` hangs photographs whole
   on a wall and slides past them, resting on each, with an optional spotlight (#18).

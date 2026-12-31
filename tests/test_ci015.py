@@ -25,5 +25,5 @@ def test_the_weekly_blender_run_is_the_same_job():
     weekly = (flows / "blender-weekly.yml").read_text(encoding="utf-8")
     steps = ci[ci.index("  blender:\n"):ci.index("  audit:\n")].split("    steps:\n")[1]
     assert weekly.split("    steps:\n")[1] == steps                        # the same checksum check and tests
-    assert 'BLENDER: "4.5.0"' in weekly and 'BLENDER: "4.5.0"' in ci
+    assert 'BLENDER: "5.3.1"' in weekly and 'BLENDER: "5.3.1"' in ci
     assert "schedule:" in weekly and "schedule:" not in ci

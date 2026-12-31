@@ -21,7 +21,9 @@ from niveuler.plan import PlanRefused
 
 from .conftest import needs_ffmpeg
 
-NAMES = ['q"uote', "o'brien", "co:lon", "br[ack]et;,", "100%d %03d", "50% off", "back\\slash", "new\nline",
+NAMES = ['q"uote', "o'brien", "co:lon", "br[ack]et;,", "100%d %03d", "50% off",
+         pytest.param("back\\slash", marks=pytest.mark.skipif(os.name == "nt", reason="a separator on Windows")),
+         "new\nline",
          "देवनागरी", " lead", "trail ", "-dash", "eq=ual", "pipe|bar", "$(dollar) `tick`"]
 
 

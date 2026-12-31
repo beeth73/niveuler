@@ -15,7 +15,7 @@ jobs:
     env:
       NIVEULER_REQUIRE_FFMPEG: "1"
       NIVEULER_REQUIRE: "shaping,blender"
-      BLENDER: "4.5.0"   # a long-term support release
+      BLENDER: "5.3.1"   # the Blender the scene and effect scripts are written for
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -26,7 +26,8 @@ jobs:
       - name: FFmpeg and what Blender needs without a screen
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg libfribidi0 fonts-noto-core libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libegl1 libsm6 libxkbcommon0
+          sudo apt-get install -y libfribidi0 fonts-noto-core libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libegl1 libsm6 libxkbcommon0
+          bash .github/scripts/ffmpeg8.sh
       - name: Blender, checked against the release's own checksums
         run: |
           base="https://download.blender.org/release/Blender${BLENDER%.*}"

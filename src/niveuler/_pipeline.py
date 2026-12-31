@@ -229,7 +229,7 @@ def dailies_plan(files: Iterable[str | os.PathLike[str]]) -> dict[str, Any]:
     for item in files:
         p = Path(item).expanduser()
         if p.name.startswith(".") or _probe.kind_of(p) != "video":
-            skipped.append(str(p))
+            skipped.append(p.as_posix())          # the same on every system (Windows CI, 0.1.5)
             continue
         parts = [*p.parts[:-1], p.stem]
         day, m = "", _found(parts, _DAY_DATE, _DAY_WORD)

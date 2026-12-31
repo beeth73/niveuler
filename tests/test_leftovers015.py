@@ -5,6 +5,7 @@
 """Items from #21 that needed the timeline (0.1.5): a vow the review holds the cut to (#9), the drop-out before a shot
 (#13), and call and answer, the picture on whoever is sounding (#16)."""
 import subprocess
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -87,7 +88,7 @@ def test_answer_shows_whoever_is_sounding(tmp_path):
     from niveuler import _sync
     with um.patch.object(_sync, "offset", lambda a, b: (0.0, 1.0)):   # same start: the sync itself is tested elsewhere
         tl = nl.answer(v, i, sound=mix, shortest=1.0, size=(160, 90))
-    names = [s.source.rsplit("/", 1)[-1] for s in tl.shots]
+    names = [Path(s.source).name for s in tl.shots]
     assert names[:4] == ["voice.mp4", "tabla.mp4", "voice.mp4", "tabla.mp4"]
     assert [round(s.seconds) for s in tl.shots] == [3, 3, 3, 3]
     assert all(not s.sound for s in tl.shots) and tl.music.source == str(mix)
