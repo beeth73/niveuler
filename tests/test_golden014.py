@@ -19,7 +19,7 @@ import pytest
 import niveuler as nl
 from niveuler import audio, integrations
 
-from .conftest import needs_ffmpeg
+from .conftest import needs_ffmpeg, needs_shaping
 
 pytestmark = needs_ffmpeg
 GOLDEN = Path(__file__).parent / "golden"
@@ -134,12 +134,13 @@ def test_a_layer_moves_along_its_keyframes(tmp_path):
 def test_a_drawing_draws_as_it_did(tmp_path):
     s = nl.scene.drawing(nl.example("photo"), style="lines", seconds=4, draw=2.0, reveal=1.0, size=(320, 180),
                          samples=4)
-    clip = s.render(timeout=600)          # CI's runners render on a slow CPU: the estimate's 180 s was too short
+    clip = s.render(timeout=600)          # a cap for CI's slow runners (0.1.5: renders have no limit by default)
     for t in (1.0, 3.5):                                            # half drawn, then the photograph
         _golden_picture(f"drawing-{t}", _frame(clip, t))
 
 
 @needs_blender
+@needs_shaping                    # the second line is Devanagari: without FriBiDi it is refused, not carved
 def test_a_carving_cuts_as_it_did():
     s = nl.scene.carved(["Golden", "मुंबई"], size=(320, 180), seconds=1, samples=4)
     clip = s.render()
