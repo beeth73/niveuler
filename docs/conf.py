@@ -34,7 +34,7 @@ extensions = [
 ]
 source_suffix = {".rst": "restructuredtext", ".md": "markdown"}
 root_doc = "index"
-exclude_patterns = ["_build", "notebooks", "gallery/*.md", "js", "**/.ipynb_checkpoints"]
+exclude_patterns = ["_build", "_extra", "notebooks", "gallery/*.md", "js", "**/.ipynb_checkpoints"]
 suppress_warnings = ["myst.header"]           # the project records start at ## under a page title
 myst_enable_extensions = ["colon_fence", "deflist", "fieldlist"]
 myst_fence_as_directive = ["mermaid"]          # HOW_IT_WORKS draws its diagrams in Mermaid
@@ -60,6 +60,7 @@ html_theme = "furo"
 html_title = f"niveuler {release} documentation"
 html_short_title = "niveuler"
 html_static_path: list[str] = []
+html_extra_path = ["_extra"]                # CNAME: the custom domain of the published site
 html_theme_options = {
     "source_repository": "https://github.com/beeth73/niveuler/",
     "source_branch": "main",
