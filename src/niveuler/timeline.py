@@ -20,7 +20,9 @@ at the theme's loudness, so the finished cut has one measured level, never a gue
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import re
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
@@ -1861,6 +1863,106 @@ class Timeline(Result):
         if review is None:
             raise ValueError("render the cut and pass tl.check(film) as review: the report reads the finished film")
         return showreport.report(review, self.cue_sheet(), called=called, tolerance=tolerance)
+
+    def grade_arc(self, arc="rise", *, warmth: float = 0.3) -> Timeline:
+        """A grade that travels with the story (0.1.5): each shot gets a small warmth shift along `arc` ("rise",
+        "fall", "peak", "valley", or levels from 0 to 1), cool at 0 and warm at 1, as its own LUT run before the
+        cut's grade. Shots with a LUT of their own keep it, with a note. See `_arc.grade_arc`."""
+        from . import _arc, cache, config, grade
+        rows = _arc.grade_arc(arc, len(self.shots), warmth=warmth)
+        kept = []
+        for i, (s, r) in enumerate(zip(self.shots, rows, strict=True), 1):
+            if s.lut:
+                kept.append(i)
+                continue
+            w = float(r["warmth"])
+            table = grade._identity(17)
+            table = np.clip(table * np.array([1 + 0.25 * w, 1.0, 1 - 0.25 * w], np.float32), 0, 1)
+            path = cache.root() / "made-looks" / f"warmth{w:+.3f}.cube"
+            if not path.exists():
+                path.parent.mkdir(parents=True, exist_ok=True)
+                config.write_text_atomic(path, grade.cube_text(table, f"warmth {w:+.3f}"))
+            s.lut = str(path)
+        if kept:
+            self._note(f"grade arc: shots {', '.join(map(str, kept))} keep their own LUT")
+        return self
+
+    def intensity_report(self, mix=None) -> dict:
+        """The cut's intensity, second by second (0.1.5): cutting rate, and colour from each shot's middle frame,
+        with loudness and sound when `mix` (the rendered film or its sound) is given; the combined curve, its peak
+        and the flattest stretch. See `_intensity.intensity_curve`."""
+        from . import _intensity
+        from ._proposals import _frame
+        colours = [_frame(s).reshape(-1, 3).mean(axis=0).tolist() for s in self.shots]
+        if isinstance(mix, (str, Path)):
+            from . import _probe
+            if not Path(mix).expanduser().is_file():
+                raise FileNotFoundError(f"{mix}: no such file; render the cut first and pass the film or its sound")
+            if not _probe.av_fields(Path(mix).expanduser()).get("acodec"):
+                mix = None                       # a film with no sound: sound is left out of the curve
+        return _intensity.intensity_curve([s.seconds for s in self.shots], mix=mix, colours=colours)
+
+    def gallery_walk(self, photos, *, seconds: float = 4.0, wall=(34, 31, 28), spotlight: bool = True) -> Timeline:
+        """A gallery walk (0.1.5): the photographs hung in a row on a wall, each in a mount and frame, and the view
+        sliding along it, resting on each picture for most of its `seconds` and easing to the next. The photos are
+        shown whole, as objects, never zoomed or cropped. `spotlight` darkens the wall towards the frame's edges.
+        Appended to the cut as one shot with layers."""
+        from PIL import Image, ImageOps
+
+        from . import _decode, cache, config
+        photos = [str(Path(p).expanduser()) for p in photos]
+        if not 1 <= len(photos) <= 20:
+            raise ValueError(f"a gallery walk hangs 1 to 20 photographs, not {len(photos)}: split a longer set")
+        if not 1.5 <= float(seconds) <= 30:
+            raise ValueError(f"seconds (each picture's time) is from 1.5 to 30, not {seconds!r}")
+        W, H = self.size
+        ph, mount, frame_px, gap = int(H * 0.56), max(4, H // 40), max(3, H // 90), int(H * 0.35)
+        hung, centres, x = [], [], gap
+        for src in photos:
+            with Image.open(_decode.as_png(src)) as im:
+                pic = ImageOps.exif_transpose(im).convert("RGB")
+            pw = max(1, round(pic.width * ph / pic.height))
+            pic = pic.resize((pw, ph), Image.Resampling.LANCZOS)
+            framed = ImageOps.expand(ImageOps.expand(pic, mount, fill=(236, 232, 224)), frame_px, fill=(18, 16, 14))
+            hung.append((framed, x))
+            centres.append(x + framed.width / 2)
+            x += framed.width + gap
+        wall_img = Image.new("RGB", (x, H), tuple(wall))
+        for framed, left in hung:
+            wall_img.paste(framed, (left, (H - framed.height) // 2))
+        key = hashlib.sha256(json.dumps([photos, [os.path.getmtime(p) for p in photos], seconds, list(wall),
+                                         [W, H]]).encode()).hexdigest()[:16]
+        folder = cache.root() / "made-pictures"
+        folder.mkdir(parents=True, exist_ok=True)
+        wall_png, base_png, light_png = (folder / f"{n}-{key}.png" for n in ("wall", "base", "light"))
+        for path, img in ((wall_png, wall_img), (base_png, Image.new("RGB", (W, H), tuple(wall)))):
+            tmp = config.new_temp(folder, path.stem + "-", ".png")
+            img.save(tmp)
+            tmp.replace(path)
+        T = float(seconds)
+        total = T * len(photos)
+        at = self.duration
+        self.add(str(base_png), seconds=total)
+        share = x / W
+        pos = [0.5 - (c - x / 2) / W for c in centres]
+        times, xs = [], []
+        for k, p in enumerate(pos):
+            times += [k * T, k * T + 0.7 * T]
+            xs += [p, p]
+        times, xs = times[:-1] + [total], xs[:-1] + [pos[-1]]
+        self.layer(str(wall_png), at=at, seconds=total, x=(times, xs), scale=share, ease="in out", name="gallery wall")
+        if spotlight:
+            yy, xx = np.mgrid[0:H, 0:W]
+            r = np.hypot((xx - W / 2) / (W / 2), (yy - H / 2) / (H / 2))
+            alpha = (np.clip((r - 0.55) / 0.6, 0, 1) * 200).astype(np.uint8)
+            light = np.zeros((H, W, 4), np.uint8)
+            light[..., 3] = alpha
+            tmp = config.new_temp(folder, "light-", ".png")
+            Image.fromarray(light, "RGBA").save(tmp)
+            tmp.replace(light_png)
+            self.layer(str(light_png), at=at, seconds=total, name="spotlight")
+        self._note(f"a gallery walk past {len(photos)} photographs, {T:g} s each, shown whole")
+        return self
 
     def textless(self) -> Timeline:
         """The same cut with no titles and no captions: the textless version a distributor asks for beside the

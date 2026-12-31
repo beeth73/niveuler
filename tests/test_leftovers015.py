@@ -247,3 +247,41 @@ def test_a_delivery_with_a_leader_keeps_the_tone_level_and_joins_without_encodin
     qc = json.loads((out / "qc.json").read_text(encoding="utf-8"))
     assert qc["leader"]["tone_measured_dbfs"] == pytest.approx(-18.0, abs=1.0)
     assert sorted(p.name for p in out.iterdir()) == ["f-leader.mp4", "f-textless.mp4", "f.mp4", "qc.json"]
+
+
+@needs_ffmpeg
+def test_a_grade_arc_warms_the_shots_along_it_and_the_intensity_report_reads_the_cut(tmp_path, monkeypatch):
+    monkeypatch.setenv("NIVEULER_CACHE", str(tmp_path / "cache"))
+    tl = _tl()
+    tl.grade_arc("rise", warmth=0.4)
+    luts = [s.lut for s in tl.shots]
+    assert all(luts) and len(set(luts)) == 3 and "-0.400" in luts[0] and "+0.400" in luts[-1]
+    out = tmp_path / "f.mp4"
+    tl.plan(out, draft=True).apply()
+    r = tl.intensity_report(mix=str(out))
+    assert {"series", "curve", "peak_s", "flattest"} <= set(r) and len(r["curve"]) >= 5
+
+
+@needs_ffmpeg
+def test_a_gallery_walk_rests_on_each_photo_whole(tmp_path, monkeypatch):
+    from PIL import Image
+    monkeypatch.setenv("NIVEULER_CACHE", str(tmp_path / "cache"))
+    pics = []
+    for k, rgb in enumerate([(220, 40, 40), (40, 200, 40), (40, 40, 220)]):
+        p = tmp_path / f"p{k}.png"
+        Image.new("RGB", (300, 200), rgb).save(p)
+        pics.append(p)
+    tl = nl.Timeline(size=(320, 180), fps=25)
+    tl.gallery_walk(pics, seconds=2.0)
+    assert len(tl.shots) == 1 and tl.duration == pytest.approx(6.0) and len(tl.layers) == 2
+    out = tmp_path / "walk.mp4"
+    tl.plan(out, draft=True).apply()
+    import subprocess
+
+    import numpy as np
+    def centre(t):
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(t), "-i", str(out), "-frames:v", "1", "-vf",
+                              "scale=320:180", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                             capture_output=True, check=True).stdout
+        return np.frombuffer(raw, np.uint8).reshape(180, 320, 3)[90, 160].astype(int)
+    assert [int(np.argmax(centre(t))) for t in (0.5, 2.5, 4.5)] == [0, 1, 2]   # red, then green, then blue

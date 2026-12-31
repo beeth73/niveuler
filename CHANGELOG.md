@@ -6,6 +6,9 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- `tl.grade_arc("rise")` warms or cools each shot along an arc (#12); `tl.intensity_report(mix=)` gives the cut's
+  intensity second by second from cutting, colour and sound (#11); `tl.gallery_walk(photos)` hangs photographs whole
+  on a wall and slides past them, resting on each, with an optional spotlight (#18).
 - Speed ramps and pitch-kept speed (#10): `tl.speed(n, a, to=b)` eases the clip's speed from a to b over the shot;
   `sound="pitch kept"` keeps a steady-speed clip's own sound, stretched with its pitch unchanged.
 - `tl.deliver(leader=True)` (#17): colour bars with a 1 kHz line-up tone (-18 dBFS unless told), a slate, black, the
