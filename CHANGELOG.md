@@ -6,6 +6,8 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- Match cuts by movement (#12): `tl.rhymes` also ranks shots that start moving the way the named shot is moving as
+  it ends (optical flow with OpenCV, frame differences without).
 - Multicam by content (#7): `nl.multicam(..., by="sound")` gives the picture to the angle that is sounding, so an
   accompanist's solo gets their angle; "interval" (in turn) stays the default and the fallback.
 - Two nights of one piece (#16): `nl.align_nights(a, b)` lines them up by their sound, and `nl.weave(...)` picks for
