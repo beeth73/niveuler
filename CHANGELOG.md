@@ -15,6 +15,10 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 - Two nights of one piece (#16): `nl.align_nights(a, b)` lines them up by their sound, and `nl.weave(...)` picks for
   each section the night whose level holds steadier. `nl.selftape(file, max_seconds=90)` reports length, picture,
   sound level, slate and framing.
+- Wired into the timeline (#14, #11, #17): `tl.acts(boundaries, interval_after=, bows=)` places chapter cues, the
+  interval card and curtain-call cards; `tl.act_rhythm()` gives rhythm act by act from the chapter cues;
+  `tl.show_report(tl.check(film))` reads the finished film as a show report; `nl.dailies(files, folder)` renders one
+  draft per shooting day and scene.
 - Rhythm per act (#11): shot-length figures for each act from the shot lengths and act starts (not yet in the
   review).
 - CI: the Blender tests also run weekly, in their own workflow with the same pinned version and checksum check (#22).
@@ -43,8 +47,8 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
   here that stops dead on shot n, and `tl.solo(track, at, seconds)`, every other track ducked (#13); `nl.answer(voice, instrument)`, call and answer with the picture
   on whoever is sounding (#16); `tl.snap("against")` cuts between beats, and the review notes "illustration" when
   nine cuts in ten land on a beat (#12); `tl.pada()`, the song only between the spoken parts, and
-  `tl.look_state(cube, (first, last))`, one look held across a run of shots (#14). Not yet: a fade between looks over
-  a count, more than two performers in `answer`.
+  `tl.look_state(cube, (first, last), fade=)`, one look held across a run of shots, going in over a count from the
+  look before it, and chapter cues written into an .mp4, .mov or .mkv as chapter markers by a stream copy (#14). Not yet: more than two performers in `answer`.
 - Critic tiers: each review issue rests on a basis, measured (a number from the file against a limit), rule (an
   editorial rule of thumb a film may break on purpose) or model (a model's opinion): `review.by_basis`, shown in the
   printed review and in its JSON; the issues table keeps its columns.

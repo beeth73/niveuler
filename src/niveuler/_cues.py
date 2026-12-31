@@ -8,8 +8,7 @@ A cue is anchored to something in the film, not to a time: a shot's start or end
 in the captions, or (last resort) a time. Its time is worked out when asked, so a cue on "shot 4" moves when the
 edit moves shot 4. `cue_sheet()` prints the prompt book: each cue numbered, with its standby a second before, as a
 stage manager calls a show; `cue_sheet(kind="music")` the music cue sheet (each song: in, out, length, licence).
-Chapters are cues of kind "chapter". Not yet: light states faded over a count, a pada, acts and curtain calls,
-chapter markers written into the delivered file, the review as a show report."""
+Chapters are cues of kind "chapter", written into an .mp4, .mov or .mkv as chapter markers when it renders."""
 from __future__ import annotations
 
 import re
@@ -82,3 +81,53 @@ def sheet(tl, kind: str = "show"):
         r["standby_s"] = None if r["at_s"] is None else round(max(0.0, r["at_s"] - STANDBY_S), 3)
         r["note"] = "" if r["at_s"] is not None else "its anchor is gone from the cut"
     return pd.DataFrame(rows, columns=["number", "name", "kind", "on", "frames", "standby_s", "at_s", "note"])
+
+
+CHAPTER_SUFFIXES = (".mp4", ".m4v", ".mov", ".mkv")
+
+
+def chapters(tl) -> list[tuple[float, str]]:
+    """The chapter cues where they fall now, (time, name), sorted; a chapter whose anchor is gone is left out."""
+    out = []
+    for c in tl.calls:
+        if c["kind"] == "chapter":
+            t = when(tl, c["on"])
+            if t is not None and 0 <= t < tl.duration:
+                out.append((round(t + c["frames"] / tl.fps, 3), str(c["name"])))
+    return sorted(out)
+
+
+def _meta_escape(s: str) -> str:
+    return "".join("\\" + ch if ch in "=;#\\\n" else ch for ch in s)
+
+
+def write_chapters(part, marks: list[tuple[float, str]], duration: float) -> None:
+    """Chapter markers into a finished film (0.1.5), by a stream copy: picture and sound untouched, so the film is
+    still encoded once. A chapter at 0 is added when the first starts later, so players number them as written."""
+    from pathlib import Path
+
+    from . import _ff, config
+    part = Path(part)
+    if not marks:
+        return
+    if marks[0][0] > 0.05:
+        marks = [(0.0, "Opening"), *marks]
+    lines = [";FFMETADATA1"]
+    for k, (t, name) in enumerate(marks):
+        end = marks[k + 1][0] if k + 1 < len(marks) else duration
+        lines += ["[CHAPTER]", "TIMEBASE=1/1000", f"START={int(round(t * 1000))}", f"END={int(round(end * 1000))}",
+                  f"title={_meta_escape(name)}"]
+    meta = config.new_temp(part.parent, "chapters-", ".txt")
+    fixed = config.new_temp(part.parent, "chaptered-", part.suffix)
+    try:
+        meta.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        r = _ff.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", str(part), "-f", "ffmetadata", "-i", str(meta),
+                     "-map", "0", "-map_chapters", "1", "-c", "copy",
+                     *(["-movflags", "+faststart"] if part.suffix.lower() != ".mkv" else []), str(fixed)],
+                    capture_output=True, text=True)
+        if r.returncode != 0:
+            raise RuntimeError(f"FFmpeg could not write the chapters: {r.stderr.strip()[-300:]}")
+        fixed.replace(part)
+    finally:
+        meta.unlink(missing_ok=True)
+        fixed.unlink(missing_ok=True)

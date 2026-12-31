@@ -155,7 +155,7 @@ def _drone_file(seconds: float, hz: float, rise: float) -> str:
     import hashlib
     import wave
 
-    from . import cache
+    from . import cache, config
     key = hashlib.sha256(f"drone1|{seconds:.3f}|{hz:.2f}|{rise:.2f}".encode()).hexdigest()[:16]
     path = cache.root() / "made-sounds" / f"drone-{key}.wav"
     if path.exists():
@@ -172,7 +172,7 @@ def _drone_file(seconds: float, hz: float, rise: float) -> str:
     x = 0.5 * x / max(1e-9, np.abs(x).max())
     pcm = (np.clip(x, -1, 1) * 32767).astype("<i2")
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".part")
+    tmp = config.new_temp(path.parent, "drone-", ".wav")
     with wave.open(str(tmp), "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)

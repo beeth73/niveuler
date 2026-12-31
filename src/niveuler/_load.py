@@ -82,6 +82,12 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
             if not isinstance(s.lut, str):
                 raise ValueError(f"shot {i}: lut must be a path to a .cube file")
             grade.read_cube(s.lut)
+        s.lut_fade = _num(f"shot {i} lut_fade", s.lut_fade, 0.0, 600.0)
+        if s.lut_from is not None:
+            from . import grade
+            if not isinstance(s.lut_from, str) or not s.lut:
+                raise ValueError(f"shot {i}: lut_from is a path to a .cube file, and needs a lut to fade into")
+            grade.read_cube(s.lut_from)
     if len({s.id for s in shots}) < len(shots):
         raise ValueError("two shots share an id; each shot's id must be its own")
     titles = [fields(Title, t, "title") for t in d.get("titles", [])]
@@ -265,6 +271,7 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
     if from_agent:                  # the LUTs as the grade resolved them (a look's name to its file), once more
         from . import config
         config.agent_gate([("a LUT", s.lut) for s in shots if s.lut] +
+                          [("a LUT", s.lut_from) for s in shots if s.lut_from] +
                           ([("the grade's LUT", tl.grading.lut)] if tl.grading is not None and tl.grading.lut else []))
     return tl
 
@@ -279,7 +286,8 @@ def _agent_paths(d: dict) -> list[tuple[str, str]]:
         return [r for r in v if isinstance(r, dict)] if isinstance(v, list) else []
 
     for i, s in enumerate(rows("shots"), 1):
-        out += [(f"shot {i}", s.get("source")), (f"shot {i}'s LUT", s.get("lut"))]
+        out += [(f"shot {i}", s.get("source")), (f"shot {i}'s LUT", s.get("lut")),
+                (f"shot {i}'s LUT to fade from", s.get("lut_from"))]
     song, grade = d.get("song"), d.get("grade")
     if isinstance(song, dict):
         out.append(("the song", song.get("source")))
