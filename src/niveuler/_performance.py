@@ -438,7 +438,7 @@ def weave(nights: Alignment, sections: Iterable[float]) -> Weave:
     end = nights.a_s[-1] + nights.hop_s
     edges = [0.0, *(float(s) for s in sections), end]
     if any(y <= x for x, y in zip(edges, edges[1:])):
-        raise ValueError(f"sections rise, between 0 and {end:.1f} s")
+        raise ValueError(f"sections rise, between 0 and {end:.1f} s: pass rising seconds of night A")
     rows = []
     for k, (a0, a1) in enumerate(zip(edges, edges[1:]), 1):
         b0 = nights.at(a0) if k > 1 else nights.b_s[0]
@@ -566,7 +566,7 @@ def selftape(path: str | Path, *, max_seconds: float | None = None, transcript: 
     from .effects import _video_info
     p = Path(path).expanduser()
     if not p.is_file():
-        raise FileNotFoundError(f"{p}: no such file")
+        raise FileNotFoundError(f"{p}: no such file: give the path of the recorded tape")
     if max_seconds is not None and not max_seconds > 0:
         raise ValueError("max_seconds is more than 0")
     info = _video_info(p)

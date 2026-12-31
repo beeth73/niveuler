@@ -65,7 +65,7 @@ class Register(Result):
         for s in sources:
             p = Path(s).expanduser()
             if not p.is_file():
-                raise FileNotFoundError(f"{p}: no such file")
+                raise FileNotFoundError(f"{p}: no such file: check the path of the source")
             digest = sha256(p)
             files[digest] = {"id": digest, "path": str(p.resolve())}
         self.people[who.strip()] = {"consent": "yes" if consent else "no", "on": on or date.today().isoformat(),
@@ -138,7 +138,7 @@ class Register(Result):
         """Read a saved register. Anything that is not clearly a yes is read as a no."""
         d = json.loads(Path(path).expanduser().read_text(encoding="utf-8"))
         if not isinstance(d, dict) or d.get("consent_format") != FORMAT or not isinstance(d.get("people"), dict):
-            raise ValueError(f"{path}: not a consent register this niveuler reads")
+            raise ValueError(f"{path}: not a consent register this niveuler reads: give the file that Register.save wrote")
         return cls.from_people(d["people"])
 
     @classmethod

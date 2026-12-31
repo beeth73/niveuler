@@ -19,7 +19,7 @@ def times(what: str, ts, values, hi: float, *, max_keys: int, rising: bool = Fal
     `values`, 1 to `max_keys` of them, in order (strictly rising when `rising`, as a layer needs to ease between
     them). Raises ValueError naming `what`."""
     if not ts or len(ts) != len(values) or len(ts) > max_keys:
-        raise ValueError(f"{what} keyframes need the same number of times and {noun}, 1 to {max_keys}")
+        raise ValueError(f"{what} keyframes need the same number of times and {noun}, 1 to {max_keys}: give as many times as values")
     out = []
     for t in ts:
         if isinstance(t, bool) or not isinstance(t, (int, float, np.number)) or not np.isfinite(t):

@@ -74,22 +74,22 @@ def _ffmpeg(path: Path) -> np.ndarray:
     probe = _ff.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
                             "-of", "csv=p=0:s=x", str(path)], capture_output=True, text=True)
     if probe.returncode != 0 or "x" not in probe.stdout:
-        raise CannotDecode(f"FFmpeg cannot read {path.name}: {probe.stderr.strip()[:160]}")
+        raise CannotDecode(f"FFmpeg cannot read {path.name}: {probe.stderr.strip()[:160]}. Check the file opens elsewhere, or export it again")
     pw, ph = (int(v) for v in probe.stdout.strip().splitlines()[0].split("x")[:2])
     if _limit() and pw * ph > _limit():
         raise Image.DecompressionBombError(f"{path.name} has {pw * ph:,} pixels, over the limit of {_limit():,} "
-                                           f"(NIVEULER_MAX_PIXELS)")
+                                           f"(NIVEULER_MAX_PIXELS). Resize the picture, or raise NIVEULER_MAX_PIXELS if you trust it")
     out = _ff.run(["ffmpeg", "-v", "error", "-nostdin", "-i", str(path), "-frames:v", "1", "-vf", _color.filter_709(),
                           "-f", "rawvideo", "-pix_fmt", "rgb48le", "-"], capture_output=True)
     if out.returncode != 0 or not out.stdout:
-        raise CannotDecode(f"FFmpeg cannot decode {path.name}: {out.stderr.decode(errors='replace').strip()[:160]}")
+        raise CannotDecode(f"FFmpeg cannot decode {path.name}: {out.stderr.decode(errors='replace').strip()[:160]}. Check the file opens elsewhere, or export it again")
     px = np.frombuffer(out.stdout, "<u2")
     # the first frame's real size (HEIC grids and rotation can differ from the stream's tile size)
     w, h = (int(v) for v in probe.stdout.strip().splitlines()[0].split("x")[:2])
     if px.size != w * h * 3:
         h2 = px.size // (3 * w) if w else 0
         if h2 * w * 3 != px.size:
-            raise CannotDecode(f"FFmpeg returned an unexpected frame size for {path.name}")
+            raise CannotDecode(f"FFmpeg returned an unexpected frame size for {path.name}: the file may be damaged, export it again")
         h = h2
     return px.reshape(h, w, 3).astype(np.float32) / 65535.0
 
@@ -104,7 +104,7 @@ def image_with(path) -> tuple[np.ndarray, str]:
     """(float32 RGB 0..1 array, name of the decoder that worked)."""
     path = Path(path).expanduser()
     if not path.is_file():
-        raise FileNotFoundError(path)
+        raise FileNotFoundError(f"{path}: no such file: check the path")
     tried = []
     for name, fn in _order(path):
         try:
@@ -117,7 +117,8 @@ def image_with(path) -> tuple[np.ndarray, str]:
             tried.append(f"{name}: {e}")
         except Exception as e:  # each decoder fails in its own way on files it does not know
             tried.append(f"{name}: {type(e).__name__}: {str(e)[:120]}")
-    raise CannotDecode(f"could not open {path.name}. Tried " + "; ".join(tried))
+    raise CannotDecode(f"could not open {path.name}. Tried " + "; ".join(tried)
+                       + ". Check the file opens elsewhere, or convert it to JPEG or MP4")
 
 
 def image(path) -> np.ndarray:

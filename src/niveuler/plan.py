@@ -182,7 +182,7 @@ class Plan(Result):
     def apply(self) -> Plan:
         """Check, then run every step in order. Raises PlanRefused (writing nothing) if a check fails."""
         if self.applied:
-            raise RuntimeError("this plan has already been applied")
+            raise RuntimeError("this plan has already been applied: make the plan again")
         probs = self.problems()
         if probs:
             raise PlanRefused(probs)
@@ -195,7 +195,7 @@ class Plan(Result):
                     s.run()
         missing = [str(o) for o in self.outputs if not o.exists()]
         if missing:
-            raise RuntimeError(f"plan ran but did not produce: {', '.join(missing)}")
+            raise RuntimeError(f"plan ran but did not produce: {', '.join(missing)}: run it again, and report it if it repeats")
         self.applied = True
         return self
 

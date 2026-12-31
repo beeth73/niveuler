@@ -116,7 +116,7 @@ def _colour_frames(path: Path, step: float) -> np.ndarray:
     r = _ff.run(["ffmpeg", "-v", "error", "-nostdin", "-i", str(path), "-vf", vf, "-f", "rawvideo", "-"],
                 capture_output=True)
     if r.returncode != 0:
-        raise RuntimeError(f"cannot read frames from {path.name}: {r.stderr.decode(errors='replace')[:160]}")
+        raise RuntimeError(f"cannot read frames from {path.name}: {r.stderr.decode(errors='replace')[:160]}: check that the file plays")
     a = np.frombuffer(r.stdout, np.uint8)
     n = a.size // (S * S * 3)
     return a[: n * S * S * 3].reshape(n, S, S, 3)
@@ -148,7 +148,7 @@ def _frames(path: Path, step: float) -> np.ndarray:
     r = _ff.run(["ffmpeg", "-v", "error", "-nostdin", "-i", str(path), "-vf", vf, "-f", "rawvideo", "-"],
                 capture_output=True)
     if r.returncode != 0:
-        raise RuntimeError(f"cannot read frames from {path.name}: {r.stderr.decode(errors='replace')[:160]}")
+        raise RuntimeError(f"cannot read frames from {path.name}: {r.stderr.decode(errors='replace')[:160]}: check that the file plays")
     a = np.frombuffer(r.stdout, np.uint8)
     n = a.size // (SIDE * SIDE)
     return a[: n * SIDE * SIDE].reshape(n, SIDE, SIDE).astype(np.float32) / 255.0

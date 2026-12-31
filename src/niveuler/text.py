@@ -334,7 +334,7 @@ def overlay_plan(source, title, output, *, at_s: float = 0.0, seconds: float | N
         r = _ff.run(cmd + [str(tmp)], capture_output=True, text=True)
         if r.returncode != 0:
             tmp.unlink(missing_ok=True)
-            raise RuntimeError(f"FFmpeg could not lay the title: {r.stderr.strip()[-400:]}")
+            raise RuntimeError(f"FFmpeg could not lay the title: {r.stderr.strip()[-400:]}. Check that the source plays")
         tmp.replace(out)
 
     plan.steps.append(Step(f"overlay title, fade {fade:.1f} s, encode once to {out.suffix}", [str(out)],
@@ -480,7 +480,7 @@ def burn_plan(video, subtitles, output, *, size: int | None = None, language: st
         frame.alpha_composite(img, (x0 + (x1 - x0 - img.width) // 2, max(0, y1 - int(H * 0.08) - img.height)))
         cues.append((float(r.start_s), float(r.end_s), save_card(frame)))
     if not cues:
-        raise ValueError("no subtitle cues with text")
+        raise ValueError("no subtitle cues with text: pass a subtitle file or table with words")
     # One overlay stream, not one input per cue (QA round 2, finding 7): the cue cards and transparent gaps
     # play in order through FFmpeg's concat demuxer, each for its exact length, so the command stays short
     # (Windows allows 32,767 characters) and one card is in memory at a time. Overlapping cues are cut at
@@ -516,7 +516,7 @@ def burn_plan(video, subtitles, output, *, size: int | None = None, language: st
             r = _ff.run([str(lst) if a == "@CUES@" else a for a in cmd] + [str(tmp)], capture_output=True, text=True)
         if r.returncode != 0:
             tmp.unlink(missing_ok=True)
-            raise RuntimeError(f"FFmpeg could not burn the subtitles: {r.stderr.strip()[-400:]}")
+            raise RuntimeError(f"FFmpeg could not burn the subtitles: {r.stderr.strip()[-400:]}. Check the video and the subtitle file")
         tmp.replace(out)
 
     plan.steps.append(Step(f"draw {len(cues)} cues ({size} px, outlined), encode once to {out.suffix}", [str(out)],

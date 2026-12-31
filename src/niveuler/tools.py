@@ -541,7 +541,7 @@ def render_draft(timeline: dict) -> dict:
     from .timeline import Timeline
     tl = Timeline.load(timeline, from_agent=True)
     if not tl.shots:
-        raise ToolError("the timeline has no shots")
+        raise ToolError("the timeline has no shots: add shots with propose_cut")
     _keeps_vow(tl)
     if tl.duration > MAX_DRAFT_S:
         raise ToolError(f"a draft is at most {MAX_DRAFT_S:.0f} s; this cut is {tl.duration:.0f} s")
@@ -617,7 +617,7 @@ def _check_size(args: dict) -> None:
     while stack:                                 # no recursion: a deep value cannot overflow the stack
         key, v, depth = stack.pop()
         if depth > MAX_DEPTH:
-            raise ToolError(f"{key} is nested more than {MAX_DEPTH} levels deep")
+            raise ToolError(f"{key} is nested more than {MAX_DEPTH} levels deep: pass flatter arguments")
         if isinstance(v, str) and len(v) > MAX_ARG_TEXT:
             raise ToolError(f"{key} is {len(v):,} characters; a string may have at most {MAX_ARG_TEXT:,}")
         if isinstance(v, (list, dict)):

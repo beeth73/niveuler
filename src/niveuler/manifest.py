@@ -173,7 +173,7 @@ class Manifest(Result):
     def load(cls, path: str | os.PathLike) -> Manifest:
         d = json.loads(Path(path).read_text(encoding="utf-8"))
         if d.get("format") != FORMAT:
-            raise ValueError(f"{path}: manifest format {d.get('format')!r}, this niveuler reads {FORMAT}")
+            raise ValueError(f"{path}: manifest format {d.get('format')!r}, this niveuler reads {FORMAT}: open it with the niveuler that wrote it, or make it again with tl.manifest()")
         return cls(name=d["name"], created_at=d.get("created_at", ""), notes=d.get("notes", ""),
                    shots=[Shot(**s) for s in d["shots"]], outputs=[Output(**o) for o in d["outputs"]],
                    accepted=[dict(r) for r in d.get("accepted", []) if isinstance(r, dict)][:500],

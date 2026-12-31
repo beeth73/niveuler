@@ -73,7 +73,7 @@ def shape(size: tuple[int, int], kind: str = "ellipse", *, box: Sequence[float] 
             raise ValueError(f"a {kind} takes a box, not points")
         a, b, c, d = (0, 0, w, h) if box is None else (_number("box", v, -2 * MAX_SIDE, 2 * MAX_SIDE) for v in box)
         if c <= a or d <= b:
-            raise ValueError("a box is (left, top, right, bottom), right of left and bottom below top")
+            raise ValueError("a box is (left, top, right, bottom), right of left and bottom below top: swap the numbers")
         edges = (a * ss, b * ss, max(a * ss, c * ss - 1), max(b * ss, d * ss - 1))
         (draw.ellipse if kind == "ellipse" else draw.rectangle)(edges, fill=255)
     if ss > 1:

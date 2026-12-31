@@ -243,7 +243,7 @@ def info(path) -> dict:
     from ._probe import _rate, ffprobe
     path = Path(path).expanduser()
     if not path.is_file():
-        raise FileNotFoundError(path)
+        raise FileNotFoundError(f"{path}: no such file: check the path")
     d = ffprobe(path)
     v: dict = next((s for s in d.get("streams", []) if s.get("codec_type") == "video"
                     and not (s.get("disposition") or {}).get("attached_pic")), {})

@@ -62,13 +62,13 @@ def save(tl, folder, name: str | None = None) -> Path:
 def load(cls, folder, name: str, version: int | None = None):
     have = found(folder, _check_name(name))
     if not have:
-        raise FileNotFoundError(f"no versions of {name!r} in {folder}")
+        raise FileNotFoundError(f"no versions of {name!r} in {folder}: save one first, or check the folder")
     if version is None:
         return cls.load(have[-1][2])
     for _, n, p in have:
         if n == version:
             return cls.load(p)
-    raise FileNotFoundError(f"{name!r} has versions {', '.join(str(n) for _, n, _ in have)}, not {version}")
+    raise FileNotFoundError(f"{name!r} has versions {', '.join(str(n) for _, n, _ in have)}, not {version}: ask for one of those")
 
 
 class Versions(Result):

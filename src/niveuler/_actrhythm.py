@@ -29,7 +29,7 @@ def act_rhythm(lengths: Sequence[float], boundaries: Sequence[float]) -> list[di
     if not starts.size or starts[0] != 0:
         starts = np.concatenate([[0.0], starts])
     if np.any(np.diff(starts) <= 0):
-        raise ValueError("act boundaries rise, each later than the one before")
+        raise ValueError("act boundaries rise, each later than the one before: sort them")
     total = float(shots.sum())
     if starts[-1] >= total:
         raise ValueError(f"an act starts at {starts[-1]:g} s and the shots run {total:g} s")

@@ -62,13 +62,13 @@ def _request(ep, url: str, data: bytes | None, headers: dict, method: str = "POS
     except urllib.error.HTTPError as e:
         from .models import ModelError
         detail = e.read(2000).decode(errors="replace")[:400]
-        raise ModelError(f"{ep.name} answered {e.code}: {detail}") from e
+        raise ModelError(f"{ep.name} answered {e.code}: {detail}. Check the key and the request") from e
     except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
         from .models import ModelError
-        raise ModelError(f"could not reach {ep.name} at {ep.base_url}: {e}") from e
+        raise ModelError(f"could not reach {ep.name} at {ep.base_url}: {e}. Check the address and the network") from e
     except _net.ReplyTooLarge as e:                       # as models._post does (simplify review)
         from .models import ModelError
-        raise ModelError(f"{ep.name}: {e}") from e
+        raise ModelError(f"{ep.name}: {e}. Try again, or check the endpoint") from e
 
 
 def _multipart(fields: dict) -> tuple[bytes, str]:
@@ -101,13 +101,13 @@ def _call(ep, prompt: str, seconds: float, seed: int | None, loop: bool, video: 
             try:
                 job = json.loads(audio)["id"]
             except (ValueError, KeyError, TypeError):
-                raise ModelError(f"{ep.name} accepted the request but sent no job id: {audio[:200]!r}") from None
+                raise ModelError(f"{ep.name} accepted the request but sent no job id: {audio[:200]!r}: check the endpoint address") from None
             if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", str(job)):
                 raise ModelError(f"{ep.name} sent a job id niveuler will not put in a URL: {str(job)[:80]!r}")
             end = time.monotonic() + ep.timeout
             while status == 202:
                 if time.monotonic() > end:
-                    raise ModelError(f"{ep.name} had not finished after {ep.timeout:.0f} s (job {job})")
+                    raise ModelError(f"{ep.name} had not finished after {ep.timeout:.0f} s (job {job}): try again later, or ask for a shorter sound")
                 time.sleep(POLL_S)
                 status, audio, head = _request(ep, f"{ep.base_url}/v2beta/audio/results/{job}", None,
                                                {"accept": "audio/*"} | ({"authorization": f"Bearer {key}"} if key else {}),
@@ -145,7 +145,7 @@ def make(ep, prompt: str, seconds: float, *, seed: int | None, loop: bool, video
     """The made sound's file, its note, and whether it came from the cache."""
     lo, hi = LIMITS[ep.api]
     if not lo <= seconds <= hi:
-        raise ValueError(f"{ep.name} ({ep.api}) makes sounds of {lo:g} to {hi:g} s, not {seconds:g}")
+        raise ValueError(f"{ep.name} ({ep.api}) makes sounds of {lo:g} to {hi:g} s, not {seconds:g}: change seconds")
     if not isinstance(prompt, str) or not prompt.strip():
         raise ValueError("say what the sound is: a prompt such as \"a heavy wooden door slams in a stone hall\"")
     if video is not None and ep.api != "sound":
@@ -174,7 +174,7 @@ def make(ep, prompt: str, seconds: float, *, seed: int | None, loop: bool, video
     data, used_seed = _call(ep, prompt, seconds, seed, loop, video)
     if len(data) < 64:
         from .models import ModelError
-        raise ModelError(f"{ep.name} sent {len(data)} bytes, not a sound")
+        raise ModelError(f"{ep.name} sent {len(data)} bytes, not a sound: try again, or use another endpoint")
     if _suffix(data) == ".audio":                  # only plain sound files: a playlist or other container could make
         from .models import ModelError  # FFmpeg read other files (security review of 0.1.3)
         raise ModelError(f"{ep.name} sent something that is not a sound file niveuler keeps (WAV, FLAC, Ogg or MP3): "
@@ -191,7 +191,7 @@ def make(ep, prompt: str, seconds: float, *, seed: int | None, loop: bool, video
         except Exception:
             ok = False
         if not ok:
-            raise ModelError(f"{ep.name} sent something that is not a sound FFmpeg can read ({data[:16]!r} ...)")
+            raise ModelError(f"{ep.name} sent something that is not a sound FFmpeg can read ({data[:16]!r} ...): try again, or use another endpoint")
         tmp.replace(f)
     finally:
         tmp.unlink(missing_ok=True)

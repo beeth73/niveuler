@@ -103,7 +103,7 @@ def report(review: Any, cues: Any, *, called: Mapping[str, float] | None = None,
         >>> nl.showreport.report(tl.render("play.mp4").review(), tl.cue_sheet())"""
     tolerance = _number(tolerance, "the tolerance")
     if tolerance < 0:
-        raise ValueError("the tolerance is not negative")
+        raise ValueError("the tolerance is not negative: pass 0 or more")
     rows = cues.to_dict("records") if hasattr(cues, "to_dict") else list(cues)
     duration = review.duration_s
     issues = review.by_basis.to_dict("records")
@@ -164,9 +164,9 @@ def _starts(boundaries: Iterable[float], duration: float | None) -> list[float]:
     if starts[:1] != [0.0]:
         starts.insert(0, 0.0)
     if any(b <= a for a, b in zip(starts, starts[1:])):
-        raise ValueError("act boundaries rise, each later than the one before")
+        raise ValueError("act boundaries rise, each later than the one before: sort them")
     if duration is not None and starts[-1] >= duration:
-        raise ValueError(f"an act starts at {starts[-1]:g} s and the film is {duration:g} s long")
+        raise ValueError(f"an act starts at {starts[-1]:g} s and the film is {duration:g} s long: give starts before the end")
     return starts
 
 
@@ -199,12 +199,12 @@ def acts(boundaries: Iterable[float], *, names: Iterable[str] | None = None, dur
             raise ValueError(f"the interval follows an act that has one after it: 1 to {len(starts) - 1}")
         seconds = _number(interval_seconds, "the interval card")
         if not 0 < seconds <= 3600 or not 0 < len(interval_text) <= 200:
-            raise ValueError("the interval card has 1 to 200 characters and shows for up to an hour")
+            raise ValueError("the interval card has 1 to 200 characters and shows for up to an hour: shorten it")
         interval = {"text": interval_text, "at_s": round(starts[interval_after], 3), "seconds": seconds}
     calls: list[dict[str, Any]] = []
     if bows is not None:
         if duration is None:
-            raise ValueError("bows need the film's duration: they come after it")
+            raise ValueError("bows need the film's duration: they come after it: pass duration=")
         calls = [{"text": str(who), "after_s": round(duration + 3.0 * i, 3)} for i, who in enumerate(bows)]
     return {"chapters": [{"name": t, "on": f"t {s:.3f}", "kind": "chapter"} for t, s in zip(titles, starts)],
             "interval": interval, "bows": calls}

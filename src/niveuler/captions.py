@@ -90,7 +90,7 @@ def check(subtitles: Any, film: str | os.PathLike[str] | Timeline | None = None,
     elif film is not None:
         duration = _probe.av_fields(Path(film).expanduser()).get("dur_s")
         if not duration:
-            raise ValueError(f"{Path(film).name} has no length that could be read")
+            raise ValueError(f"{Path(film).name} has no length that could be read: pass the rendered film")
     notes: list[Note] = []
     previous_end = None
     rows = sorted(((float(r.start_s), float(r.end_s), str(r.text)) for r in table.itertuples()), key=lambda r: r[:2])
@@ -198,7 +198,7 @@ def verses(lines: str | os.PathLike[str] | Iterable[str], taps: Iterable[float],
     if len(times) == len(words):
         last = times[-1] + hold if end is None else float(end)
         if last <= times[-1]:
-            raise ValueError(f"the last line starts at {times[-1]:g} s, so it cannot end at {last:g} s")
+            raise ValueError(f"the last line starts at {times[-1]:g} s, so it cannot end at {last:g} s: pass a later end=")
         times.append(last)
     return pd.DataFrame({"start_s": times[:-1], "end_s": times[1:], "text": words})
 
@@ -242,7 +242,7 @@ def _scc_rows(words: str, number: int) -> list[str]:
         row = ""
         for word in line.split():
             if len(word) > _COLUMNS:
-                raise ValueError(f"caption {number}: a word of {len(word)} characters does not fit {_COLUMNS} columns")
+                raise ValueError(f"caption {number}: a word of {len(word)} characters does not fit {_COLUMNS} columns: break the word or shorten it")
             if row and len(row) + 1 + len(word) > _COLUMNS:
                 rows.append(row)
                 row = word
@@ -251,7 +251,7 @@ def _scc_rows(words: str, number: int) -> list[str]:
         if row:
             rows.append(row)
     if not rows:
-        raise ValueError(f"caption {number} has no words")
+        raise ValueError(f"caption {number} has no words: remove it or give it words")
     if len(rows) > _ROWS:
         raise ValueError(f"caption {number} needs {len(rows)} rows of {_COLUMNS} columns; at most {_ROWS} fit: "
                          f"split it")
@@ -358,7 +358,7 @@ def scc(subtitles: Any, path: str | os.PathLike[str], *, overwrite: bool = False
             while any(at + k in slots for k in range(len(unit))):
                 at -= 1
             if at < 0:
-                raise ValueError("a caption cannot be sent before the film starts")
+                raise ValueError("a caption cannot be sent before the film starts: start the first caption later")
             put(at, unit)
     lines: list[tuple[int, list[str]]] = []
     previous = -2
@@ -371,7 +371,7 @@ def scc(subtitles: Any, path: str | os.PathLike[str], *, overwrite: bool = False
     body = "Scenarist_SCC V1.0\n\n" + "".join(f"{timecode.of(f, rate)}\t{' '.join(w)}\n\n" for f, w in lines)
     out = Path(path).expanduser()
     if out.suffix.lower() != ".scc":
-        raise ValueError(f"an SCC file is named .scc, not {out.name!r}")
+        raise ValueError(f"an SCC file is named .scc, not {out.name!r}: name it so")
     out = check_write(out, overwrite=overwrite)
     config.write_text_atomic(out, body)
     return SccFile(str(out), len(cues), notes)

@@ -284,7 +284,7 @@ def kuleshov(tl: Timeline, shot: int, neighbours: Iterable[int], *, first: bool 
     if bad:
         raise ValueError(f"there is no shot {bad[0]}: shots are 1 to {len(tl.shots)}")
     if shot in wanted:
-        raise ValueError(f"shot {shot} cannot be its own neighbour")
+        raise ValueError(f"shot {shot} cannot be its own neighbour: leave it out of neighbours")
     out = {}
     for n in wanted:
         at = n - (shot < n)                       # where the neighbour sits once the shot is taken out

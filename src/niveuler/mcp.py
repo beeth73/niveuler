@@ -226,7 +226,7 @@ def add_connector(name: str, *, preset: str | None = None, command: list[str] | 
     never stored: `headers_env` maps a header (e.g. Authorization) to the environment variable holding it."""
     if preset:
         if preset not in PRESETS:
-            raise ValueError(f"no preset '{preset}'; presets: {', '.join(PRESETS)}")
+            raise ValueError(f"no preset '{preset}'; presets: {', '.join(PRESETS)}: use one of those")
         c = Connector(name, **PRESETS[preset])  # type: ignore[arg-type]  # presets are checked by test_models_mcp
     elif bool(command) == bool(url):
         raise ValueError("give exactly one of preset, command or url")
@@ -345,14 +345,14 @@ class Session:
                 ctype = r.headers.get("content-type", "")
                 body = _net.read(r).decode(errors="replace")
         except _net.ReplyTooLarge as e:
-            raise ConnectorError(f"{self.c.name}: {e}") from e
+            raise ConnectorError(f"{self.c.name}: {e}. Check the command and that the server is running") from e
         except urllib.error.HTTPError as e:
             if e.code == 401:
                 raise ConnectorError(f"{self.c.name} needs sign-in (401). For OAuth servers use a stdio bridge such as "
                                      f"`npx -y mcp-remote@0.19.1 {self.c.url}`, or set headers_env.") from e
-            raise ConnectorError(f"{self.c.name} answered {e.code}: {e.read(2000).decode(errors='replace')[:300]}") from e
+            raise ConnectorError(f"{self.c.name} answered {e.code}: {e.read(2000).decode(errors='replace')[:300]}. Check the address and the key") from e
         except (urllib.error.URLError, TimeoutError) as e:
-            raise ConnectorError(f"could not reach {self.c.name} at {self.c.url}: {e}") from e
+            raise ConnectorError(f"could not reach {self.c.name} at {self.c.url}: {e}. Check the address and the network") from e
         if not expect:
             return None
         try:
@@ -363,12 +363,12 @@ class Session:
                         m = json.loads(data)
                         if isinstance(m, dict) and m.get("id") == msg["id"]:
                             return m
-                raise ConnectorError(f"{self.c.name} sent no answer to {msg['method']}")
+                raise ConnectorError(f"{self.c.name} sent no answer to {msg['method']}: check the server logs")
             m = json.loads(body)
         except (json.JSONDecodeError, RecursionError) as e:
-            raise ConnectorError(f"{self.c.name} sent a reply that is not JSON: {e}") from e
+            raise ConnectorError(f"{self.c.name} sent a reply that is not JSON: {e}: check that the address is an MCP server") from e
         if not isinstance(m, dict):
-            raise ConnectorError(f"{self.c.name} sent a reply that is not a JSON-RPC message")
+            raise ConnectorError(f"{self.c.name} sent a reply that is not a JSON-RPC message: check that the server is an MCP server")
         return m
 
     def _rpc(self, method: str, params: dict | None = None) -> dict:
@@ -376,9 +376,9 @@ class Session:
             msg = {"jsonrpc": "2.0", "id": self._next(), "method": method, "params": params or {}}
             m = (self._send_stdio if self._proc else self._send_http)(msg, True)
         if m is None:
-            raise ConnectorError(f"{self.c.name}: no reply to {method}")
+            raise ConnectorError(f"{self.c.name}: no reply to {method}: check that the server is running")
         if "error" in m:
-            raise ConnectorError(f"{self.c.name}: {m['error'].get('message')}")
+            raise ConnectorError(f"{self.c.name}: {m['error'].get('message')}. Check the server")
         return m["result"]
 
     def _notify(self, method: str) -> None:

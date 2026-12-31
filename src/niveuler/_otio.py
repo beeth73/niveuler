@@ -386,17 +386,17 @@ def read(cls, path, *, size=None, fps=None, from_agent: bool = False):
     """A Timeline from an OpenTimelineIO file (Resolve, Premiere, Avid, or niveuler's own export)."""
     p = Path(path).expanduser()
     if p.stat().st_size > MAX_OTIO_BYTES:
-        raise ValueError(f"{p.name} is over {MAX_OTIO_BYTES // 2**20} MB; that is not a timeline niveuler reads")
+        raise ValueError(f"{p.name} is over {MAX_OTIO_BYTES // 2**20} MB; that is not a timeline niveuler reads: export a smaller sequence")
     doc = json.loads(p.read_text(encoding="utf-8"))
     if not isinstance(doc, dict) or not str(doc.get("OTIO_SCHEMA", "")).startswith("Timeline."):
-        raise ValueError(f"{p.name} is not an OpenTimelineIO timeline")
+        raise ValueError(f"{p.name} is not an OpenTimelineIO timeline: export it from your editor as .otio")
     stack: dict = doc["tracks"] if isinstance(doc.get("tracks"), dict) else {}
     tracks = [t for t in stack.get("children", []) if isinstance(t, dict)
               and str(t.get("OTIO_SCHEMA", "")).startswith("Track.")]
     video = [t for t in tracks if t.get("kind") == "Video"]
     sound = [t for t in tracks if t.get("kind") == "Audio"]
     if not video:
-        raise ValueError(f"{p.name} has no video track")
+        raise ValueError(f"{p.name} has no video track: export a sequence with a video track")
     v1 = [it for it in video[0].get("children", []) if isinstance(it, dict)]
     if len(v1) > 4 * 2000:
         raise ValueError(f"{p.name} has more items than a cut holds")
@@ -478,7 +478,8 @@ def read(cls, path, *, size=None, fps=None, from_agent: bool = False):
         t += got
     if not tl.shots:
         raise ValueError(f"{p.name}: none of its clips could be read" +
-                         (f" ({'; '.join(said.get('offline', [])[:3])})" if said.get("offline") else ""))
+                         (f" ({'; '.join(said.get('offline', [])[:3])})" if said.get("offline") else "")
+                         + ": check that the media are where the timeline says")
     for k in sorted(tl.dissolves):   # Timeline.dissolve's rule: between two shots, at most 0.4 of either (audit)
         if not 1 <= k < len(tl.shots):
             say("dissolve", f"one of {asked.get(k, tl.dissolves[k]):.2f} s after the last shot, left out")

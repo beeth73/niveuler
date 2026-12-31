@@ -101,7 +101,7 @@ class Vow(Result):
         why = {" ".join(k.lower().split()): v for k, v in (reasons or {}).items()}
         unknown = sorted(set(why) - set(self.rules))
         if unknown:
-            raise ValueError(f"a reason for a rule that is not in the vow: {', '.join(unknown)}")
+            raise ValueError(f"a reason for a rule that is not in the vow: {', '.join(unknown)}: use the rule as the vow words it")
         rows = []
         for rule in self.rules:
             found = _checker(rule)(tl)
@@ -122,7 +122,7 @@ class Vow(Result):
         """Read a saved vow; every rule is checked again."""
         d = json.loads(Path(path).expanduser().read_text(encoding="utf-8"))
         if not isinstance(d, dict) or d.get("vow_format") != FORMAT or not isinstance(d.get("rules"), list):
-            raise ValueError(f"{path}: not a vow this niveuler reads")
+            raise ValueError(f"{path}: not a vow this niveuler reads: save it again with vow.save()")
         return vow(*d["rules"])
 
     def _fields(self) -> dict[str, Any]:

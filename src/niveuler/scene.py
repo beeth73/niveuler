@@ -197,13 +197,13 @@ class Scene(Result):
                                         str(rfile)], capture_output=True, text=True, timeout=limit,
                                        encoding="utf-8", errors="replace")
                 except subprocess.TimeoutExpired as e:
-                    raise SceneError(f"Blender took longer than {limit:.0f} s and was stopped") from e
+                    raise SceneError(f"Blender took longer than {limit:.0f} s and was stopped: make the scene shorter or smaller") from e
                 if r.returncode != 0 or not (work / "done.json").exists():
                     tail = "\n".join((r.stdout + r.stderr).strip().splitlines()[-12:])
                     raise SceneError(f"Blender could not render the scene (exit {r.returncode}):\n{tail}")
                 got = len(list(work.glob("f_*.png")))
                 if got != n:
-                    raise SceneError(f"Blender wrote {got} frames, expected {n}")
+                    raise SceneError(f"Blender wrote {got} frames, expected {n}: run it again, and update Blender if it repeats")
                 clip = work / "scene.mov"
                 enc = _ff.run(["ffmpeg", "-v", "error", "-y", "-framerate", f"{self.recipe['fps']:g}",
                                "-pattern_type", "sequence", "-i",             # a real frame sequence
@@ -212,7 +212,7 @@ class Scene(Result):
                 if enc.returncode != 0 or not clip.exists():
                     tail = "\n".join((enc.stderr or "").strip().splitlines()[-6:])
                     raise SceneError(f"Blender rendered the frames but FFmpeg could not encode them "
-                                     f"(exit {enc.returncode}):\n{tail}")
+                                     f"(exit {enc.returncode}):\n{tail}\nCheck the disk space and FFmpeg")
                 self.seconds_taken = time.time() - t0
                 clip.replace(final)
             finally:
@@ -369,7 +369,7 @@ def carved(lines, *, seconds: float = 8.0, size: tuple[int, int] = (1920, 1080),
             raise ValueError(f"{name} must be a number from {lo:g} to {hi:g}, not {v!r}")
     chosen = list(font) if isinstance(font, (list, tuple)) else [font] * len(lines)
     if len(chosen) != len(lines):
-        raise ValueError(f"font gives {len(chosen)} font(s) for {len(lines)} line(s)")
+        raise ValueError(f"font gives {len(chosen)} font(s) for {len(lines)} line(s): pass one font, or one for each line")
     faces = []
     for line, f in zip(lines, chosen):
         face = fonts._face_from(f, True) if f is not None else fonts.cover(line, bold=True)
@@ -465,7 +465,7 @@ def drawing(photo, *, style: str = "lines", seconds: float = 12.0, draw: float =
     ink_c, paper_c = _hex("ink", ink), _hex("paper", paper)
     source = Path(photo)
     if not source.exists():
-        raise FileNotFoundError(f"no picture at {source}")
+        raise FileNotFoundError(f"no picture at {source}: check the path")
     big = (round(w * 1.25) // 2 * 2, round(h * 1.25) // 2 * 2)       # room for the camera to ease in, still sharp
     if fit == "auto":
         with Image.open(_render._fitted_still(source, *big, "contain", trim=True)) as probe:
