@@ -84,6 +84,35 @@ def by_year(photos: Iterable[str | os.PathLike[str]],
     return pd.DataFrame(rows, columns=["path", "year", "dated_by"]).astype({"year": "Int64"})
 
 
+def table(photos: Iterable[str | os.PathLike[str]], *, order: str = "year",
+          captions: Mapping[str, str] | None = None) -> pd.DataFrame:
+    """The photographs of an exhibit as a table, a row for each museum label: path, title, year and dated_by.
+
+    - `order`: "year" (as `by_year` dates them, oldest first, undated last), "name" (by file name, numbers read as
+      numbers, so 2 comes before 10) or "added" (the order you gave them).
+    - `captions`: your captions, by file name or full path. A caption is the picture's title; without one the file's
+      name is.
+
+        >>> for row in nl.archive.table(photos, order="name", captions=said).itertuples():
+        ...     nl.archive.label(row.title, row.path).save(f"label-{row.Index:02d}.png")"""
+    if order not in ("year", "name", "added"):
+        raise ValueError(f'order is "year", "name" or "added", not {order!r}')
+    said = captions or {}
+    given = list(photos)
+    dated = by_year(given, captions)
+    year = {str(r.path): (r.year, r.dated_by) for r in dated.itertuples()}
+    paths = [str(Path(p).expanduser()) for p in given]
+    if order == "year":
+        paths = [str(p) for p in dated.path]
+    elif order == "name":
+        paths.sort(key=lambda p: [int(t) if t.isdecimal() else t.casefold()
+                                  for t in re.split(r"(\d+)", Path(p).name)])
+    words = {str(Path(p).expanduser()): said.get(str(p)) or said.get(Path(p).name) or "" for p in given}
+    rows = [{"path": p, "title": " ".join(words[p].split())[:FIELD] or Path(p).stem, "year": year[p][0],
+             "dated_by": year[p][1]} for p in paths]
+    return pd.DataFrame(rows, columns=["path", "title", "year", "dated_by"]).astype({"year": "Int64"})
+
+
 def restoration(original: str | os.PathLike[str], restored: str | os.PathLike[str], *done: object) -> Restoration:
     """Record a restoration: which file it came from, which file came out, and what was done.
 
