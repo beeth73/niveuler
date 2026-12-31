@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.png" alt="niveuler: the name in the frame of a strip of film" width="470"></p>
+
 # niveuler
 
 **Personal films as data, for people and AI agents.** Your media folder becomes a pandas table. A cut becomes a timeline you can print, diff and hand to an editor as OpenTimelineIO. Titles work in any language and script, the sound is mixed in stereo or 5.1 at a measured loudness, and one edit is delivered to every screen it is going to: a television, a phone, headphones. A critic reviews the result. Everything runs on your own machine.
