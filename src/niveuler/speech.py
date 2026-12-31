@@ -15,6 +15,7 @@ same file is never transcribed twice. The source file is only read.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -194,6 +195,81 @@ def transcribe(path: str | os.PathLike, *, language: str = "auto", words: bool =
                                               "segments": segs.to_dict(orient="records"), "notes": notes},
                                              ensure_ascii=False))
     return Transcript(str(src), fid, lang, mname, words, segs, notes=notes)
+
+
+def _pieces(x: np.ndarray, sr: int, min_pause_s: float, max_piece_s: float) -> list[tuple[int, int]]:
+    """(first, past-last) samples of the stretches of sound between pauses; a long one is cut at its quietest
+    20 ms in the second half of `max_piece_s`."""
+    hop = max(1, sr // 50)
+    n = len(x) // hop
+    if not n:
+        return []
+    env = np.sqrt(np.mean(x[: n * hop].astype(np.float64).reshape(n, hop) ** 2, axis=1))
+    loud = env > max(float(env.max()) * 0.03, 10 ** (-55 / 20))
+    gap, most = max(1, round(min_pause_s * 50)), max(2, round(max_piece_s * 50))
+    spans: list[list[int]] = []
+    for i in np.flatnonzero(loud):
+        if spans and i - spans[-1][1] < gap:
+            spans[-1][1] = int(i) + 1
+        else:
+            spans.append([int(i), int(i) + 1])
+    out = []
+    for a, b in spans:
+        while b - a > most:
+            cut = a + most // 2 + int(np.argmin(env[a + most // 2: a + most]))
+            out.append((a, cut))
+            a = cut
+        out.append((a, b))
+    pad = 5                                                  # 0.1 s of air each side, so no consonant is clipped
+    return [(max(0, a - pad) * hop, min(n, b + pad) * hop) for a, b in out]
+
+
+def transcribe_mixed(path: str | os.PathLike, *, languages: tuple[str, ...] = ("mr", "en"), words: bool = False,
+                     model: str | os.PathLike | None = None, threads: int | None = None,
+                     min_pause_s: float = 0.35, max_piece_s: float = 30.0) -> pd.DataFrame:
+    """Transcribe speech that changes language, each stretch in its own (0.1.5, #15). The sound is cut at its
+    pauses and whisper.cpp detects the language of each piece; a piece heard as a language not in `languages` is
+    heard again as the first of them. Returns start_s, end_s, text, language.
+
+    A change of language inside a sentence with no pause is not followed: that piece comes out in one language.
+    Detection on short pieces is weak, so read the result against the sound before you use it.
+
+        >>> transcribe_mixed("talk.mp4", languages=("mr", "en"))"""
+    import wave
+
+    from . import audio
+    if not languages or any(not isinstance(k, str) or not k.isalpha() or not k.islower() for k in languages):
+        raise ValueError(f"languages is codes such as (\"mr\", \"en\"), not {languages!r}")
+    if not 0.05 <= min_pause_s <= 5 or not 2 <= max_piece_s <= 30:
+        raise ValueError("min_pause_s is from 0.05 to 5 and max_piece_s from 2 to 30: whisper hears 30 s at a time")
+    src = Path(path).expanduser().resolve()
+    if not src.is_file():
+        raise FileNotFoundError(f"{src}: no such file: check the path")
+    sr = 16000
+    x = audio.read(src, sr=sr, channels=1)
+    x = x.mean(axis=1) if x.ndim == 2 else x
+    folder = cache.root() / "transcripts" / "pieces"
+    folder.mkdir(parents=True, exist_ok=True)
+    rows = []
+    for a, b in _pieces(x, sr, min_pause_s, max_piece_s):
+        data = (np.clip(x[a:b], -1, 1) * 32767).astype("<i2").tobytes()
+        piece = folder / f"{hashlib.sha256(data).hexdigest()[:32]}.wav"
+        if not piece.is_file():
+            with tempfile.TemporaryDirectory(dir=folder) as tmp:
+                part = Path(tmp) / "piece.wav"
+                with wave.open(str(part), "wb") as out:
+                    out.setnchannels(1)
+                    out.setsampwidth(2)
+                    out.setframerate(sr)
+                    out.writeframes(data)
+                os.replace(part, piece)
+        t = transcribe(piece, language="auto", words=words, model=model, threads=threads)
+        if t.language not in languages:
+            t = transcribe(piece, language=languages[0], words=words, model=model, threads=threads)
+        for r in t.segments.itertuples():
+            rows.append({"start_s": round(a / sr + float(r.start_s), 3), "end_s": round(a / sr + float(r.end_s), 3),
+                         "text": r.text, "language": t.language})
+    return pd.DataFrame(rows, columns=["start_s", "end_s", "text", "language"])
 
 
 def by_script(transcript, *, devanagari: str = "mr", latin: str = "en") -> pd.DataFrame:
