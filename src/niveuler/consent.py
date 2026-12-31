@@ -18,10 +18,13 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+
+import numpy as np
+from PIL import Image
 
 from .catalog import sha256
 from .notes import Note
@@ -79,11 +82,34 @@ class Register(Result):
         return [Note(f"{who} said no, and {Path(f['path']).name} is in the cut", "consent.refused", who=who)
                 for who, r in self.people.items() if r["consent"] == "no" for f in r["files"] if f["id"] in used]
 
+    def faces_without_consent(self, timeline: Timeline, *,
+                              has_face: Callable[[Path], bool] | None = None) -> list[Note]:
+        """A note for each picture or clip in the cut that shows a face and that nobody recorded as "yes" lists
+        (0.1.5). Faces are found, not recognised: it cannot tell who is in the frame, so a file with two people
+        needs only one "yes" to pass. Clips are searched in five frames."""
+        agreed = {f["id"] for r in self.people.values() if r["consent"] == "yes" for f in r["files"]}
+        paths = dict.fromkeys(Path(x.source) for x in [*timeline.shots, *timeline.layers])
+        look = has_face
+        if look is None:
+            from . import scoring
+            usable, why = scoring.faces_status()
+            if not usable:
+                return [Note(f"faces were not checked for consent: {why}", "consent.faces_unchecked")]
+            look = _has_face
+        return [Note(f"a face is in {p.name} and nobody recorded as agreeing lists that file: record their consent, "
+                     f"or take it out", "consent.face", file=p.name)
+                for p in paths if p.is_file() and sha256(p) not in agreed and look(p)]
+
     def require(self, timeline: Timeline) -> None:
         """Raise ConsentRefused if `check` finds anything."""
         found = self.check(timeline)
         if found:
             raise ConsentRefused("; ".join(map(str, found)) + ". Take the file out, or record a new answer from them.")
+        note = getattr(timeline, "_note", None)
+        if note is not None and self.people:                # the export says which faces nobody agreed to
+            for n in self.faces_without_consent(timeline):
+                if n not in timeline._kept:
+                    note(n)
 
     def plan(self, timeline: Timeline, *args: Any, **kwargs: Any) -> Plan:
         """`timeline.plan(...)`, refused if the cut uses a file of someone who said no. The check is made when the
@@ -164,6 +190,26 @@ class Register(Result):
     def __str__(self) -> str:
         rows = [f"  {who}: {r['consent']} ({len(r['files'])} files, {r['on']})" for who, r in self.people.items()]
         return "\n".join([f"consent recorded for {len(self.people)}", *rows])
+
+
+def _has_face(path: Path) -> bool:
+    """Whether a face is found in a still, or in five frames of a clip; a file that is neither has none."""
+    from . import _probe, scoring
+    kind = _probe.kind_of(path)
+    if kind == "video":
+        from ._performance import _faces_in
+        from .effects import _video_info
+        info = _video_info(path)
+        return any(_faces_in(path, info["dur"], info["w"], info["h"]))
+    if kind != "photo":
+        return False
+    detector = scoring._detector()  # type: ignore[no-untyped-call]
+    with Image.open(path) as im:
+        rgb = im.convert("RGB")
+    rgb.thumbnail((640, 640))
+    detector.setInputSize(rgb.size)
+    _, found = detector.detect(np.ascontiguousarray(np.asarray(rgb)[..., ::-1]))
+    return found is not None and len(found) > 0
 
 
 def _used(timeline: Timeline) -> set[str]:

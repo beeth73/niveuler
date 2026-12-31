@@ -24,3 +24,8 @@ people.save("consent.json")                   # it names people: keep it private
 
 niveuler knows only what you list. It does not recognise faces, and an edited or re-encoded copy of a file is a
 different file to it. A saved timeline carries the register, so treat that file as private too.
+
+When a cut that carries a register (`tl.consent = ...`) is planned, a note names each picture or clip with a face in
+it that nobody recorded as "yes" lists. `register.faces_without_consent(tl)` gives the same notes. Faces are found,
+not recognised: the check cannot tell who is in the frame, it looks at five frames of a clip, and it needs the face
+detector (without it, a note says faces were not checked).
