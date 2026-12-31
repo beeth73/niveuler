@@ -19,9 +19,9 @@ jobs:
     env:
       NIVEULER_REQUIRE_FFMPEG: "1"
       NIVEULER_REQUIRE: "shaping,heic,h5py,cv2,brotli"   # fail, not skip, if an install stops working (#22)
-      # and fail on a rising skip count (#22): 9 skip on the Mac with everything installed; this leaves room until the
-      # first dev-ci run measures Linux, then it is set to what that run skipped
-      NIVEULER_MAX_SKIPS: "15"
+      # and fail on a rising skip count (#22): the first dev-ci run (31 Dec 2026) skipped 22 here, every one expected
+      # (Blender is in its own job, macOS voices, a case-sensitive disk, no camera RAW sample, no Display P3 profile)
+      NIVEULER_MAX_SKIPS: "22"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
