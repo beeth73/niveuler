@@ -1,4 +1,4 @@
-# The documentation site, niveuler.bhushanladgaonkar.me: the same strict Sphinx build check.sh runs, published to
+# The documentation site: the same strict Sphinx build check.sh runs, published to
 # GitHub Pages when main changes. The CNAME file in docs/_extra keeps the custom domain on each deploy.
 name: docs
 on:
