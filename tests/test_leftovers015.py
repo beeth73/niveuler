@@ -208,3 +208,24 @@ def test_a_dropped_bar_renders(tmp_path):
     tl.drop_bar(1)
     tl.plan(tmp_path / "f.mp4", draft=True).apply()
     assert (tmp_path / "f.mp4").stat().st_size > 0 and any("left out bar 1" in str(n) for n in tl.notes)
+
+
+@needs_ffmpeg
+def test_a_look_fades_in_over_a_count_and_survives_a_save(tmp_path):
+    from .test_speed015 import _lum
+    dark = tmp_path / "dark.cube"
+    dark.write_text("LUT_3D_SIZE 2\n" + "\n".join("0 0 0" for _ in range(8)) + "\n", encoding="ascii")
+    tl = nl.Timeline(size=(160, 90), fps=25)
+    tl.add(nl.example("photo"), seconds=1.0)
+    tl.add(nl.example("photo"), seconds=2.0)
+    tl.look_state(dark, (2, 2), fade=1.0)
+    s = tl.shots[1]
+    assert s.lut_from is None and s.lut_fade == 1.0 and any("fades into dark.cube" in str(n) for n in tl.notes)
+    out = tmp_path / "f.mp4"
+    tl.plan(out, draft=True).apply()
+    luma = [_lum(out, t) for t in (1.04, 1.5, 2.6)]
+    assert luma[0] > luma[1] > luma[2] and luma[2] < 25          # from the photo's own look down to black
+    back = nl.Timeline.load(tl.save(tmp_path / "cut.json"))
+    assert back.shots[1].lut_fade == 1.0 and back.shots[1].lut == s.lut
+    with pytest.raises(ValueError, match="fade is from 0"):
+        tl.look_state(dark, (2, 2), fade=5)

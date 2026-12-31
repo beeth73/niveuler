@@ -377,7 +377,13 @@ def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
                 e = f"(1-1/(1+0.06*in/{max(1.0, length * float(fr)):.4f}))/2"
                 shape += (f",perspective=x0='W*{e}':y0='H*{e}':x1='W-W*{e}':y1='H*{e}':x2='W*{e}':y2='H-H*{e}':"
                           f"x3='W-W*{e}':y3='H-H*{e}':interpolation=cubic:eval=frame")
-            if s.lut:                                   # the shot's own LUT first, on the source as it is (0.1.3)
+            if s.lut and s.lut_fade > 0:                # a look going in over a count, from the one before (0.1.5)
+                into = grade.lut_filter(grade.shot_lut(s.lut))
+                out_of = grade.lut_filter(grade.shot_lut(s.lut_from)) if s.lut_from else "format=gbrp16le"
+                k = f"min(1,T/{s.lut_fade:.4f})"
+                shape = (f"setpts=PTS-STARTPTS,split=2[la{j}][lb{j}];[la{j}]{out_of}[lc{j}];[lb{j}]{into}[ld{j}];"
+                         f"[lc{j}][ld{j}]blend=all_expr='A*(1-{k})+B*{k}',{_color.TAG_FRAMES},{shape}")
+            elif s.lut:                                 # the shot's own LUT first, on the source as it is (0.1.3)
                 shape = f"{grade.lut_filter(grade.shot_lut(s.lut))},{shape}"
             if not s.still and not s.freeze and (s.speed != 1.0 or s.reverse):
                 shape = ("reverse," if s.reverse else "") + f"setpts=(PTS-STARTPTS)/{s.speed:.6g},{shape}"

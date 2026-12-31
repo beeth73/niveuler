@@ -20,8 +20,8 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
   here that stops dead on shot n, and `tl.solo(track, at, seconds)`, every other track ducked (#13); `nl.answer(voice, instrument)`, call and answer with the picture
   on whoever is sounding (#16); `tl.snap("against")` cuts between beats, and the review notes "illustration" when
   nine cuts in ten land on a beat (#12); `tl.pada()`, the song only between the spoken parts, and
-  `tl.look_state(cube, (first, last))`, one look held across a run of shots (#14). Not yet: a fade between looks over
-  a count, more than two performers in `answer`.
+  `tl.look_state(cube, (first, last), fade=)`, one look held across a run of shots, going in over a count from the
+  look before it (#14). Not yet: more than two performers in `answer`.
 - Critic tiers: each review issue rests on a basis, measured (a number from the file against a limit), rule (an
   editorial rule of thumb a film may break on purpose) or model (a model's opinion): `review.by_basis`, shown in the
   printed review and in its JSON; the issues table keeps its columns.

@@ -55,6 +55,8 @@ class Shot:
     speed: float = 1.0          # how fast the clip plays: 2 shows twice as much of it in the same time (0.1.5)
     reverse: bool = False       # played backwards (0.1.5)
     freeze: bool = False        # one frame, the one at `start`, held for the shot's length (0.1.5)
+    lut_from: str | None = None  # the look this shot fades from into `lut` (tl.look_state fade=; 0.1.5)
+    lut_fade: float = 0.0       # over how many seconds from its first frame (0.1.5)
 
     def __post_init__(self):
         if not self.id:
@@ -1355,17 +1357,28 @@ class Timeline(Result):
                            tracks=["music"])
         return self
 
-    def look_state(self, cube, shots) -> Timeline:
+    def look_state(self, cube, shots, *, fade: float = 0.0) -> Timeline:
         """Light as a state (0.1.5): one look (a .cube) over a run of shots, `shots` = (first, last), 1-based, as a
-        lighting state holds across a scene. Each shot in the run takes it as its own LUT. Not yet: fading from one
-        state to the next over a count."""
+        lighting state holds across a scene. Each shot in the run takes it as its own LUT. `fade` (seconds, a
+        lighting cue's count): the first shot of the run fades into it from the look the shot before it had (or
+        from no look), as a light cue goes in over a count instead of snapping."""
         from . import grade
         first, last = shots
         if not (isinstance(first, int) and isinstance(last, int) and 1 <= first <= last <= len(self.shots)):
             raise ValueError(f"shots is (first, last), from 1 to {len(self.shots)}, not {shots!r}")
+        fade = float(fade)
+        if not 0 <= fade <= self.shots[first - 1].seconds:
+            raise ValueError(f"fade is from 0 to shot {first}'s {self.shots[first - 1].seconds:.2f} s, not {fade:g}")
         grade.shot_lut(cube)                                    # checked now, not at render time
+        prev = self.shots[first - 2].lut if first > 1 else None
         for s in self.shots[first - 1:last]:
             s.lut = str(Path(cube).expanduser().resolve())
+            s.lut_from, s.lut_fade = None, 0.0
+        if fade > 0:
+            s0 = self.shots[first - 1]
+            s0.lut_from, s0.lut_fade = prev, round(fade, 4)
+            self._note(f"shot {first} fades into {Path(cube).name} over {fade:g} s"
+                       + (f" from {Path(prev).name}" if prev else " from no look"))
         return self
 
     def postlap(self, shot: int | None = None, seconds: float = 0.5):
