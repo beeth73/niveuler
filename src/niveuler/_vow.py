@@ -132,6 +132,19 @@ class Vow(Result):
         return "\n".join(["a vow:", *(f"  {r}" for r in self.rules)])
 
 
+def refusal(tl: Timeline) -> str:
+    """Why an agent may not hand over or render this cut: the rules of its vow that are broken and have no reason,
+    and what to do; empty when there is no vow or nothing stands against it."""
+    if tl.vow is None:
+        return ""
+    broken = [f"\"{r['rule']}\" ({r['found']})" for r in tl.vow.check(tl, tl.vow_reasons).rows
+              if not r["kept"] and not r["reason"]]
+    if not broken:
+        return ""
+    return (f"the cut breaks its vow: {'; '.join(broken)}. Change the cut so the rule is kept. Only the person who "
+            f"made the vow may let a rule go: ask them, and put their words in tl.vow_reasons.")
+
+
 def vow(*rules: str) -> Vow:
     """A vow of one or more rules: "no generated sound", "no layers", "no titles", "no dissolves", "no grade",
     "no music", "no speed changes", "no shot under 4 s", "no shot over 30 s".

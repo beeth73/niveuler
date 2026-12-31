@@ -6,6 +6,8 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- A vow binds agents (#9): `propose_cut` takes `vow=`, and it, `edit_cut` and `render_draft` refuse a cut that breaks
+  the cut's vow without a reason.
 - `nl.captions.place(table, faces)` or `(table, film=...)` (#15): each verse or caption at the bottom, or at the top
   when a face is there.
 - Lines never break inside a letter with its marks or a Devanagari conjunct, and `nl.captions.weight_match(a, b)`
