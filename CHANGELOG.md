@@ -6,6 +6,8 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ### Added
 
+- Moving masks and a cut from a still (#18): `nl.masks.moving_shape(...)` takes keyframes for position, size and
+  feather; `nl.masks.cut(photo, background="#00ff00")` keys a still and cleans the edge.
 - Empty opening (#17): a check for three still, silent, untitled seconds at the start (not yet in the review).
 - A vow binds agents (#9): `propose_cut` takes `vow=`, and it, `edit_cut` and `render_draft` refuse a cut that breaks
   the cut's vow without a reason.

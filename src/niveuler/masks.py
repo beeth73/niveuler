@@ -14,7 +14,7 @@ A mask is a float array, height x width, from 0 (left out) to 1 (kept).
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from typing import Any
 
 import numpy as np
@@ -187,3 +187,86 @@ def multiplane(layers: Sequence[tuple[Any, float]], size: tuple[int, int], shift
                     "y": (round(0.5 - y / 2 / H, 6), round(0.5 + y / 2 / H, 6)),
                     "scale": round(scale, 6), "uncovers": round(uncovers, 2)})
     return out
+
+
+# ------------------------------------------------------------ moving shapes, and a cut from a still
+
+MAX_KEYS = 200          # keyframes of one value, as a layer takes
+MAX_FRAMES = 20000      # frames of one moving mask
+
+
+def _track(what: str, v: Any, seconds: float, lo: float, hi: float) -> Any:
+    """A number in range, or keyframes [[times], [values]] checked as a layer's are."""
+    from . import _keys
+    if not _keys.is_keys(v):
+        return _number(what, v, lo, hi)
+    ts = _keys.times(what, v[0], v[1], seconds, max_keys=MAX_KEYS, rising=True)
+    return [ts, [_number(f"a {what} keyframe value", x, lo, hi) for x in v[1]]]
+
+
+def moving_shape(size: tuple[int, int], kind: str, seconds: float, fps: float, *, x: Any, y: Any, width: Any,
+                 height: Any, feather: Any = 0.0, ease: str = "linear") -> Iterator[Mask]:
+    """The masks of a shape that moves, one for each frame.
+
+    - `kind`: "ellipse" or "rect".
+    - `x`, `y` (the centre), `width`, `height`, `feather`: pixels, each a number or keyframes [[times], [values]]
+      in seconds from the start, as a layer takes them.
+    - `ease`: "linear", "in", "out" or "in out", between keyframes.
+
+        >>> for mask in nl.masks.moving_shape((1920, 1080), "ellipse", 2.0, 25, x=[[0, 2], [400, 1500]], y=540,
+        ...                                   width=300, height=300, feather=30):
+        ...     ..."""
+    from ._layers import EASES, value_at
+    w, h = _size(size)
+    if kind not in ("ellipse", "rect"):
+        raise ValueError(f"a moving shape is an ellipse or a rect, not {kind!r}: use shape() for a polygon")
+    seconds, fps = _number("seconds", seconds, 0.04, 86400.0), _number("fps", fps, 1.0, 240.0)
+    count = max(1, round(seconds * fps))
+    if count > MAX_FRAMES:
+        raise ValueError(f"{count} frames are too many: at most {MAX_FRAMES}, so make the move shorter or in parts")
+    if ease not in EASES:
+        raise ValueError(f"ease is one of {', '.join(EASES)}, not {ease!r}")
+    tracks = {"x": _track("x", x, seconds, -w, 2 * w), "y": _track("y", y, seconds, -h, 2 * h),
+              "width": _track("width", width, seconds, 1, 2 * MAX_SIDE),
+              "height": _track("height", height, seconds, 1, 2 * MAX_SIDE),
+              "feather": _track("feather", feather, seconds, 0, 1000)}
+
+    def frame(n: int) -> Mask:
+        at = {k: value_at(v, n / fps, ease) for k, v in tracks.items()}
+        box = (at["x"] - at["width"] / 2, at["y"] - at["height"] / 2,
+               at["x"] + at["width"] / 2, at["y"] + at["height"] / 2)
+        return shape((w, h), kind, box=box, feather=at["feather"])
+
+    return map(frame, range(count))              # everything is checked above, before the first frame is asked for
+
+
+def cut(image: Any, *, background: str | Sequence[float] | None = None, tolerance: float = 0.15,
+        low: float | None = None, high: float | None = None, soft: float = 0.05, clean: int = 1,
+        feather: float = 1.0) -> Mask:
+    """A mask cut from a still by a key, with its edge cleaned.
+
+    - `background`: a colour to take away (a plain wall, a green screen), within `tolerance`; or
+    - `low` and `high`: the brightness (0 to 1) to keep.
+    - `clean`: pixels of specks to drop outside and holes to fill inside (0 leaves the key as it is).
+    - `feather`: how soft the finished edge is, in pixels.
+
+        >>> figure = nl.masks.apply(photo, nl.masks.cut(photo, background="#00ff00"))"""
+    if (background is None) == (low is None and high is None):
+        raise ValueError("say what to key on, one of the two: background= (a colour to take away) or low= and high= "
+                         "(the brightness to keep)")
+    if background is not None:
+        m = 1.0 - colour_key(image, background, tolerance, soft=soft)
+    else:
+        m = luma_key(image, 0.0 if low is None else low, 1.0 if high is None else high, soft=soft)
+    if isinstance(clean, bool) or not isinstance(clean, int) or not 0 <= clean <= 20:
+        raise ValueError(f"clean is a whole number of pixels from 0 to 20, not {clean!r}")
+    feather = _number("feather", feather, 0.0, 1000.0)
+    im = Image.fromarray(np.rint(np.clip(m, 0, 1) * 255).astype(np.uint8))
+    if clean:
+        k = 2 * clean + 1
+        for step in (ImageFilter.MinFilter, ImageFilter.MaxFilter,      # drops specks outside
+                     ImageFilter.MaxFilter, ImageFilter.MinFilter):     # fills holes inside
+            im = im.filter(step(k))
+    if feather:
+        im = im.filter(ImageFilter.GaussianBlur(feather / 2))
+    return np.asarray(im, np.float32) / 255.0
