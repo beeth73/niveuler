@@ -15,5 +15,5 @@ print(tl.cue_sheet().to_string())             # each cue numbered, with its stan
 print(tl.cue_sheet(kind="music").to_string()) # each song: in, out, length, licence
 ```
 
-A cue whose shot or word has gone stays on the sheet and says so. Chapter cues are not yet written into the
-delivered file.
+A cue whose shot or word has gone stays on the sheet and says so. Chapter cues are written into the delivered file
+as chapter markers (see [looks and chapters](looks-and-chapters.md)).
