@@ -75,7 +75,7 @@ class Review(Result):
 
     def _fields(self) -> dict:
         d = {"path": self.path, "ok": self.ok, "duration_s": self.duration_s, "loudness": self.loudness,
-             "issues": self.issues, "cuts": self.cuts}
+             "issues": self.by_basis, "cuts": self.cuts}
         if self.channels is not None:
             d["channels"] = self.channels
         if self.accepted:
@@ -86,6 +86,14 @@ class Review(Result):
     def problems(self) -> pd.DataFrame:
         """Issues that are wrong whatever the intent: flash cuts, freezes, loudness, peaks."""
         return self.issues[self.issues.severity == "problem"]
+
+    @property
+    def by_basis(self) -> pd.DataFrame:
+        """The issues with what each rests on: `basis` is measured (a number from the file against a limit), rule (an
+        editorial rule of thumb a film may break on purpose) or model (a model's opinion) (0.1.5)."""
+        out = self.issues.copy()
+        out["basis"] = [basis_of(k) for k in out.kind]
+        return out
 
     @property
     def ok(self) -> bool:
@@ -116,7 +124,7 @@ class Review(Result):
             lines.append(f"{n_look} item(s) to look at, possibly intended")
         for r in self.issues.itertuples():
             end = f"-{r.end_s:.2f}" if pd.notna(r.end_s) and r.end_s != r.start_s else ""
-            lines.append(f"  {r.start_s:7.2f}{end} s  {r.severity:7s} {r.kind}: {r.detail}")
+            lines.append(f"  {r.start_s:7.2f}{end} s  {r.severity:7s} {r.kind}: {r.detail} [{basis_of(r.kind)}]")
         for a in self.accepted:
             lines.append(f"  {a['at_s']:7.2f} s  accepted {a['kind'][7:]}: {a['words'][:80]} (because {a['why']})")
         return "\n".join(lines)
@@ -129,6 +137,20 @@ SEVERITY = {"layer": "look", "black": "look", "flash": "problem", "freeze": "pro
             # surround sound (0.1.3, D70)
             "silent channel": "look", "phase": "problem", "fold-down": "problem", "lfe": "look",
             "fold-down clip": "problem", "fold-down peak": "look"}
+
+
+# What each kind of issue rests on (0.1.5, the outside review's ask): "measured" is a number taken from the file
+# against a stated limit (loudness, peaks, black, frozen or too-short pictures, channel levels, titles touching);
+# "rule" is an editorial rule of thumb a film may break on purpose (jump cuts, repeats, a wall of music, titles over a
+# cut); "model" is a model's opinion. A kind not listed is a rule.
+BASIS = dict.fromkeys(("black", "flash", "freeze", "loudness", "peak", "colour", "jump", "silent channel", "phase", "fold-down", "lfe", "fold-down clip", "fold-down peak", "song ends", "titles collide", "title over lettering", "small", "letterbox", "layer", "empty opening"), "measured")
+BASES = ("measured", "rule", "model")
+
+
+def basis_of(kind: str) -> str:
+    """What a kind of review issue rests on: measured, rule or model (see BASIS)."""
+    k = str(kind)
+    return "model" if k.startswith("model") else BASIS.get(k, "rule")
 
 
 GREY = (64, 36, 8.0)     # the dissolve finder's frames: width, height, frames a second

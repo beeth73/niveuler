@@ -12,6 +12,8 @@ beautifulsoup4==4.15.0
     # via furo
 boolean-py==5.0
     # via license-expression
+brotli==1.2.1
+    # via niveuler (pyproject.toml)
 cachecontrol==0.15.0
     # via pip-audit
 certifi==2026.11.20
@@ -56,6 +58,8 @@ fonttools==4.65.0 ; python_full_version < '3.11'
 fonttools==4.69.1 ; python_full_version >= '3.11'
     # via niveuler (pyproject.toml)
 furo==2025.12.19
+    # via niveuler (pyproject.toml)
+h5py==3.16.0
     # via niveuler (pyproject.toml)
 idna==3.22
     # via requests
@@ -115,6 +119,8 @@ numpy==2.5.5 ; python_full_version >= '3.12'
     #   niveuler (pyproject.toml)
     #   pandas
     #   rawpy
+opencv-python-headless==5.1.0.95
+    # via niveuler (pyproject.toml)
 opentimelineio==0.18.1
     # via niveuler (pyproject.toml)
 packageurl-python==0.17.6

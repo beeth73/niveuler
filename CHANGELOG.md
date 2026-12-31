@@ -2,6 +2,252 @@
 
 All notable changes are recorded here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow semantic versioning from 0.1.0; see docs/project/API.md for what each level of stability promises.
 
+## [Unreleased]
+
+## [0.1.5] *Holmes* - 2027-01-01
+
+**Name:** *Holmes*, after Arthur Conan Doyle's Sherlock Holmes. Its notebook, `docs/notebooks/holmes.ipynb`, is a tour
+of 0.1.5 with a 30-second film as its thread, *My Friend, Sherlock Holmes*: Watson remembers his friend, one shot to
+each bar of Sarasate's *Zigeunerweisen*, every picture drawn in Python as an experimental `nl.scene.stage` and the
+voices, 39 sounds, 7.1 mix and checks made with niveuler. Making it found the stage's missing parts and
+`tl.song(licence=)`, below.
+
+### Added
+
+- `NIVEULER_BLENDER_GPU` chooses Blender's GPU backend (`vulkan`, `opengl` or `metal`; unset, Blender chooses). On Intel Iris Xe graphics under Linux a long carving ran at about the same speed on Vulkan and OpenGL.
+- Blender renders show a bar of frames and the time left; progress bars now also show in Jupyter, not only on a terminal.
+- `niveuler doctor` says that Blender renders on the graphics chip, so integrated graphics are slower, and how to choose its backend.
+- A stage, experimental: `nl.scene.stage(seconds=, look=)` builds a flat illustrated scene in plain Python, and Blender renders it. Shapes (`poly`, `rect`, `disc`, `ring`, `glow`, and `haze`, a band of mist clear at its top), type, lamps and groups are flat planes at a depth, so a moving camera gives the parallax of layered paper; any of them can be moved with `key`, faded with `fade`, set at rest with `place`, given a new colour with `recolour` and hung from a group with `attach`, and `shake` kicks the camera on an impact. Whatever moves blurs as a camera shutter would (`motion_blur=`); `grain=` and `vignette=` are added once, when the clip is encoded. `look="flat"` is flat colour in Eevee; `look="lit"` ray-traces it in Cycles, so the lamps and a raking key light cast soft shadows on the layers behind, and `look="lit-fast"` does the same on Eevee's ray tracing, far quicker. Shapes and the camera can be parents too (an overlay that rides the lens). The recipe is plain data, checked in Python, and prints before it renders; `render()` gives an opaque ProRes 422 HQ clip, cached by recipe. Experimental because the pictures are checked only on a machine with Blender.
+- `tl.song(licence=)`: a song's licence goes on the music cue sheet, which read one but had no way to be given it.
+
+- OTIO: a shot's speed, reverse, ramp and freeze leave as OTIO's own LinearTimeWarp and FreezeFrame effects, so other editors play them as niveuler does, and another editor's time warps and freezes are read back (a ramp as its mean speed outside niveuler).
+
+- `tl.grade_arc("rise")` warms or cools each shot along an arc (#12); `tl.intensity_report(mix=)` gives the cut's
+  intensity second by second from cutting, colour and sound (#11); `tl.gallery_walk(photos)` hangs photographs whole
+  on a wall and slides past them, resting on each, with an optional spotlight (#18).
+- Speed ramps and pitch-kept speed (#10): `tl.speed(n, a, to=b)` eases the clip's speed from a to b over the shot;
+  `sound="pitch kept"` keeps a steady-speed clip's own sound, stretched with its pitch unchanged.
+- `nl.turnover(tl, "color" | "sound", folder, handles=12, previous=)` (#17): each shot's picture or sound with handles,
+  a list of the pieces, an EDL or a guide track, and the changes since an earlier turnover.
+- `nl.delivery.check(film, spec)` and `nl.delivery.deliver(tl, folder, spec)` (#17): render to a spec you type (size,
+  frame rate, codecs, loudness, true peak, length, leader) and check the finished file. No broadcaster's spec is
+  built in.
+- `nl.speech.transcribe_mixed(file, languages=("mr", "en"))` (#15): each stretch between pauses is heard in its own
+  language. A change inside a sentence is not followed.
+- On stills (#18): `nl.masks.behind` (a title behind the subject), `blur_background`, `grade_apart`,
+  `double_exposure`, and `cut_cached`, which makes a cut once.
+- A face in a picture or clip that nobody recorded as agreeing lists is noted when a cut with `tl.consent` is
+  planned (#9). Faces are found, not recognised.
+- `tl.deliver(leader=True)` (#17): colour bars with a 1 kHz line-up tone (-18 dBFS unless told), a slate, black, the
+  film and black, joined by a stream copy so the film is encoded once; the tone is measured in the file and kept in
+  the QC sheet. Every value is a setting; no broadcaster's spec is claimed. The review notes an empty opening
+  (nothing happens in the first 3 s, measured), and `tl.manifest()` records the masks behind each cut-out (#18).
+- `nl.answer` takes more than two performers (#16) and says who answers whom.
+- `nl.captions.tap(lines, audio=)` (#15): time verses by pressing Enter in a terminal, with the recording playing.
+- Burned-in captions and verses go to the top where `position` says so (#15), as `nl.captions.place` decides.
+- FFmpeg failures say what went wrong and how to fix it (a full disk, a missing or damaged source, a missing
+  encoder or filter, no memory), then FFmpeg's own words; anything unknown points to `doctor` and the issue tracker.
+- Compositing passes (#18): `nl.masks.passes(plate, cutout, folder)` writes beauty, matte, shadow and composite PNGs.
+- Masks in the manifest (#18): `nl.masks.record` and `nl.masks.save` keep what made a cut-out, and `Manifest.masks`
+  holds it.
+- Moving masks and a cut from a still (#18): `nl.masks.moving_shape(...)` takes keyframes for position, size and
+  feather; `nl.masks.cut(photo, background="#00ff00")` keys a still and cleans the edge.
+- Empty opening (#17): a check for three still, silent, untitled seconds at the start.
+- A vow binds agents (#9): `propose_cut` takes `vow=`, and it, `edit_cut` and `render_draft` refuse a cut that breaks
+  the cut's vow without a reason.
+- `nl.captions.place(table, faces)` or `(table, film=...)` (#15): each verse or caption at the bottom, or at the top
+  when a face is there.
+- Lines never break inside a letter with its marks or a Devanagari conjunct, and `nl.captions.weight_match(a, b)`
+  checks that two fonts look about as heavy (#8).
+- Grade arc (#12): per-shot warmth and strength along "rise", "fall", "peak", "valley" or your own levels (not yet
+  applied by the grade).
+- Intensity curve over cuts, sound, silences and colour (#11), with its peak and flattest stretch (not yet in the
+  timeline).
+- `nl.archive.pitch(recording, "out.wav", expected=50, measured=51.2)` (#19): a plan that corrects a transfer's speed
+  and pitch from a reference of known frequency (found by itself when not given), recorded as a restoration.
+- Match cuts by movement (#12): `tl.rhymes` also ranks shots that start moving the way the named shot is moving as
+  it ends (optical flow with OpenCV, frame differences without).
+- Multicam by content (#7): `nl.multicam(..., by="sound")` gives the picture to the angle that is sounding, so an
+  accompanist's solo gets their angle; "interval" (in turn) stays the default and the fallback.
+- Two nights of one piece (#16): `nl.align_nights(a, b)` lines them up by their sound, and `nl.weave(...)` picks for
+  each section the night whose level holds steadier. `nl.selftape(file, max_seconds=90)` reports length, picture,
+  sound level, slate and framing.
+- Wired into the timeline (#14, #11, #17): `tl.acts(boundaries, interval_after=, bows=)` places chapter cues, the
+  interval card and curtain-call cards; `tl.act_rhythm()` gives rhythm act by act from the chapter cues;
+  `tl.show_report(tl.check(film))` reads the finished film as a show report; `nl.dailies(files, folder)` renders one
+  draft per shooting day and scene.
+- Rhythm per act (#11): shot-length figures for each act from the shot lengths and act starts (not yet in the
+  review).
+- CI: the Blender tests also run weekly, in their own workflow with the same pinned version and checksum check (#22).
+- Konte columns for your own thumbnail, camera and action (#17): `tl.konte().annotate(camera={1: "pan left"})`, or
+  `annotate(sheet="konte.csv")` to take up what you typed; `from_konte` leaves them out of the cut.
+- `niveuler doctor` starts with what the computer is: processor, cores, memory and graphics names (#6); a how-to page
+  drafts settings by class of machine.
+- Consent in the media table (#9): `people.mark(nl.scan("shoot"))` adds a `consent` column, "yes", "no" or empty.
+- `nl.archive.table(photos, order="year"|"name"|"added", captions=said)` (#19): a row for each museum label.
+- Show report (#14): `nl.showreport.report(review, tl.cue_sheet())` numbers the cues and says which went, were held,
+  late, early or missed, with the review's notes and their basis; `nl.showreport.acts(...)` gives chapter cues, an
+  interval card and the curtain call as data.
+- SCC captions (#8): `nl.captions.scc(subtitles, "talk.scc")` writes CEA-608 pop-on captions in 29.97 drop-frame,
+  and refuses characters 608 cannot show. Not yet checked against a broadcast decoder.
+- CI fails on a rising skip count (#22): `NIVEULER_MAX_SKIPS` makes a run with more skipped tests than the limit fail,
+  naming it; the fast Linux job sets 15 until the first dev-ci run measures what Linux skips.
+- Turnovers and delivery, part of #17: `tl.textless()` (the cut with no titles or captions), `tl.stems_plan(folder,
+  mne=True)` (music and effects, everything but dialogue, in one file), and `tl.deliver(folder)`, one plan writing the
+  film, its textless version and `qc.json`, the review of the finished film with each issue's basis. Not yet: slate,
+  bars and tone, black at head and tail, a named broadcaster's spec, picture turnovers with handles.
+- Items from #21 that needed the timeline: `tl.vow = nl.vow(...)` binds a vow to the cut, so the review notes each
+  broken rule (a problem, or "look" once `tl.vow_reasons` gives why), the cut saves it and `tl.manifest()` records
+  the check, with the consent records when `tl.consent` is set (#9); `tl.drop_out(before=n)`,
+  everything out for a second before a shot, and `tl.drop_bar(n)` / `tl.repeat_bar(n)`, the music cut to the picture
+  by one bar at a bar line, and `tl.postlap()`, L cuts proposed with a reason as `prelap()` proposes J cuts , `tl.drone(n)`, a rising drone made
+  here that stops dead on shot n, and `tl.solo(track, at, seconds)`, every other track ducked (#13); `nl.answer(voice, instrument)`, call and answer with the picture
+  on whoever is sounding (#16); `tl.snap("against")` cuts between beats, and the review notes "illustration" when
+  nine cuts in ten land on a beat (#12); `tl.pada()`, the song only between the spoken parts, and
+  `tl.look_state(cube, (first, last), fade=)`, one look held across a run of shots, going in over a count from the
+  look before it, and chapter cues written into an .mp4, .mov or .mkv as chapter markers by a stream copy (#14). Not yet: more than two performers in `answer`.
+- Critic tiers: each review issue rests on a basis, measured (a number from the file against a limit), rule (an
+  editorial rule of thumb a film may break on purpose) or model (a model's opinion): `review.by_basis`, shown in the
+  printed review and in its JSON; the issues table keeps its columns.
+- `kuleshov` (#12): copies of a cut with one shot beside each of the neighbours you name, to compare.
+- `niveuler doctor` lists the hardware video encoders FFmpeg offers here and which of them niveuler uses (#6).
+- How-to guides for sync and multicam, sound that leads, holds, speed and freeze, title spots, cues, consent and
+  the pop-up book.
+- A vow (`nl.vow`), the minimum viable first half of #9: rules such as "no dissolves" or "no shot under 4 s", saved
+  and shared, and each reported kept or broken with your reason. Not yet: binding builders and agents, or the manifest.
+- `nl.archive.by_year` (#19): photographs in order of the year in your captions, else the camera date.
+- Openers (#17): copies of a cut that each open on another shot, to compare.
+- The README says how to deliver the cinema theme's 24 fps (#6).
+- Masks without a model (`nl.masks`), the minimum viable #18: soft shapes, luma and colour keys, cut-outs to use
+  as layers, and the positions of a multiplane parallax move. Not yet: moving masks on video, selective grade,
+  depth and subject models.
+  `tl.book(shot, [(png, depth), ...], shift=, on=)` lays the levels as layers over a shot for a parallax move,
+  all or none, with a note when a cut-out slides over the photo it was cut from.
+- Performance, the minimum viable #16: takes side by side, each script line beside what every take said, with no best
+  take chosen; a report of lines cut inside, pauses shortened, lines left out and takes joined mid-line; repeats of a
+  voice found as renditions (`nl.takes`, `tl.integrity`, `tl.renditions`); the review no longer flags a rendition, or
+  a frame held by `tl.freeze`, as a repeat or a jump cut. Not yet: aligning two nights' sound, jugalbandi, self-tapes.
+- The pipeline, the minimum viable #17: selects with ratings and tags kept in a CSV or JSON file you name, and a
+  stringout of them; client notes imported from a CSV, each addressed or declined with a reason; the konte, the cut
+  as a sheet with seconds+koma, and a cut built from such a sheet. Not yet: turnovers, delivery spec, dailies, A/B
+  openers.
+- How a release is judged (#5): pass criteria per feature in docs/project/RELEASE_JUDGING.md, and
+  scripts/reference_frames.py, which compares frames of a film with stored ones by SSIM.
+- Proposals, the minimum viable #12: transitions proposed with a reason for each cut and applied only when accepted;
+  shots that rhyme with one you name (colour mass or edge layout); a colour story strip that names the shot breaking
+  the palette. Not yet: collisions and kuleshov, movement matches, grading along an arc.
+- Consent (`nl.consent`): record yes or no per person, with their files; `Register.plan` refuses a cut that uses a file
+  marked no, and `Register.manifest` writes the records into the manifest. Only listed files are checked.
+  `tl.consent = register` keeps it with the cut (saved in its JSON), and then `tl.plan` itself refuses.
+- Anchored cues and the prompt book, the minimum viable #14: `tl.cue(name, on="shot 4" | "shot 4 end" | "bar 9" |
+  "beat 12" | "word forgive" | "t 12.5", frames=-3, kind="cue" | "chapter")` follows what it is anchored to when the
+  edit moves it; `tl.cue_sheet()` numbers the cues with standbys a second before and says when an anchor has gone;
+  `tl.cue_sheet(kind="music")` lists each song's in, out, length and licence. Saved with the cut. Not yet: light
+  states over a count, a pada, acts and curtain calls, chapter markers in the delivered file, the show report.
+- The archive (`nl.archive`): `restoration` records what was done to an old file and `Manifest.add_restoration` writes it
+  into the manifest; `label` shows a photograph whole with a museum label under it, nothing written over it.
+- `nl.speech.by_script` labels each segment of a mixed transcript by the script it is written in, as the language you
+  name for it (Marathi and English by default). It labels; it does not improve recognition.
+- Captions (`nl.captions`): `check` reads a subtitle file against the film (outside it, too fast, lines too long,
+  overlaps, across a cut); `two_script` writes two languages as one file, one line each; `verses` times your lines
+  from taps.
+- Holds and rhythm, the minimum viable #11: `tl.hold(shot, koma=48 | seconds= | until="spent", why=)` declares a
+  hold (ma) the critic leaves alone, kept on the shot (`Shot.hold`) and saved; `until="spent"` holds a clip until
+  its movement and sound die down; `tl.breathe()` does that for every clip; `tl.reveal(shot)` quickens the shots
+  before a reveal and holds it, keeping the film's length; `tl.rhythm()` gives shot lengths beside the song's
+  energy as a table; `tl.intensity([times, values])` lengthens and quickens shots along a drawn curve and says
+  where the footage cannot reach it. Not yet: the curve moving music level, silences and colour; rhythm per act.
+- Sound that leads, the minimum viable #13: `tl.prelap()` proposes J cuts (which clips' sound can start before
+  their picture, and why) without changing anything, and `tl.prelap(shot, seconds=)` applies one;
+  `tl.cut_sound(at=, seconds=, to="silence" | "room tone")` is chosen silence, and `tl.cut_sound(before=n,
+  frames=3)` silences the frames before an impact, both as volume automation kept with what is there; the
+  timeline review notes a "wall of music" when one song plays under the whole film at one level. Not yet:
+  proposed L cuts, cutting the music to the picture, named sound moves.
+- Sync by waveform and multicam, the minimum viable #7: `nl.sync(video_folder, audio_folder)` matches each video
+  to the recording it shares sound with (offset and confidence, from loudness envelopes cross-correlated) and lists
+  what did not match instead of guessing; `nl.multicam([wide, mid, close], sound=)` syncs the angles by sound and
+  cuts between them in turn over one continuous, unedited sound, the angles' own sound unused. Not yet: choosing
+  angles by what is in them; keeping accompanists in frame by detection (render with fit="contain" for now).
+- Sound cleanup with no model, part of #10: `nl.dsp.denoise(amount_db=12)` and `nl.dsp.wind(hz=120)`, and the
+  named settings "denoise" and "wind". The denoiser measures the sound's own noise floor first (FFmpeg's spectral
+  denoiser removes nothing when told the wrong floor); `nl.dsp.removed` shows what each took away.
+- Speed, reverse and freeze, part of #10: `tl.speed(shot, 2.0, reverse=)` plays a shot faster, slower or backwards in
+  the same length (its own sound muted, with a note, rather than shifted in pitch; a voice shot is a performance and
+  needs `performance=True`); `tl.freeze(shot, at=, seconds=)` holds a frame and lets the shot run on, and the critic
+  leaves the held frame alone. Saved with the timeline (`Shot.speed`, `Shot.reverse`, `Shot.freeze`). Not yet: ramps,
+  timing the change to the music, sound kept in pitch.
+- Titles with restraint, part of #10: `tl.title_spot(seconds)` proposes where a title goes (on a held note, off the
+  film's loudest tenth, in the emptiest third of the frame) with a reason, and places it only given `words=`.
+
+### Fixed
+
+- `nl.archive.by_year` (and `table`) date a scan by a year in its file name before its camera date, which on a scan is the day it was scanned; a camera's counter (`IMG_1987`) is not taken for a year.
+
+- The review (jump cuts, repeats), `colour_story`, `propose_transitions` and `rhymes` judge each shot as a viewer sees it: a picture in a layer that covers at least half the frame stands for the shot under it. A film of moving paintings over a black base was judged by the black. A layer that lets the shot show through (a title with transparency) does not stand for it; a still is judged by its pixels, so an opaque picture saved with an alpha channel, as Blender saves them, still covers the shot.
+- A frame asked for after the start of a clip's last frame (a 10 fps clip played backwards) is that last frame; `rhymes` stopped with "could not read a frame".
+
+- `text.card(like=photo)` keeps the photo's exact size; it was rounded to even numbers as for video, so `masks.behind` refused a title made for an odd-sized photograph.
+
+- Blender scenes and effects have no total time limit any more. The old limit was guessed from a fast GPU and stopped a healthy carved-stone render on a laptop with integrated graphics (about 18 s a frame). A watchdog now stops Blender only when it writes no new frame for 10 minutes (or ten times its slowest frame), and says it looks stuck; `render(timeout=)` remains as an opt-in cap.
+
+- Denoise no longer dulls a held tone (#19): with no quiet stretch (a drone, an organ) the noise floor was measured
+  as the tone itself, and up to 3.5 dB came off the upper partials; the floor is now also read between the spectral
+  peaks. The rumble filter is eight-pole, so a 55 Hz note keeps its level (0.9 dB, not 2.3) and rumble below it falls
+  further. Found by the Lenovo's new tests.
+- A timed-out or interrupted FFmpeg run now ends what FFmpeg started too: each run is its own process group and the
+  group is killed (`taskkill /T` on Windows); before, only FFmpeg itself was killed. Found by the new MCP boundary
+  tests (`tests/test_mcp_boundary015.py`: paths, symlinks, timeline paths, process trees, prompt injection in file
+  names, speech and metadata).
+- The OTIO docstrings and the agent tool `propose_cut` no longer say a cut "opens in DaVinci Resolve": the files are
+  tested by writing and reading back, not inside an editor.
+- The documentation claims only what is tested: no editor import has been tried, `.otio` needs no extra package, the
+  effect check samples frames, and the agent has eleven tools.
+- `niveuler doctor` lists tiled HEIC, as phones write it, on its own (FFmpeg 8.1), no longer reports stabilising or
+  zscale/tonemap, which niveuler does not use, and says HDR clips are refused where FFmpeg cannot convert them. The
+  docs now say exactly what is encoded once: the picture; lossy sound may be encoded again from the lossless mix.
+- Security: saving a contact sheet or a grade preview with `overwrite=True` over a hard link to an original wrote
+  through the link and changed the original in its protected folder. Every save now writes a new file and renames
+  it into place, which replaces the link (found by the 0.1.5 path tests on the second machine).
+- A picture in a folder such as `50% off` was not read on FFmpeg 9 ("Option pattern_type not found"): the option
+  that stops a `%d` in a path being read as a frame pattern is now given only where FFmpeg would read one.
+- An HDR or wide-gamut clip on FFmpeg older than 8 is now refused when planning (`nl.grade.CannotConvertColour`,
+  naming the clip, what it is and the FFmpeg needed) instead of being converted by its matrix only and tagged
+  Rec.709, which labelled HDR pixels as SDR. Untagged and Rec.709 clips render on any FFmpeg; a shot with its own
+  camera LUT is the person's conversion and is not refused (third-party audit).
+- A `with nl.theme(...)` block now belongs to the thread or asyncio task that opened it. Before, the theme was
+  one process global, so a block in one thread changed the frame, frame rate and loudness of a render in another.
+  `set_theme` outside a block still sets the style for the whole session (third-party audit).
+- What an agent sends is now bounded before any work starts: `limit` at most 500 (`find`) or 200 (`look`), lists
+  at most 2,000 entries, strings at most 8,192 characters, 12 levels of nesting and 4 MB of arguments in all
+  (`tools.MAX_IDS`, `MAX_ARG_TEXT`, `MAX_DEPTH`, `MAX_ARGS_BYTES`, `MAX_SHEET`). The MCP server reads at most 8 MB
+  of one request and 50 requests in a batch (`mcp.MAX_REQUEST`, `MAX_BATCH`), answers the rest with an error and
+  keeps serving. Before, results were capped but arguments were not (review input).
+- Experimental parts now say so when used: a cloud endpoint for `nl.models` or sound generation, and
+  `nl.mcp.connect`, each give one `nl.models.ExperimentalWarning` a session. Endpoints on this machine stay quiet.
+  Models and connectors are frozen (no new features) until tested against a real service (second outside review).
+- CI runs on pushes to main and on pull requests, not on every push to a development branch; `dev-ci`, where
+  the development branches are merged before a pull request to main, gets CI back when the work is stable.
+
+### Added
+
+- CI builds the wheel, installs it alone and makes a film with the stable API only (scripts/consumer_test.py).
+- `niveuler doctor` ends with a line for each feature: whether it works on this machine, and what it needs if not
+  (`integrations.available().features`).
+- A first-hour page for newcomers: docs/using/first-hour.md.
+- CI runs tests it used to skip: CJK fonts in the fast job, FriBiDi on Windows, h5py, OpenCV and brotli in the `dev`
+  extra, and an optional Blender 4.5 job. `NIVEULER_REQUIRE` fails a run whose installs no longer give what it names.
+- A table of the minimum version each feature needs, in docs/using/install.md.
+- A `sofa` extra: `pip install "niveuler[sofa]"` brings h5py, needed to read `.sofa` head responses. It is part
+  of `all`.
+
+### Changed
+
+- README: claims narrowed to what is tested: one lossy generation (the sound may be encoded again from the lossless
+  mix); only the light effects are promised to add light only; the OpenTimelineIO exchange is tested by writing and
+  reading it back, not inside DaVinci Resolve.
+- README: the picture is encoded lossily once; the sound may be encoded again, always from its lossless mix, when
+  AAC pushes its peaks over the ceiling. The colour sentence now says which FFmpeg converts HDR.
+
 ## [0.1.4] *Indo-Gothic* - 2026-12-30
 
 **Name:** *Indo-Gothic*, after its theme, the Gothic architecture of Bombay. Its notebook,

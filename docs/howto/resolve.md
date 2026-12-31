@@ -1,7 +1,8 @@
 # Finishing a cut in DaVinci Resolve
 
 niveuler can hand a cut to an editor as OpenTimelineIO, which DaVinci Resolve, Premiere Pro and Final Cut Pro (with
-a converter) open as a timeline pointing at your original files.
+a converter) read as a timeline pointing at your original files. niveuler's tests write the file and read it back;
+an import has not been tried inside any of these editors yet, so check the result there.
 
 ## Export
 

@@ -3,6 +3,8 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+import pytest
+
 import niveuler as nl
 from niveuler import _progress
 
@@ -42,3 +44,12 @@ def test_scan_measure_look_with_bars_forced(media, monkeypatch):
     lib = nl.scan(media, rehash=True)
     assert len(nl.picture.measure_all(lib)) == len(lib)
     assert len(nl.look(lib).items) == len(lib)
+
+
+def test_bars_show_in_a_notebook_where_there_is_no_terminal(monkeypatch):
+    """0.1.5: bars only on a terminal meant none in Jupyter, where long renders happen."""
+    pytest.importorskip("tqdm")
+    monkeypatch.delenv("NIVEULER_PROGRESS", raising=False)
+    monkeypatch.setattr(_progress.sys.stderr, "isatty", lambda: False, raising=False)
+    monkeypatch.setitem(_progress.sys.modules, "ipykernel", object())
+    assert _progress.enabled()

@@ -8,7 +8,7 @@
     >>> leak = render("leak", seconds=3.0)                       # Blender, headless; cached by recipe
     >>> p = overlay_plan("clip.mp4", leak, "clip_leak.mov", at_s=1.2)
     >>> print(p); p.apply()                                      # one encode; the source is only read
-    >>> print(p.check)                                           # outside the effect: unchanged; inside: only brighter
+    >>> print(p.check)                                           # sampled frames: unchanged outside, not darker inside
 
 Effects: "leak" (flowing film light sweeping across), "glint" (a star of light travelling between two
 points), "rings" (soft rings of light opening from a point). Each is emitted light on black, so a
@@ -22,13 +22,12 @@ from __future__ import annotations
 import hashlib
 import json
 import shutil
-import subprocess
 import tempfile
 from pathlib import Path
 
 import numpy as np
 
-from . import _color, _decode, _ff, _probe, cache, config, integrations
+from . import _blender_run, _color, _decode, _ff, _probe, cache, config, integrations
 from .plan import Plan, Step
 from .result import Result
 
@@ -94,8 +93,9 @@ def _key(recipe: dict, blender_version: str) -> str:
     return h.hexdigest()[:32]
 
 
-def shape_of(source, long_side: int = 1920) -> tuple[int, int]:
-    """An even (w, h) with the source's shape (as displayed, after rotation), long side at most `long_side`."""
+def shape_of(source, long_side: int = 1920, *, even: bool = True) -> tuple[int, int]:
+    """(w, h) with the source's shape (as displayed, after rotation), long side at most `long_side`; even, as video
+    needs, unless `even=False` (a picture made for a still keeps the still's exact size, 0.1.5)."""
     src = Path(source).expanduser()
     if _probe.kind_of(src, probe=True) == "photo":
         f = _probe.photo_fields(src)
@@ -105,7 +105,7 @@ def shape_of(source, long_side: int = 1920) -> tuple[int, int]:
         w, h = i["w"], i["h"]
     k = min(1.0, long_side / max(w, h))
     w, h = round(w * k), round(h * k)
-    return w - w % 2, h - h % 2
+    return (w - w % 2, h - h % 2) if even else (w, h)
 
 
 def render(effect: str, seconds: float, *, like=None, size: tuple[int, int] = (1920, 1080), fps: float = 25,
@@ -144,21 +144,17 @@ def render(effect: str, seconds: float, *, like=None, size: tuple[int, int] = (1
     try:
         rfile = work / "recipe.json"
         rfile.write_text(json.dumps({**recipe, "out": str(work)}), encoding="utf-8")
-        limit = timeout or max(120.0, frames * 2.0 * (w * h) / (1920 * 1080) * max(1, samples / 16))
         import time
         t0 = time.time()
-        try:
-            r = subprocess.run([blender, "-b", "--factory-startup", "-noaudio", "-P", str(SCRIPT), "--", str(rfile)],
-                               capture_output=True, text=True, timeout=limit, encoding="utf-8", errors="replace")
-        except subprocess.TimeoutExpired as e:
-            raise EffectError(f"Blender took longer than {limit:.0f} s and was stopped") from e
+        r = _blender_run.run([blender, "-b", "--factory-startup", "-noaudio", "-P", str(SCRIPT), "--", str(rfile)],
+                             work, frames, timeout=timeout, error=EffectError, what=f"'{effect}'")
         took = time.time() - t0
         if r.returncode != 0 or not (work / "done.json").exists():
             tail = "\n".join((r.stdout + r.stderr).strip().splitlines()[-12:])
             raise EffectError(f"Blender could not render '{effect}' (exit {r.returncode}):\n{tail}")
         got = len(list(work.glob("f_*.png")))
         if got != frames:
-            raise EffectError(f"Blender wrote {got} frames, expected {frames}")
+            raise EffectError(f"Blender wrote {got} frames, expected {frames}: run it again, and update Blender if it repeats")
         (work / "log.txt").write_text(r.stdout[-20000:], encoding="utf-8")
         if final.exists():
             shutil.rmtree(final)
@@ -175,7 +171,7 @@ def _video_info(path: Path) -> dict:
     info = _probe.ffprobe(path)
     v = next((s for s in info["streams"] if s.get("codec_type") == "video"), None)
     if v is None:
-        raise ValueError(f"{path.name} has no picture")
+        raise ValueError(f"{path.name} has no picture: pass a video or a photo")
     a = next((s for s in info["streams"] if s.get("codec_type") == "audio"), None)
     side = v.get("side_data_list") or []
     rot = next((int(float(s.get("rotation", 0))) for s in side if "rotation" in s), 0)
@@ -302,13 +298,22 @@ def _frame_at(path: Path, t: float, w: int, h: int) -> np.ndarray:
     out = _ff.run(["ffmpeg", "-v", "error", "-nostdin", *seek, "-i", str(path),
                           "-frames:v", "1", "-vf", f"scale={w}:{h}:flags=area:{_color.to709()}", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
                          capture_output=True)
-    if out.returncode != 0 or len(out.stdout) != w * h * 3:
-        raise RuntimeError(f"could not read a frame at {t:.2f} s from {path.name}")
+    size = w * h * 3
+    if seek and out.returncode == 0 and not out.stdout and t > 0:
+        # t falls after the start of the clip's last frame (a 10 fps clip's last frame begins 0.1 s before its end), and
+        # a seek there yields nothing: read the second before t and keep its last frame, the one on screen at t (0.1.5)
+        back = min(1.0, t)
+        out = _ff.run(["ffmpeg", "-v", "error", "-nostdin", "-ss", f"{t - back:.4f}", "-i", str(path), "-t", f"{back:.4f}",
+                       "-vf", f"scale={w}:{h}:flags=area:{_color.to709()}", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                      capture_output=True)
+        out.stdout = out.stdout[len(out.stdout) - len(out.stdout) % size - size:][:size] if len(out.stdout) >= size else b""
+    if out.returncode != 0 or len(out.stdout) != size:
+        raise RuntimeError(f"could not read a frame at {t:.2f} s from {path.name}: check that the file plays to that time")
     return np.frombuffer(out.stdout, np.uint8).reshape(h, w, 3).astype(np.float32) / 255.0
 
 
 def check_overlay(source, output, at_s: float, seconds: float, *, still: bool = False) -> OverlayCheck:
-    """Compare output with source: unchanged outside the effect, never darker inside it."""
+    """Compare a few scaled-down frames of output and source: unchanged outside the effect, not darker inside it."""
     src, dst = Path(source), Path(output)
     w, h = 320, 180
     end = at_s + seconds
@@ -341,9 +346,9 @@ def overlay_plan(source, layer: Layer, output, *, at_s: float = 0.0, opacity: fl
     src = Path(source).expanduser().resolve()
     out = Path(output).expanduser().resolve()
     if not src.is_file():
-        raise FileNotFoundError(src)
+        raise FileNotFoundError(f"{src}: no such file: check the path")
     if out == src:
-        raise ValueError("the output cannot be the source")
+        raise ValueError("the output cannot be the source: name another output")
     kind = _probe.kind_of(src, probe=True)
     if kind not in ("video", "photo"):
         raise ValueError(f"{src.name} is not a video or still niveuler can read")
@@ -394,7 +399,7 @@ def overlay_plan(source, layer: Layer, output, *, at_s: float = 0.0, opacity: fl
         r = _ff.run(cmd + [str(tmp)], capture_output=True, text=True)
         if r.returncode != 0:
             tmp.unlink(missing_ok=True)
-            raise RuntimeError(f"FFmpeg could not lay the effect: {r.stderr.strip()[-400:]}")
+            raise RuntimeError(_ff.explain("FFmpeg could not lay the effect", r.stderr, tail=400))
         tmp.replace(out)
         plan.check = check_overlay(src if not still_in else base, out, 0.0 if still_out else at_s, layer.seconds,
                                    still=still_in)

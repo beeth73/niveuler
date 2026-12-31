@@ -33,6 +33,8 @@ from . import _color, _ff, cache, config, fonts
 
 if TYPE_CHECKING:
     import pandas as pd
+
+from ._graphemes import clusters
 from .plan import Plan, Step
 from .theme import get, pick
 
@@ -165,7 +167,7 @@ def _measure(text: str, size: int, bold: bool, language: str | None, font) -> fl
 
 def wrap(text: str, width_px: int, *, size: int, bold: bool = False, language: str | None = None, font=None) -> list[str]:
     """Break text into lines no wider than width_px. Words break at spaces; Chinese, Japanese and
-    Thai, which do not use spaces, may break between characters."""
+    Thai, which do not use spaces, may break between characters, never inside a letter with its marks or a conjunct."""
     lines: list[str] = []
     for para in text.split("\n"):
         words = para.split(" ")
@@ -178,12 +180,12 @@ def wrap(text: str, width_px: int, *, size: int, bold: bool = False, language: s
                 lines.append(cur)
                 cur = w
             # a single word or a spaceless CJK/Thai run wider than the line: break between characters
-            while _measure(cur, size, bold, language, font) > width_px and len(cur) > 1:
-                cut = len(cur)
-                while cut > 1 and _measure(cur[:cut], size, bold, language, font) > width_px:
+            while _measure(cur, size, bold, language, font) > width_px and len(parts := clusters(cur)) > 1:
+                cut = len(parts)
+                while cut > 1 and _measure("".join(parts[:cut]), size, bold, language, font) > width_px:
                     cut -= 1
-                lines.append(cur[:cut])
-                cur = cur[cut:]
+                lines.append("".join(parts[:cut]))
+                cur = "".join(parts[cut:])
         lines.append(cur)
     return lines
 
@@ -262,8 +264,9 @@ def card(text: str, *, like=None, frame: tuple[int, int] = (1920, 1080), positio
     position, color, bold = pick(position, "title_position"), pick(color, "title_color"), pick(bold, "bold_titles")
     shadow, font, scrim = pick(shadow, "shadow"), pick(font, "font"), pick(scrim, "scrim")
     if like is not None:
+        from . import _probe
         from .effects import shape_of
-        frame = shape_of(like, long_side=4096)
+        frame = shape_of(like, long_side=4096, even=_probe.kind_of(Path(like), probe=True) != "photo")
     W, H = frame
     # size by the short side, so a vertical 9:16 frame gets the same weight as 16:9; refused if it cannot fit
     size = check_fits(text, frame=frame, size=size, position=position, margin=margin, bold=bold,
@@ -332,7 +335,7 @@ def overlay_plan(source, title, output, *, at_s: float = 0.0, seconds: float | N
         r = _ff.run(cmd + [str(tmp)], capture_output=True, text=True)
         if r.returncode != 0:
             tmp.unlink(missing_ok=True)
-            raise RuntimeError(f"FFmpeg could not lay the title: {r.stderr.strip()[-400:]}")
+            raise RuntimeError(_ff.explain("FFmpeg could not lay the title", r.stderr, tail=400))
         tmp.replace(out)
 
     plan.steps.append(Step(f"overlay title, fade {fade:.1f} s, encode once to {out.suffix}", [str(out)],
@@ -403,7 +406,7 @@ def mux_subtitles_plan(video, subtitles, output, *, language: str | None = None,
         r = _ff.run(cmd + [str(tmp)], capture_output=True, text=True)
         if r.returncode != 0:
             tmp.unlink(missing_ok=True)
-            raise RuntimeError(f"FFmpeg could not add the subtitles: {r.stderr.strip()[-300:]}")
+            raise RuntimeError(_ff.explain("FFmpeg could not add the subtitles", r.stderr, tail=300))
         tmp.replace(out)
 
     plan.steps.append(Step(f"copy picture and sound, add a {codec} track ({lang})", [str(out)],
@@ -446,12 +449,20 @@ def read_subtitles(path) -> pd.DataFrame:
     return out
 
 
+def _cue_at(frame: tuple[int, int], cue: tuple[int, int], place: str) -> tuple[int, int]:
+    """Where a subtitle card goes: centred, low or high inside the safe area, clear of an app's captions and buttons."""
+    x0, y0, x1, y1 = safe_box(frame)
+    margin = int(frame[1] * 0.08)
+    y = y0 + margin if place == "top" else y1 - margin - cue[1]
+    return x0 + (x1 - x0 - cue[0]) // 2, max(0, min(y, frame[1] - cue[1]))
+
+
 def burn_plan(video, subtitles, output, *, size: int | None = None, language: str | None = None,
               color=None, outline: int | None = None, overwrite: bool = False) -> Plan:
     """Plan drawing subtitles into the picture (for Instagram and players that ignore subtitle tracks).
     `subtitles` is a transcript, a table (start_s, end_s, text) or an .srt/.vtt file. Each cue is shaped
-    like any title (every script, emoji), outlined for busy pictures, placed low in the frame, and
-    everything is encoded once."""
+    like any title (every script, emoji), outlined for busy pictures, placed low in the frame (or high where a
+    `position` column says "top", as `nl.captions.place` gives), and everything is encoded once."""
     from . import effects
     if isinstance(subtitles, (str, Path)):
         segs = read_subtitles(subtitles)
@@ -466,19 +477,23 @@ def burn_plan(video, subtitles, output, *, size: int | None = None, language: st
     size = size or max(20, int(short * 0.055))
     outline = max(2, size // 14) if outline is None else outline
     color = pick(color, "title_color")
+    places = list(segs["position"]) if "position" in getattr(segs, "columns", ()) else ["bottom"] * len(segs)
+    unknown = sorted({str(v) for v in places} - {"top", "bottom"})
+    if unknown:
+        raise ValueError(f"position is top or bottom, not {', '.join(unknown[:3])}: take it from nl.captions.place, "
+                         f"or drop the column")
     cues = []
-    for r in segs.itertuples():
+    for r, place in zip(segs.itertuples(), places):
         words = " ".join(str(r.text).split()) if "\n" not in str(r.text) else str(r.text).strip()
         if not words or r.end_s <= r.start_s:
             continue
         img = render(words, size=size, color=color, width=int(W * 0.84), language=language, outline=outline,
                      shadow=0.5)
         frame = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        x0, _, x1, y1 = safe_box((W, H))                      # above the app's captions and buttons (0.1.3)
-        frame.alpha_composite(img, (x0 + (x1 - x0 - img.width) // 2, max(0, y1 - int(H * 0.08) - img.height)))
+        frame.alpha_composite(img, _cue_at((W, H), img.size, place))
         cues.append((float(r.start_s), float(r.end_s), save_card(frame)))
     if not cues:
-        raise ValueError("no subtitle cues with text")
+        raise ValueError("no subtitle cues with text: pass a subtitle file or table with words")
     # One overlay stream, not one input per cue (QA round 2, finding 7): the cue cards and transparent gaps
     # play in order through FFmpeg's concat demuxer, each for its exact length, so the command stays short
     # (Windows allows 32,767 characters) and one card is in memory at a time. Overlapping cues are cut at
@@ -514,7 +529,7 @@ def burn_plan(video, subtitles, output, *, size: int | None = None, language: st
             r = _ff.run([str(lst) if a == "@CUES@" else a for a in cmd] + [str(tmp)], capture_output=True, text=True)
         if r.returncode != 0:
             tmp.unlink(missing_ok=True)
-            raise RuntimeError(f"FFmpeg could not burn the subtitles: {r.stderr.strip()[-400:]}")
+            raise RuntimeError(_ff.explain("FFmpeg could not burn the subtitles", r.stderr, tail=400))
         tmp.replace(out)
 
     plan.steps.append(Step(f"draw {len(cues)} cues ({size} px, outlined), encode once to {out.suffix}", [str(out)],

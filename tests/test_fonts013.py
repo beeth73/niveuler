@@ -119,14 +119,8 @@ def test_woff2_without_brotli_says_what_to_install(tmp_path, monkeypatch):
         make_font(w, "Web Two", flavor="woff2")
     except ImportError:
         pytest.skip("brotli is not installed, so a WOFF2 test font cannot be built")
-    import builtins
-    real = builtins.__import__
-
-    def no_brotli(name, *a, **k):
-        if name.startswith("brotli"):
-            raise ImportError("No module named 'brotli'")
-        return real(name, *a, **k)
-    monkeypatch.setattr(builtins, "__import__", no_brotli)
+    from fontTools.ttLib import woff2
+    monkeypatch.setattr(woff2, "haveBrotli", False)     # what fontTools finds where brotli is not installed
     with pytest.raises(fonts.FontError, match="pip install brotli"):
         fonts.add(w)
 

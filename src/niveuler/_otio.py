@@ -3,7 +3,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-"""A Timeline as an OpenTimelineIO file that DaVinci Resolve and other editors open (decision D31)."""
+"""A Timeline as an OpenTimelineIO file for DaVinci Resolve and other editors (decision D31)."""
 from __future__ import annotations
 
 import hashlib
@@ -99,8 +99,8 @@ def markers(tl, *, titles: bool) -> list[dict]:
 
 
 def export(tl, path, *, name: str = "niveuler cut", handles: int = 0) -> Path:
-    """Write the timeline as OpenTimelineIO (.otio), which DaVinci Resolve, Premiere (via plug-in),
-    Avid and others import: V1 the shots, layers and title cards (transparent PNGs) on tracks above, A1 the song,
+    """Write the timeline as OpenTimelineIO (.otio), the interchange format of DaVinci Resolve, Premiere (via
+    plug-in), Avid and others (tested by reading it back, not inside those editors): V1 the shots, layers and title cards (transparent PNGs) on tracks above, A1 the song,
     and the shots' own sound on audio tracks of its own, starting before or running past each picture where the
     cut has J and L cuts (several tracks where those overlap, as they do in the render). Sound effects and
     narration are timeline markers at their times. Written by niveuler itself (plain JSON in OTIO's published
@@ -152,6 +152,7 @@ def export(tl, path, *, name: str = "niveuler cut", handles: int = 0) -> Path:
             v1.append(clip(Path(s.source).name, src, 0, dur))
         else:
             c = clip(Path(s.source).name, s.source, round(s.start * F), dur)
+            c["effects"] = _time_effects(s)          # speed and freeze as OTIO's own effects, for other editors (0.1.5)
             if handles:
                 head, tail = handle_frames(tl, s, F, dur, handles)
                 c["metadata"]["niveuler_handles"] = {"head": head, "tail": tail,
@@ -358,6 +359,8 @@ def _media_path(url: str, base: Path | None = None, *, nt: bool = os.name == "nt
             f = convert(f"//{host}{path}" if host else path)     # a host here is a Windows share (\\host\share)
         except OSError:                                  # Windows' rule refuses a second colon
             return None
+        if nt and ":" in f[2:]:                          # Python 3.14 no longer refuses it: a colon past the
+            return None                                  # drive is no Windows path (Lenovo, Python 3.14)
     elif u.scheme == "":
         f = unquote(url)
     else:
@@ -386,17 +389,17 @@ def read(cls, path, *, size=None, fps=None, from_agent: bool = False):
     """A Timeline from an OpenTimelineIO file (Resolve, Premiere, Avid, or niveuler's own export)."""
     p = Path(path).expanduser()
     if p.stat().st_size > MAX_OTIO_BYTES:
-        raise ValueError(f"{p.name} is over {MAX_OTIO_BYTES // 2**20} MB; that is not a timeline niveuler reads")
+        raise ValueError(f"{p.name} is over {MAX_OTIO_BYTES // 2**20} MB; that is not a timeline niveuler reads: export a smaller sequence")
     doc = json.loads(p.read_text(encoding="utf-8"))
     if not isinstance(doc, dict) or not str(doc.get("OTIO_SCHEMA", "")).startswith("Timeline."):
-        raise ValueError(f"{p.name} is not an OpenTimelineIO timeline")
+        raise ValueError(f"{p.name} is not an OpenTimelineIO timeline: export it from your editor as .otio")
     stack: dict = doc["tracks"] if isinstance(doc.get("tracks"), dict) else {}
     tracks = [t for t in stack.get("children", []) if isinstance(t, dict)
               and str(t.get("OTIO_SCHEMA", "")).startswith("Track.")]
     video = [t for t in tracks if t.get("kind") == "Video"]
     sound = [t for t in tracks if t.get("kind") == "Audio"]
     if not video:
-        raise ValueError(f"{p.name} has no video track")
+        raise ValueError(f"{p.name} has no video track: export a sequence with a video track")
     v1 = [it for it in video[0].get("children", []) if isinstance(it, dict)]
     if len(v1) > 4 * 2000:
         raise ValueError(f"{p.name} has more items than a cut holds")
@@ -460,9 +463,6 @@ def read(cls, path, *, size=None, fps=None, from_agent: bool = False):
         if url is None or rng is None:
             say("offline", f"\"{name[:40]}\" at {t:.2f} s (no file niveuler can read)")
             continue
-        for e in it.get("effects") or []:
-            if isinstance(e, dict):
-                say("effect", f"{str(e.get('OTIO_SCHEMA', 'effect')).split('.')[0]} on \"{name[:40]}\"")
         if it.get("markers"):
             say("marker", f"{len(it['markers'])} on \"{name[:40]}\"")
         start, secs = rng
@@ -471,6 +471,8 @@ def read(cls, path, *, size=None, fps=None, from_agent: bool = False):
         except (OSError, ValueError) as e:
             say("offline", f"\"{name[:40]}\" at {t:.2f} s ({e})")
             continue
+        for kind in _apply_time_effects(tl, len(tl.shots), it.get("effects")):
+            say("effect", f"{kind} on \"{name[:40]}\"")
         got = tl.shots[-1].seconds
         placed.append((len(tl.shots) - 1, tl.shots[-1].source, at_rec))
         if got < secs - 0.02:
@@ -478,7 +480,8 @@ def read(cls, path, *, size=None, fps=None, from_agent: bool = False):
         t += got
     if not tl.shots:
         raise ValueError(f"{p.name}: none of its clips could be read" +
-                         (f" ({'; '.join(said.get('offline', [])[:3])})" if said.get("offline") else ""))
+                         (f" ({'; '.join(said.get('offline', [])[:3])})" if said.get("offline") else "")
+                         + ": check that the media are where the timeline says")
     for k in sorted(tl.dissolves):   # Timeline.dissolve's rule: between two shots, at most 0.4 of either (audit)
         if not 1 <= k < len(tl.shots):
             say("dissolve", f"one of {asked.get(k, tl.dissolves[k]):.2f} s after the last shot, left out")
@@ -574,7 +577,7 @@ def read(cls, path, *, size=None, fps=None, from_agent: bool = False):
                       count=back))
     words = {"gap": "gaps closed up (a niveuler cut runs shot to shot, so what follows moved earlier)",
              "transition": "transitions changed", "other": "items niveuler does not know, left out",
-             "offline": "clips left out", "effect": "clip effects not carried (speed, freeze, colour)",
+             "offline": "clips left out", "effect": "clip effects not carried (colour and others; speed and freeze are)",
              "marker": "markers not carried (a niveuler cut has none of its own)", "short": "clips shorter than the edit asked",
              "title": "titles left out", "track": "tracks not carried",
              "dissolve": "dissolves shortened or left out (a dissolve sits between two shots, at most 0.4 of either)"}
@@ -659,3 +662,47 @@ def _shot_sound(tl, placed, url, rng, at: float, half: float) -> bool:
             s.tail = max(s.tail, round(min(tail, 30.0), 3))
         return True
     return False
+
+
+def _time_effects(s) -> list[dict]:
+    """A shot's speed, reverse and freeze as OTIO's standard effects, so another editor plays it as niveuler does
+    (0.1.5): a FreezeFrame, or a LinearTimeWarp whose time_scalar is the speed (negative backwards). OTIO has no
+    ramp: a ramp is written at its mean speed, with the two ends in the effect's metadata."""
+    if s.still:
+        return []
+    if s.freeze:
+        return [{"OTIO_SCHEMA": "FreezeFrame.1", "name": "freeze", "effect_name": "FreezeFrame", "time_scalar": 0.0,
+                 "metadata": {}}]
+    speed = (s.speed + s.speed_to) / 2 if s.speed_to else s.speed
+    if speed == 1.0 and not s.reverse:
+        return []
+    meta = {"niveuler_ramp": {"from": s.speed, "to": s.speed_to}} if s.speed_to else {}
+    return [{"OTIO_SCHEMA": "LinearTimeWarp.1", "name": "speed", "effect_name": "LinearTimeWarp",
+             "time_scalar": round(-speed if s.reverse else speed, 6), "metadata": meta}]
+
+
+def _apply_time_effects(tl, n: int, effects) -> list[str]:
+    """Another editor's LinearTimeWarp or FreezeFrame on shot n (1-based), applied; returns the effects not carried."""
+    left = []
+    for e in effects or []:
+        if not isinstance(e, dict):
+            continue
+        kind = str(e.get("OTIO_SCHEMA", "")).split(".")[0]
+        try:
+            if kind == "FreezeFrame":
+                tl.shots[n - 1].freeze, tl.shots[n - 1].sound = True, False
+                continue
+            if kind == "LinearTimeWarp":
+                k = float(e.get("time_scalar", 1.0))
+                ramp = (e.get("metadata") or {}).get("niveuler_ramp") if isinstance(e.get("metadata"), dict) else None
+                if isinstance(ramp, dict) and ramp.get("to"):
+                    tl.speed(n, float(ramp["from"]), to=float(ramp["to"]), performance=True)
+                elif k == 0:
+                    tl.shots[n - 1].freeze, tl.shots[n - 1].sound = True, False
+                elif abs(k) != 1.0 or k < 0:
+                    tl.speed(n, abs(k), reverse=k < 0, performance=True)
+                continue
+        except (ValueError, OSError):
+            pass
+        left.append(kind or "effect")
+    return left

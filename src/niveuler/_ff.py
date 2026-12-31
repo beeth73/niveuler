@@ -17,7 +17,10 @@ from __future__ import annotations
 
 import functools
 import os
+import re
+import signal
 import subprocess
+import sys
 from pathlib import Path
 
 PROBE_TIMEOUT = 60.0
@@ -35,6 +38,14 @@ def _sequence_risk(v: str) -> bool:
     return "%" in v and Path(v).suffix.lower().lstrip(".") in IMAGE2
 
 
+def _numbered(v: str) -> bool:
+    """Whether FFmpeg takes `v` for a frame pattern: exactly one %d (or %04d), any other % doubled. Only then is an
+    input read by the image2 demuxer, the one that knows `-pattern_type`; "50% off/p.png" is read by the format's
+    own demuxer, which refuses the option (0.1.5)."""
+    kinds = re.findall(r"%[0-9]*(.?)", v)
+    return kinds.count("d") == 1 and set(kinds) <= {"d", "%"}
+
+
 def _file(v: str) -> str:
     if v.startswith("file:"):
         return v
@@ -49,7 +60,7 @@ def harden(cmd: list) -> list[str]:
         *head, last = cmd                 # every niveuler ffprobe call ends with its input (review finding 13)
         if last == "-" or last.startswith("pipe:"):
             return cmd
-        extra = ["-pattern_type", "none"] if _sequence_risk(last) and "-pattern_type" not in head else []
+        extra = ["-pattern_type", "none"] if _sequence_risk(last) and _numbered(last) and "-pattern_type" not in head else []
         return [*head, "-protocol_whitelist", "file,pipe", *extra, _file(last)]
     if tool != "ffmpeg":
         return cmd
@@ -68,7 +79,8 @@ def harden(cmd: list) -> list[str]:
             if v == "-" or v.startswith("pipe:") or fmt in GENERATED:
                 out += [a, v]
             else:
-                extra = ["-pattern_type", "none"] if _sequence_risk(v) and fmt in (None, "image2") and not pat else []
+                extra = ["-pattern_type", "none"] if (_sequence_risk(v) and (fmt == "image2" or fmt is None and _numbered(v))
+                                                     and not pat) else []
                 out += ["-protocol_whitelist", "file,pipe", *extra, a, _file(v)]
             fmt, pat = None, False
             i += 2
@@ -114,6 +126,37 @@ def _limit(cmd: list[str], timeout: float | None) -> float:
     return PROBE_TIMEOUT if Path(cmd[0]).name.lower().startswith("ffprobe") else 3600.0
 
 
+def _kill_tree(p: subprocess.Popen) -> None:
+    """Kill a child started in a group of its own, and whatever it started (0.1.5)."""
+    if sys.platform != "win32":                       # spelled so type checkers on Windows follow it
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+    else:
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True, timeout=30, check=False)
+    p.kill()
+
+
+def _run_tree(cmd: list[str], *, timeout: float, capture_output: bool = False, input=None, check: bool = False,
+              **kw) -> subprocess.CompletedProcess:
+    """subprocess.run, except that a timeout or an interrupt ends the whole process tree."""
+    if capture_output:
+        kw["stdout"] = kw["stderr"] = subprocess.PIPE
+    if input is not None:
+        kw["stdin"] = subprocess.PIPE
+    with subprocess.Popen(cmd, start_new_session=os.name == "posix", **kw) as p:
+        try:
+            out, err = p.communicate(input, timeout=timeout)
+        except BaseException:                    # Ctrl+C too: a group of its own does not get the terminal's signal
+            _kill_tree(p)
+            raise
+    done = subprocess.CompletedProcess(p.args, p.returncode, out, err)
+    if check:
+        done.check_returncode()
+    return done
+
+
 def run(cmd: list, *, timeout: float | None = None, **kw) -> subprocess.CompletedProcess:
     """subprocess.run for ffmpeg/ffprobe with the rules above. A timeout raises RuntimeError naming the input."""
     hard = harden(cmd)
@@ -121,7 +164,7 @@ def run(cmd: list, *, timeout: float | None = None, **kw) -> subprocess.Complete
     if kw.get("text") and "encoding" not in kw:      # FFmpeg prints UTF-8 on every system (QA round 3, finding 4)
         kw.update(encoding="utf-8", errors="replace")
     try:
-        return subprocess.run(hard, timeout=limit, **kw)
+        return _run_tree(hard, timeout=limit, **kw)
     except subprocess.TimeoutExpired as e:
         inputs = [c for c in hard if c.startswith("file:")][:2]
         raise RuntimeError(f"{Path(hard[0]).name} did not finish within {limit:.0f} s on {', '.join(inputs) or 'its input'}; "
@@ -139,17 +182,19 @@ class Watched:
         self.fired = False
         self.what = next((c for c in hard if c.startswith("file:")), "its input")
         self.tool = Path(hard[0]).name
-        self.p = subprocess.Popen(hard, **kw)
+        self.p = subprocess.Popen(hard, start_new_session=os.name == "posix", **kw)
 
         def kill() -> None:
             self.fired = True
-            self.p.kill()
+            _kill_tree(self.p)
         self._timer = threading.Timer(self.limit, kill)
         self._timer.daemon = True
         self._timer.start()
 
     def finish(self) -> None:
         self._timer.cancel()
+        if self.p.poll() is None:                 # still running when its reader stopped (an error, Ctrl+C): end
+            _kill_tree(self.p)                    # it and what it started, since it no longer gets the terminal's
         if self.fired:
             raise RuntimeError(f"{self.tool} did not finish within {self.limit:.0f} s on {self.what}; "
                                f"set NIVEULER_FFMPEG_TIMEOUT for very long jobs")
@@ -237,3 +282,39 @@ def ebur128(log: str, *, silence_as_none: bool = True) -> dict:
         v = None if m is None or m.group(1) == "-inf" else float(m.group(1))
         out[label] = None if v is None or (silence_as_none and v <= -70) else v
     return out
+
+
+# what FFmpeg's error text means, and what the person can do about it (0.1.5): the first match wins
+_CAUSES = (
+    (("No space left on device",), "the disk is full", "free some space (or render to another disk) and run it again"),
+    (("Permission denied", "Operation not permitted"), "a file or folder cannot be written or read",
+     "check that the output folder is yours to write to and that no other program holds the file open"),
+    (("No such file or directory",), "a file it needs is missing",
+     "check that every source file is still where the cut says (a moved or renamed clip, an unplugged drive)"),
+    (("moov atom not found", "Invalid data found when processing input", "End of file"),
+     "a source file is damaged or not finished copying",
+     "copy the file again from the camera or card, or re-export it, then run again"),
+    (("Unknown encoder", "Encoder not found", "Unrecognized option"),
+     "this FFmpeg lacks an encoder or option the render needs",
+     "run `python -m niveuler doctor` to see what this FFmpeg can do, and install a full FFmpeg build (8 or later)"),
+    (("No such filter", "Filter not found"), "this FFmpeg lacks a filter the render needs",
+     "run `python -m niveuler doctor`, and install a full FFmpeg build (8 or later)"),
+    (("Decoder (codec",), "this FFmpeg cannot read one of the source formats",
+     "convert that clip to H.264 or ProRes first, or install a full FFmpeg build"),
+    (("Cannot allocate memory", "out of memory"), "the computer ran out of memory",
+     "close other programs, or render a draft (draft=True) or a shorter stretch first"),
+)
+
+
+def explain(what: str, stderr: str | None, *, tail: int = 300) -> str:
+    """An FFmpeg failure as a person can act on it: what failed, the likely cause and the fix, then FFmpeg's own
+    last words for anyone reporting it. Unknown failures point to `doctor` and the issue tracker."""
+    err = (stderr or "").strip()
+    for needles, cause, fix in _CAUSES:
+        if any(n in err for n in needles):
+            head = f"{what}: {cause}. Fix: {fix}."
+            break
+    else:
+        head = (f"{what}. Fix: run `python -m niveuler doctor`; if it finds everything, please report this at "
+                "https://github.com/beeth73/niveuler/issues with the message below.")
+    return head + (f"\nFFmpeg said: {err[-tail:]}" if err else "")

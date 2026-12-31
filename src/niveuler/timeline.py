@@ -20,9 +20,11 @@ at the theme's loudness, so the finished cut has one measured level, never a gue
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import re
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -51,6 +53,14 @@ class Shot:
     lead: float = 0.0           # seconds its sound starts before its picture: a J cut (0.1.3)
     tail: float = 0.0           # seconds its sound runs on under the next shot: an L cut (0.1.3)
     id: str = ""                # stable through edits, so tl.diff can say what moved (0.1.4); made when empty
+    hold: str = ""              # a declared hold and why (tl.hold, tl.reveal; 0.1.5): the critic leaves it alone
+    speed: float = 1.0          # how fast the clip plays: 2 shows twice as much of it in the same time (0.1.5)
+    reverse: bool = False       # played backwards (0.1.5)
+    freeze: bool = False        # one frame, the one at `start`, held for the shot's length (0.1.5)
+    lut_from: str | None = None  # the look this shot fades from into `lut` (tl.look_state fade=; 0.1.5)
+    lut_fade: float = 0.0       # over how many seconds from its first frame (0.1.5)
+    speed_to: float = 0.0       # a ramp: the speed at its last frame, from `speed` at its first; 0 = no ramp (0.1.5)
+    keep_pitch: bool = False    # a sped-up or slowed clip keeps its own sound, its pitch unchanged (0.1.5)
 
     def __post_init__(self):
         if not self.id:
@@ -139,6 +149,7 @@ class Song:
     at: float = 0.0                 # where in the cut it comes in (0.1.4: a further song; the main song is at 0)
     fade: float = 0.0               # seconds of crossfade from the song before it
     match: bool = True              # a further song brought to the first one's loudness (0.1.4)
+    licence: str | None = None      # for the music cue sheet and the credits (0.1.5)
 
 
 
@@ -303,6 +314,11 @@ class Timeline(Result):
         self.notes: list[str] = []   # what the last render had to compromise on, in words
         self.mixed = None            # the last render's mix, for stems_plan() (0.1.3)
         self._kept: list[str] = []   # notes from building the timeline, carried into every plan (0.1.1)
+        self.calls: list[dict] = []          # anchored cues: {"name", "on", "frames", "kind"} (tl.cue, 0.1.5)
+        self.client_notes: list[dict] = []   # a client's notes, each open, addressed or declined (0.1.5)
+        self.consent = None                  # an nl.consent.Register asked before every render (0.1.5)
+        self.vow = None                      # an nl.vow the review holds the cut to (0.1.5)
+        self.vow_reasons: dict[str, str] = {}   # why a rule of the vow was broken, by rule
         self.dissolves: dict[int, float] = {}   # cut number (1 = between shots 1 and 2) -> seconds
         self.sound_effects: dict[str, list[str]] = {}   # track -> named nl.dsp settings and rooms (0.1.3)
         self.grading: Grade | None = None        # an nl.grade.Grade for the whole cut; None = the theme's look (0.1.3)
@@ -442,19 +458,24 @@ class Timeline(Result):
         return said >= 0.5
 
     def song(self, source, *, start: float = 0.0, gain_db: float = 0.0, at: float | None = None,
-             crossfade: float = 0.0, on: str | None = None, match: bool = True) -> Timeline:
+             crossfade: float = 0.0, on: str | None = None, match: bool = True,
+             licence: str | None = None) -> Timeline:
         """The soundtrack, from `start` seconds into it. Given `at` (0.1.4), a further song instead: it comes in `at`
         seconds into the cut, `crossfade` seconds of equal-power fade from the song before it, and plays until the
         next song or the end. `on="phrase"` (or "harmony", "bar", "beat") moves its entry so the crossfade is centred
         on the outgoing song's nearest phrase, harmony change, bar or beat, and a note says where it went. A further
         song is brought to the loudness of the first, as heard in the cut (by at most 12 dB, and `gain_db` on top),
         so a record made louder than another does not jump out of it; `match=False` leaves it as it is.
+        `licence` (0.1.5) goes on the music cue sheet.
 
             >>> tl.song("first.wav").song("second.wav", at=42.0, crossfade=3.0, on="harmony")"""
         src = Path(source).expanduser().resolve()
         if not src.is_file():
             raise FileNotFoundError(f"{src} is not a file")
-        song = Song(str(src), _num("song start", start, 0.0, MAX_AT), _num("gain_db", gain_db, -60.0, 24.0))
+        if licence is not None and (not isinstance(licence, str) or len(licence) > 500):
+            raise ValueError("licence must be text of at most 500 characters")
+        song = Song(str(src), _num("song start", start, 0.0, MAX_AT), _num("gain_db", gain_db, -60.0, 24.0),
+                    licence=licence)
         _check_song_start(song)
         if at is None:
             if crossfade or on:
@@ -548,8 +569,9 @@ class Timeline(Result):
         are there, at full level on the dialogue track (the centre speaker in 5.1). The song dips under it by
         theme.duck_db wherever the voice actually speaks (measured from the file, so pauses let the music back up).
         `subtitles=True` (or a language code such as "en") transcribes it on this machine with whisper.cpp and adds
-        each line as a caption at the foot of the frame, timed to the voice; `tl.subtitles_plan("film.srt")` writes
-        them as a file instead of, or as well as, drawing them.
+        each line as a caption at the foot of the frame, timed to the voice; `tl.subtitles_plan("film.srt")` also
+        writes them as a file. For captions as a file only, with the picture left clean, narrate without
+        `subtitles` and write them with `nl.text.write_subtitles`.
 
             >>> tl.narrate("voice.m4a", at=1.0, subtitles=True)"""
         src = Path(source).expanduser().resolve()
@@ -654,7 +676,8 @@ class Timeline(Result):
         within one avartan), "khali", "tihai" (third landings only) or, for alaap and other music with no pulse,
         "nyas" (held notes, a resolved one preferred within 3 s; never even intervals). `tala` names the tala;
         without it the tala is heard, and while it is unsure the cuts stay where they are, with its question.
-        `follow="voice"` keeps every cut out of a sung line or taan: only its landing is offered (0.1.4)."""
+        `follow="voice"` keeps every cut out of a sung line or taan: only its landing is offered (0.1.4).
+        `to="against"` cuts between the beats instead, so picture and music collide rather than agree (0.1.5)."""
         if self.music is None:
             raise ValueError("snap needs a song: call song() first")
         from . import _tala
@@ -662,6 +685,10 @@ class Timeline(Result):
         if to in _tala.SNAPS:
             self._tala = tala
             grid, prefer, reach, why = _tala.snap_grid(self, to, tala)
+        elif to == "against":                         # midway between beats: montage as collision (0.1.5, #12)
+            beats, any_beats = self._heard("beat", follow)
+            grid = (beats[:-1] + beats[1:]) / 2 if len(beats) > 1 else np.zeros(0)
+            why = "no steady beat was found in it" if not any_beats else "it has too few beats"
         else:
             grid, any_beats = self._heard(to, follow)
             why = "no steady beat was found in it" if not any_beats else f"it has no {to}s after {self.music.start:.1f} s"
@@ -758,6 +785,63 @@ class Timeline(Result):
             s.seconds = round(want, 3)
             t += s.seconds
         return self
+
+    def hold(self, shot: int, *, koma: int | None = None, seconds: float | None = None, until: str | None = None,
+             why: str | None = None) -> Timeline:
+        """Declare a hold (ma, 0.1.5): shot `shot` (1 = the first) runs `koma` frames, `seconds`, or `until="spent"`,
+        until its movement and sound die down. The critic then leaves a frozen picture inside it alone, and `why`
+        (or a plain description) is kept with the shot and saved.
+
+            >>> tl.hold(3, koma=48)                    # two seconds at 24 fps, on purpose
+            >>> tl.hold(5, until="spent")"""
+        from . import _holds
+        return _holds.hold(self, shot, koma=koma, seconds=seconds, until=until, why=why)
+
+    def breathe(self) -> Timeline:
+        """Hold every clip until its movement and sound are spent (stills and declared holds keep their length)."""
+        from . import _holds
+        return _holds.breathe(self)
+
+    def reveal(self, shot: int, *, before: int = 2, quicken: float = 0.6, why: str | None = None) -> Timeline:
+        """A page turn: the `before` shots ahead of shot `shot` quicken (to `quicken` of their length) and the reveal
+        holds for the time saved, so the film keeps its length."""
+        from . import _holds
+        return _holds.reveal(self, shot, before=before, quicken=quicken, why=why)
+
+    def rhythm(self):
+        """The cut's rhythm as a table: each shot's start and length beside the song's energy there (0 to 1), and
+        whether it is a declared hold. Needs a song."""
+        from . import _holds
+        return _holds.rhythm(self)
+
+    def intensity(self, curve, *, calm: float = 1.6, tense: float = 0.5) -> Timeline:
+        """Follow a drawn intensity curve, `[times, values]` with values from 0 (calm) to 1 (tense): shots lengthen
+        where it is calm (up to `calm` times) and quicken where it is tense (down to `tense` times). Declared holds
+        stay. A note says where a clip is too short to hold as the curve asks. (Shot lengths only, for now.)
+
+            >>> tl.intensity([[0, 30, 60], [0.2, 0.9, 0.1]])"""
+        from . import _holds
+        return _holds.intensity(self, curve, calm=calm, tense=tense)
+
+    def prelap(self, shot: int | None = None, seconds: float = 0.5):
+        """J cuts (0.1.5). With no shot: a list of proposals, `{"shot", "seconds", "why"}`, for clips whose sound can
+        start before their picture; nothing changes. With a shot: its sound leads its picture by `seconds`.
+
+            >>> tl.prelap()                  # what could lead, and why
+            >>> tl.prelap(4, seconds=0.6)    # apply one"""
+        from . import _soundlead
+        return _soundlead.prelap(self, shot, seconds)
+
+    def cut_sound(self, at: float | None = None, seconds: float | None = None, *, to: str = "silence",
+                  before: int | None = None, frames: int = 3, tracks=None) -> Timeline:
+        """Chosen silence (0.1.5): every sound track drops to silence from `at` for `seconds`, or with to="room tone"
+        the clips' own sound stays, low. `before=n` silences the `frames` frames just before shot n, so its impact
+        lands out of quiet. Written as volume automation, kept with what is already there.
+
+            >>> tl.cut_sound(at=41.0, seconds=1.2)
+            >>> tl.cut_sound(before=9, frames=4)"""
+        from . import _soundlead
+        return _soundlead.cut_sound(self, at, seconds, to=to, before=before, frames=frames, tracks=tracks)
 
     def best_moments(self, *, faces: bool = False) -> Timeline:
         """Start each clip at its best stretch for its length (nl.scoring: sharp, well exposed, steady,
@@ -1147,6 +1231,12 @@ class Timeline(Result):
             m.add_shot({"id": sha256(Path(so.source)), "path": so.source}, at_s=so.at, in_s=so.start, track="sound",
                        recipe={"crossfade_s": so.fade, "gain_db": so.gain_db})
         m.altered = self.altered()   # nothing changes what was filmed without an entry here (0.1.4, D81)
+        if self.vow is not None:     # what the maker vowed, and whether the cut kept it (0.1.5, #9)
+            m.vow = self.vow.check(self, self.vow_reasons)._fields()
+        if self.consent is not None:
+            m.consent = self.consent.records(self, m)
+        from . import masks  # each cut-out's record travels in its PNG (0.1.5, #18)
+        m.masks = masks.records_of([x.source for x in self.layers] + [s.source for s in self.shots])
         if self.disclosure:   # what the end card says was made, not filmed (0.1.4)
             m.notes = "made, not filmed: " + "; ".join(self.disclosure["lines"])
         if self.accepted:   # what the critic said and the person accepted, with why (0.1.4)
@@ -1196,12 +1286,303 @@ class Timeline(Result):
             self.dissolves[i] = round(min(seconds, 0.4 * a.seconds, 0.4 * b.seconds), 3)
         return self
 
-    def _room(self, s: Shot) -> float:
-        """How much longer this shot could run."""
-        if s.still:
+    def _room(self, s: Shot, *, scaled: bool = True) -> float:
+        """How much longer this shot could run, in the film's seconds (or, with scaled=False, the clip's: they differ
+        when the shot plays at another speed)."""
+        if s.still or s.freeze:
             return 10.0
         from .effects import _video_info
-        return max(0.0, _video_info(Path(s.source))["dur"] - s.start - s.seconds)
+        left = max(0.0, _video_info(Path(s.source))["dur"] - s.start - s.seconds * s.speed)
+        return left / s.speed if scaled else left
+
+    def speed(self, shot: int, factor: float, *, reverse: bool = False, performance: bool = False,
+              to: float | None = None, sound: str = "muted") -> Timeline:
+        """Play shot `shot` (1-based) at `factor` times its speed, keeping its length in the film: 2 shows twice as
+        much of the clip, 0.5 half as much, slowed (0.1.5). `reverse=True` plays it backwards. `to`: a ramp, the
+        speed easing in a straight line from `factor` at the first frame to `to` at the last. `sound`: "muted" (the
+        default, with a note) or "pitch kept", the clip's own sound stretched to match with its pitch unchanged (not
+        for ramps or reverse). A shot marked as a voice is a performance, and is not changed unless
+        `performance=True` says so. Not yet: timing the change to the music."""
+        if sound not in ("muted", "pitch kept"):
+            raise ValueError(f'sound is "muted" or "pitch kept", not {sound!r}')
+        if to is not None and not 0.1 <= float(to) <= 8:
+            raise ValueError(f"to (the ramp's last speed) must be from 0.1 to 8, not {to!r}")
+        if sound == "pitch kept" and (reverse or to is not None):
+            raise ValueError('sound="pitch kept" is for a steady speed forwards; mute the sound for a ramp or reverse')
+        from ._holds import _shot
+        s = _shot(self, shot)
+        factor = float(factor)
+        if not 0.1 <= factor <= 8:
+            raise ValueError(f"speed must be from 0.1 to 8, not {factor:g}")
+        if s.still or s.freeze:
+            raise ValueError(f"shot {shot} is a still picture: it has no speed")
+        if s.voice and not performance:
+            raise ValueError(f"shot {shot} is someone's performance (a voice): changing its speed changes what "
+                             f"they did; pass performance=True if that is meant")
+        from .effects import _video_info
+        have = _video_info(Path(s.source))["dur"] - s.start
+        mean = (factor + float(to)) / 2 if to is not None else factor        # a straight ramp uses its mean speed
+        if s.seconds * mean > have + 1e-3:
+            raise ValueError(f"shot {shot} at {mean:g}x needs {s.seconds * mean:.2f} s of clip from "
+                             f"{s.start:.2f} s, and the clip has {max(0.0, have):.2f} s there: start it earlier, "
+                             f"shorten the shot or lower the speed")
+        s.speed, s.reverse = factor, bool(reverse)
+        s.speed_to = float(to) if to is not None else 0.0
+        s.keep_pitch = sound == "pitch kept"
+        return self
+
+    def cue(self, name: str, *, on: str, frames: int = 0, kind: str = "cue") -> Timeline:
+        """A cue anchored to something in the film (0.1.5): `on` is "shot N", "shot N end", "bar N", "beat N",
+        "word W" (in the captions) or "t SECONDS"; `frames` moves it earlier (negative) or later. Its time is worked
+        out when asked, so it follows the edit. kind="chapter" marks a chapter. See `cue_sheet`."""
+        from . import _cues
+        if not isinstance(name, str) or not 0 < len(name) <= 200:
+            raise ValueError("a cue's name is text of 1 to 200 characters")
+        if kind not in _cues.KINDS:
+            raise ValueError(f"kind is one of {', '.join(_cues.KINDS)}, not {kind!r}")
+        if isinstance(frames, bool) or not isinstance(frames, int) or abs(frames) > 10000:
+            raise ValueError("frames is a whole number from -10000 to 10000")
+        self.calls.append({"name": name, "on": _cues.check_anchor(on), "frames": frames, "kind": kind})
+        return self
+
+    def cue_sheet(self, kind: str = "show"):
+        """The prompt book: each cue numbered in order with its time now and its standby a second before, and a cue
+        whose anchor has gone from the cut said so (kind="show"); or the music cue sheet (kind="music"): each song's
+        in, out, length and licence (0.1.5)."""
+        from . import _cues
+        if kind not in ("show", "music"):
+            raise ValueError(f"kind is show or music, not {kind!r}")
+        return _cues.sheet(self, kind)
+
+    def propose_transitions(self):
+        """A transition proposed for each cut with a reason; nothing changes until `accept_transitions` (0.1.5)."""
+        from . import _proposals
+        return _proposals.propose_transitions(self)
+
+    def accept_transitions(self, proposals, cuts=None, *, seconds: float = 0.6) -> Timeline:
+        """Apply proposed transitions: all of them, or only those at `cuts` (0.1.5)."""
+        from . import _proposals
+        return _proposals.accept_transitions(self, proposals, cuts, seconds=seconds)
+
+    def rhymes(self, shot: int, n: int = 5):
+        """Shots that could match-cut with shot `shot`: sharing a colour mass or a layout of edges (0.1.5)."""
+        from . import _proposals
+        return _proposals.rhymes(self, shot, n)
+
+    def pada(self) -> Timeline:
+        """Music between the spoken parts, treated as each (0.1.5): the song drops to silence under every voice shot
+        and plays at full level between them, instead of ducking under the speech. Needs a song and voice shots."""
+        if self.music is None:
+            raise ValueError("pada needs a song: call song() first")
+        voiced = [i for i, s in enumerate(self.shots) if s.voice]
+        if not voiced:
+            raise ValueError("pada needs voice shots (add(..., voice=True)): the song plays between them")
+        starts = [0.0] + self.cuts()
+        for i in voiced:
+            self.cut_sound(at=starts[i], seconds=min(self.shots[i].seconds, self.duration - starts[i]),
+                           tracks=["music"])
+        return self
+
+    def look_state(self, cube, shots, *, fade: float = 0.0) -> Timeline:
+        """Light as a state (0.1.5): one look (a .cube) over a run of shots, `shots` = (first, last), 1-based, as a
+        lighting state holds across a scene. Each shot in the run takes it as its own LUT. `fade` (seconds, a
+        lighting cue's count): the first shot of the run fades into it from the look the shot before it had (or
+        from no look), as a light cue goes in over a count instead of snapping."""
+        from . import grade
+        first, last = shots
+        if not (isinstance(first, int) and isinstance(last, int) and 1 <= first <= last <= len(self.shots)):
+            raise ValueError(f"shots is (first, last), from 1 to {len(self.shots)}, not {shots!r}")
+        fade = float(fade)
+        if not 0 <= fade <= self.shots[first - 1].seconds:
+            raise ValueError(f"fade is from 0 to shot {first}'s {self.shots[first - 1].seconds:.2f} s, not {fade:g}")
+        grade.shot_lut(cube)                                    # checked now, not at render time
+        prev = self.shots[first - 2].lut if first > 1 else None
+        for s in self.shots[first - 1:last]:
+            s.lut = str(Path(cube).expanduser().resolve())
+            s.lut_from, s.lut_fade = None, 0.0
+        if fade > 0:
+            s0 = self.shots[first - 1]
+            s0.lut_from, s0.lut_fade = prev, round(fade, 4)
+            self._note(f"shot {first} fades into {Path(cube).name} over {fade:g} s"
+                       + (f" from {Path(prev).name}" if prev else " from no look"))
+        return self
+
+    def postlap(self, shot: int | None = None, seconds: float = 0.5):
+        """L cuts (0.1.5): with no shot, proposals of which clips' sound can run on under the next shot, and why;
+        nothing changes. With a shot, its sound trails by `seconds`. See `prelap` for J cuts."""
+        from . import _soundlead
+        return _soundlead.postlap(self, shot, seconds)
+
+    def drone(self, before: int, seconds: float = 4.0, *, hz: float = 55.0, rise: float = 7.0,
+              gain_db: float = -12.0, cut: bool = True) -> Timeline:
+        """The rising drone (0.1.5): a low drone climbs in pitch and level over the `seconds` before shot `before`
+        and stops dead on its first frame (`cut=False` lets it ring on). Made here, no model, no licence."""
+        from . import _soundlead
+        return _soundlead.drone(self, before, seconds, hz=hz, rise=rise, gain_db=gain_db, cut=cut)
+
+    def solo(self, keep: str, at: float, seconds: float, *, by_db: float = -18.0) -> Timeline:
+        """Duck all but one (0.1.5): every sound track but `keep` drops by `by_db` dB from `at` for `seconds`, so
+        one voice or sound stands alone. Not the tracks' `solo=` switch, which silences the rest for the whole cut."""
+        from . import _soundlead
+        return _soundlead.solo(self, keep, at, seconds, by_db=by_db)
+
+    def drop_bar(self, bar: int, *, crossfade: float = 0.03) -> Timeline:
+        """Cut the music to the picture (0.1.5): bar `bar` of the main song (1 = its first) is left out, the song
+        rejoining at the next bar line with a short crossfade, so it arrives one bar sooner. `repeat_bar` does the
+        opposite. Both are further songs of the same file, so the cut saves and shows them as such."""
+        return self._splice_bar(bar, +1, crossfade)
+
+    def repeat_bar(self, bar: int, *, crossfade: float = 0.03) -> Timeline:
+        """Play bar `bar` of the main song twice, extending its phrase by one bar to fit the picture (0.1.5)."""
+        return self._splice_bar(bar, -1, crossfade)
+
+    def _splice_bar(self, bar: int, way: int, crossfade: float) -> Timeline:
+        from . import sound
+        if self.music is None:
+            raise ValueError("cutting the music needs a song: call song() first")
+        if self.songs:
+            raise ValueError("drop_bar and repeat_bar work on a single song; this cut already has further songs")
+        bars = [b for b in sound.analyze(self.music.source).bars if b >= self.music.start]
+        if not isinstance(bar, int) or not 1 <= bar < len(bars):
+            raise ValueError(f"bar is from 1 to {len(bars) - 1} (bars of the song from where it starts), not {bar!r}")
+        a, b = float(bars[bar - 1]), float(bars[bar])
+        at_cut = (a if way > 0 else b) - self.music.start      # where in the cut the jump happens
+        if at_cut >= self.duration:
+            raise ValueError(f"bar {bar} comes after the cut ends")
+        start = b if way > 0 else a                              # where in the file it carries on
+        self.song(self.music.source, start=round(start, 4), at=round(at_cut, 4), crossfade=crossfade,
+                  gain_db=self.music.gain_db, match=False)
+        self._note(f"{'left out' if way > 0 else 'repeated'} bar {bar} of the song ({a:.2f}-{b:.2f} s in the file)")
+        return self
+
+    def drop_out(self, before: int, seconds: float = 1.0, *, to: str = "silence") -> Timeline:
+        """A named sound move (0.1.5): everything drops out for `seconds` before shot `before` (1-based) and comes back
+        on its first frame, so the shot lands in a held breath. `to="room tone"` keeps the clips' own sound, low."""
+        if not isinstance(before, int) or not 2 <= before <= len(self.shots):
+            raise ValueError(f"before is a shot from 2 to {len(self.shots)}, not {before!r}")
+        at = sum(s.seconds for s in self.shots[: before - 1])
+        seconds = min(float(seconds), at)
+        return self.cut_sound(at=round(at - seconds, 4), seconds=round(seconds, 4), to=to)
+
+    def kuleshov(self, shot: int, neighbours, *, first: bool = False) -> dict:
+        """The same shot beside different neighbours, to compare: a copy of the cut for each neighbour, with shot
+        `shot` right after it (or right before, `first=True`) (0.1.5)."""
+        from . import _proposals
+        return _proposals.kuleshov(self, shot, neighbours, first=first)
+
+    def colour_story(self):
+        """Each shot's colour as a strip, and the shot that breaks the film's palette named (0.1.5)."""
+        from . import _proposals
+        return _proposals.colour_story(self)
+
+    def notes_import(self, csv_path):
+        """A client's notes (time, note, who) read in, each open until addressed or declined (0.1.5)."""
+        from . import _pipeline
+        return _pipeline.notes_import(self, csv_path)
+
+    def address(self, n: int, how: str):
+        """Mark client note `n` addressed, saying how (0.1.5)."""
+        from . import _pipeline
+        return _pipeline.address(self, n, how)
+
+    def decline(self, n: int, why: str):
+        """Mark client note `n` declined, with the reason (0.1.5)."""
+        from . import _pipeline
+        return _pipeline.decline(self, n, why)
+
+    def notes_table(self):
+        """The client's notes: open, addressed and declined (0.1.5)."""
+        from . import _pipeline
+        return _pipeline.notes_table(self)
+
+    def konte(self):
+        """The cut as a konte: one row per cut with its file, start, seconds+koma, sound and hold (0.1.5)."""
+        from . import _pipeline
+        return _pipeline.konte(self)
+
+    @classmethod
+    def from_konte(cls, csv_path, size=(1920, 1080), fps: float = 24.0) -> Timeline:
+        """A timeline built from a konte sheet a person or an agent wrote (0.1.5)."""
+        from . import _pipeline
+        return _pipeline.from_konte(csv_path, size, fps)
+
+    def book(self, shot: int, levels, *, shift=(60, 0), on: int = 1) -> Timeline:
+        """A parallax move over a still, like a pop-up book (0.1.5): `levels` are [(png, depth), ...], cut from one
+        picture with `nl.masks.apply(...).save(...)` (the farthest usually the whole photo), depth 1 nearest. Each
+        level becomes a layer over shot `shot`, moving `shift` pixels (as seen at depth 1), nearer levels further;
+        `on` > 1 moves on twos or threes. All levels are added or none. The layers do not follow a later edit that
+        moves the shot: build the book last. Where a cut-out slides over the photo it was cut from, a second copy
+        of it shows behind; a note says how far."""
+        from PIL import Image
+
+        from . import _layers, masks
+        from ._holds import _shot
+        s = _shot(self, shot)
+        paths = [Path(p).expanduser() for p, _ in levels]
+        if len(self.layers) + len(paths) > _layers.MAX_LAYERS:
+            raise ValueError(f"the book needs {len(paths)} layers and the cut has room for "
+                             f"{_layers.MAX_LAYERS - len(self.layers)} (at most {_layers.MAX_LAYERS})")
+        pics = []
+        for p in paths:
+            with Image.open(p) as im:
+                pics.append(im.copy())
+        plan = masks.multiplane([(im, d) for im, (_, d) in zip(pics, levels)], self.size, shift)
+        at = sum(x.seconds for x in self.shots[: shot - 1])
+        for e in plan:
+            self.layer(str(paths[e["layer"]]), at=at, seconds=s.seconds, x=([0, s.seconds], list(e["x"])),
+                       y=([0, s.seconds], list(e["y"])), scale=e["scale"], steps=on, ease="in out",
+                       name=f"book {e['depth']:g}")
+        ghost = max((e["uncovers"] for e in plan), default=0)
+        if ghost > 4:
+            self._note(f"the book over shot {shot}: a cut-out slides {ghost:.0f} px over the picture behind it; where "
+                       f"that is the photo it was cut from, a second copy shows (fill the hole behind it to hide it)")
+        return self
+
+    def integrity(self, transcripts):
+        """For each performer, what the cut did to their performance: lines cut inside, pauses shortened, takes
+        joined mid-line, lines left out (0.1.5). `transcripts` maps each voice clip to its transcript."""
+        from . import _performance
+        return _performance.integrity(self, transcripts)
+
+    def renditions(self) -> list[tuple[int, int, str]]:
+        """Pairs of shots (1-based) that repeat a performance on purpose, with why; the review does not flag them
+        as repeats or jump cuts (0.1.5)."""
+        from . import _performance
+        return _performance.renditions(self)
+
+    def title_spot(self, seconds: float = 3.0, *, words: str | None = None, **options):
+        """Where a title of `seconds` should go, with restraint (0.1.5): on a held note, off the film's peak, in the
+        frame's emptiest third. Returns {"at", "position", "shot", "why"} and places nothing; given `words`, places
+        the title there (options go to text.card) and returns the timeline."""
+        from . import _titles
+        s = _titles.spot(self, seconds)
+        if words is None:
+            return s
+        options.setdefault("position", s["position"])
+        return self.title(words, at=s["at"], seconds=seconds, **options)
+
+    def freeze(self, shot: int, at: float, seconds: float = 2.0) -> Timeline:
+        """Hold the frame `at` seconds into shot `shot` (1-based) for `seconds`, then let the shot run on: the shot
+        is split and a held frame put between its halves, so the film grows by `seconds` (0.1.5). The critic
+        leaves the held frame alone."""
+        from ._holds import _shot
+        s = _shot(self, shot)
+        i = shot - 1
+        if s.still or s.freeze:
+            raise ValueError(f"shot {shot} is already a still picture")
+        if not 0 < at < s.seconds:
+            raise ValueError(f"at must be inside shot {shot}, from 0 to {s.seconds:g} s, not {at:g}")
+        if not 0 < seconds <= 60:
+            raise ValueError(f"seconds must be from 0 to 60, not {seconds:g}")
+        src = s.start + at * s.speed
+        first = replace(s, seconds=round(at, 4), id="")
+        held = replace(s, start=round(src, 4), seconds=float(seconds), freeze=True, sound=False, id="",
+                       hold=f"a frame held {seconds:g} s (tl.freeze)", lead=0.0, tail=0.0)
+        rest = replace(s, start=round(src, 4) if not s.reverse else s.start, seconds=round(s.seconds - at, 4), id="",
+                       lead=0.0)
+        first.id = s.id                              # the first part keeps the shot's identity; the others are new
+        self.shots[i:i + 1] = [first, held, rest]
+        return self
 
     def repeats(self, threshold: float = 0.035) -> list[tuple[int, int]]:
         """Pairs of shots (1-based) that show the same picture: the same file over overlapping time, or two
@@ -1380,13 +1761,222 @@ class Timeline(Result):
             self.sound_effects.pop(track, None)
         return self
 
-    def stems_plan(self, folder, *, bits: int = 24, suffix: str = ".wav", overwrite: bool = False):
+    def stems_plan(self, folder, *, bits: int = 24, suffix: str = ".wav", overwrite: bool = False, mne: bool = False):
         """A plan to write the last render's sound as stems: `music`, `dialogue` (clips marked voice=True) and
-        `clips` (the other clips' own sound), at the film's loudness gain and in its layout (0.1.3)."""
+        `clips` (the other clips' own sound), at the film's loudness gain and in its layout (0.1.3); `mne=True` adds
+        music and effects, everything but dialogue, in one file (0.1.5)."""
         mixed = getattr(self, "mixed", None)
         if mixed is None:
             raise ValueError("render the cut first (tl.plan(...).apply()): stems are the parts of a finished mix")
-        return mixed.stems_plan(folder, bits=bits, suffix=suffix, overwrite=overwrite)
+        return mixed.stems_plan(folder, bits=bits, suffix=suffix, overwrite=overwrite, mne=mne)
+
+    def deliver(self, folder, *, name: str = "film", suffix: str = ".mp4", overwrite: bool = False,
+                leader: bool = False, bars: float = 10.0, tone_db: float = -18.0, slate: dict | None = None,
+                slate_s: float = 5.0, black: float = 2.0) -> Plan:
+        """One plan for a delivery (0.1.5): the film, its textless version (`textless()`), and a QC sheet,
+        `qc.json`, the review of the finished film with the basis of each issue, so whoever receives it sees what
+        was checked. `leader=True` also writes `{name}-leader{suffix}`: colour bars with a 1 kHz line-up tone at
+        `tone_db` dBFS, a slate (`slate`, a dict of fields such as title, version, duration), black, the film and
+        black again, joined by a stream copy so the film is still encoded once; the tone's level is measured in
+        that file and recorded in the QC sheet. Every value is a setting: no broadcaster's spec is claimed."""
+        import json as _json
+
+        from . import _leader, config
+        from .plan import Step
+        folder = Path(folder).expanduser()
+        film, bare, qc = folder / f"{name}{suffix}", folder / f"{name}-textless{suffix}", folder / "qc.json"
+        main = self.plan(film, overwrite=overwrite)
+        clean = self.textless().plan(bare, overwrite=overwrite)
+        extra: list = []
+        found: dict = {}
+        if leader:
+            from .theme import theme as _scoped_theme
+            fields = {"title": name, "duration": f"{self.duration:.2f} s", **(slate or {})}
+            head = _leader.leader_cut(self, bars=bars, tone_db=tone_db, slate=fields, slate_s=slate_s, black=0.0)
+            tail = _leader.leader_cut(self, bars=0.0, tone_db=tone_db, slate=None, slate_s=0.0, black=max(black, 0.04))
+            pre = _leader.leader_cut(head, bars=0.0, tone_db=tone_db, slate=None, slate_s=0.0, black=black) \
+                if black else None
+            parts = [folder / f".{name}-lead{suffix}", *([folder / f".{name}-black{suffix}"] if pre else []),
+                     film, folder / f".{name}-tail{suffix}"]
+            led = folder / f"{name}-leader{suffix}"
+
+            def render_leader() -> None:
+                with _scoped_theme(loudness=None):         # the tone as asked, not brought to the film's loudness
+                    head.plan(parts[0], overwrite=True).apply()
+                    if pre:
+                        pre.plan(parts[1], overwrite=True).apply()
+                    tail.plan(parts[-1], overwrite=True).apply()
+                try:
+                    _leader.join(parts, led)
+                finally:
+                    for p in parts:
+                        if p != film:
+                            p.unlink(missing_ok=True)
+                found["tone_dbfs"] = _leader.tone_level(led, bars) if bars else None
+
+            extra.append(Step(f"render the leader (bars {bars:g} s, slate {slate_s:g} s, black {black:g} s) and join "
+                              f"it to the film by a stream copy", [str(led)], run=render_leader))
+
+        def sheet() -> None:
+            r = self.check(film)
+            d = {"film": film.name, "textless": bare.name, "ok": r.ok, "loudness": r.loudness,
+                 "issues": r.by_basis.to_dict(orient="records"),
+                 **({"leader": {"file": f"{name}-leader{suffix}", "bars_s": bars, "tone_asked_dbfs": tone_db,
+                                "tone_measured_dbfs": found.get("tone_dbfs"), "slate_s": slate_s, "black_s": black}}
+                    if leader else {})}
+            config.write_text_atomic(qc, _json.dumps(d, indent=1, default=str))
+
+        return Plan(f"deliver {name} to {folder.name}", overwrite=overwrite,
+                    steps=[*main.steps, *clean.steps, *extra, Step("write the QC sheet", [str(qc)], run=sheet)],
+                    notes=[*main.notes, *[n for n in clean.notes if n not in main.notes]],
+                    refusals=[*main.refusals, *clean.refusals])
+
+    def acts(self, boundaries, *, names=None, interval_after: int | None = None, interval_text: str = "Interval",
+             interval_seconds: float = 6.0, bows=None) -> Timeline:
+        """Acts, an interval and a curtain call on the cut (0.1.5): a chapter cue at each act's start (so the file
+        carries them as chapters), the interval as a title card after act `interval_after`, and a card for each
+        name in `bows` at the end. `boundaries`: the seconds each later act starts. See `nl.showreport.acts`."""
+        from . import showreport
+        d = showreport.acts(boundaries, names=names, duration=self.duration, interval_after=interval_after,
+                            interval_text=interval_text, interval_seconds=interval_seconds, bows=bows)
+        for c in d["chapters"]:
+            self.cue(**c)
+        iv = d["interval"]
+        if iv:
+            self.title(iv["text"], at=iv["at_s"], seconds=min(iv["seconds"], self.duration - iv["at_s"]))
+        bows = d["bows"]
+        if bows:                       # the curtain call over the film's last seconds, a card for each name in turn
+            each = min(2.0, self.duration / (len(bows) + 1))
+            start = self.duration - each * len(bows)
+            for k, b in enumerate(bows):
+                self.title(b["text"], at=round(start + k * each, 3), seconds=round(each, 3))
+        return self
+
+    def act_rhythm(self, boundaries=None):
+        """Rhythm act by act (0.1.5): shots, mean and median length, cuts a minute, and each act's median against
+        the film's, as a table. `boundaries` defaults to where the chapter cues fall."""
+        import pandas as pd
+
+        from . import _actrhythm, _cues
+        if boundaries is None:
+            boundaries = [t for t, _ in _cues.chapters(self) if t > 0.05]
+        return pd.DataFrame(_actrhythm.act_rhythm([s.seconds for s in self.shots], list(boundaries)))
+
+    def show_report(self, review=None, *, called=None, tolerance: float = 0.1):
+        """The review as a stage manager's show report against the cue sheet (0.1.5): each cue went, held, late or
+        missed. `review` is `tl.check(film)` of the rendered cut; `called`, the times cues were really called at a
+        live showing. See `nl.showreport.report`."""
+        from . import showreport
+        if review is None:
+            raise ValueError("render the cut and pass tl.check(film) as review: the report reads the finished film")
+        return showreport.report(review, self.cue_sheet(), called=called, tolerance=tolerance)
+
+    def grade_arc(self, arc="rise", *, warmth: float = 0.3) -> Timeline:
+        """A grade that travels with the story (0.1.5): each shot gets a small warmth shift along `arc` ("rise",
+        "fall", "peak", "valley", or levels from 0 to 1), cool at 0 and warm at 1, as its own LUT run before the
+        cut's grade. Shots with a LUT of their own keep it, with a note. See `_arc.grade_arc`."""
+        from . import _arc, cache, config, grade
+        rows = _arc.grade_arc(arc, len(self.shots), warmth=warmth)
+        kept = []
+        for i, (s, r) in enumerate(zip(self.shots, rows, strict=True), 1):
+            if s.lut:
+                kept.append(i)
+                continue
+            w = float(r["warmth"])
+            table = grade._identity(17)
+            table = np.clip(table * np.array([1 + 0.25 * w, 1.0, 1 - 0.25 * w], np.float32), 0, 1)
+            path = cache.root() / "made-looks" / f"warmth{w:+.3f}.cube"
+            if not path.exists():
+                path.parent.mkdir(parents=True, exist_ok=True)
+                config.write_text_atomic(path, grade.cube_text(table, f"warmth {w:+.3f}"))
+            s.lut = str(path)
+        if kept:
+            self._note(f"grade arc: shots {', '.join(map(str, kept))} keep their own LUT")
+        return self
+
+    def intensity_report(self, mix=None) -> dict:
+        """The cut's intensity, second by second (0.1.5): cutting rate, and colour from each shot's middle frame,
+        with loudness and sound when `mix` (the rendered film or its sound) is given; the combined curve, its peak
+        and the flattest stretch. See `_intensity.intensity_curve`."""
+        from . import _intensity
+        from ._proposals import _frame
+        colours = [_frame(s).reshape(-1, 3).mean(axis=0).tolist() for s in self.shots]
+        if isinstance(mix, (str, Path)):
+            from . import _probe
+            if not Path(mix).expanduser().is_file():
+                raise FileNotFoundError(f"{mix}: no such file; render the cut first and pass the film or its sound")
+            if not _probe.av_fields(Path(mix).expanduser()).get("acodec"):
+                mix = None                       # a film with no sound: sound is left out of the curve
+        return _intensity.intensity_curve([s.seconds for s in self.shots], mix=mix, colours=colours)
+
+    def gallery_walk(self, photos, *, seconds: float = 4.0, wall=(34, 31, 28), spotlight: bool = True) -> Timeline:
+        """A gallery walk (0.1.5): the photographs hung in a row on a wall, each in a mount and frame, and the view
+        sliding along it, resting on each picture for most of its `seconds` and easing to the next. The photos are
+        shown whole, as objects, never zoomed or cropped. `spotlight` darkens the wall towards the frame's edges.
+        Appended to the cut as one shot with layers."""
+        from PIL import Image, ImageOps
+
+        from . import _decode, cache, config
+        photos = [str(Path(p).expanduser()) for p in photos]
+        if not 1 <= len(photos) <= 20:
+            raise ValueError(f"a gallery walk hangs 1 to 20 photographs, not {len(photos)}: split a longer set")
+        if not 1.5 <= float(seconds) <= 30:
+            raise ValueError(f"seconds (each picture's time) is from 1.5 to 30, not {seconds!r}")
+        W, H = self.size
+        ph, mount, frame_px, gap = int(H * 0.56), max(4, H // 40), max(3, H // 90), int(H * 0.35)
+        hung, centres, x = [], [], gap
+        for src in photos:
+            with Image.open(_decode.as_png(src)) as im:
+                pic = ImageOps.exif_transpose(im).convert("RGB")
+            pw = max(1, round(pic.width * ph / pic.height))
+            pic = pic.resize((pw, ph), Image.Resampling.LANCZOS)
+            framed = ImageOps.expand(ImageOps.expand(pic, mount, fill=(236, 232, 224)), frame_px, fill=(18, 16, 14))
+            hung.append((framed, x))
+            centres.append(x + framed.width / 2)
+            x += framed.width + gap
+        wall_img = Image.new("RGB", (x, H), tuple(wall))
+        for framed, left in hung:
+            wall_img.paste(framed, (left, (H - framed.height) // 2))
+        key = hashlib.sha256(json.dumps([photos, [os.path.getmtime(p) for p in photos], seconds, list(wall),
+                                         [W, H]]).encode()).hexdigest()[:16]
+        folder = cache.root() / "made-pictures"
+        folder.mkdir(parents=True, exist_ok=True)
+        wall_png, base_png, light_png = (folder / f"{n}-{key}.png" for n in ("wall", "base", "light"))
+        for path, img in ((wall_png, wall_img), (base_png, Image.new("RGB", (W, H), tuple(wall)))):
+            tmp = config.new_temp(folder, path.stem + "-", ".png")
+            img.save(tmp)
+            tmp.replace(path)
+        T = float(seconds)
+        total = T * len(photos)
+        at = self.duration
+        self.add(str(base_png), seconds=total)
+        share = x / W
+        pos = [0.5 - (c - x / 2) / W for c in centres]
+        times, xs = [], []
+        for k, p in enumerate(pos):
+            times += [k * T, k * T + 0.7 * T]
+            xs += [p, p]
+        times, xs = times[:-1] + [total], xs[:-1] + [pos[-1]]
+        self.layer(str(wall_png), at=at, seconds=total, x=(times, xs), scale=share, ease="in out", name="gallery wall")
+        if spotlight:
+            yy, xx = np.mgrid[0:H, 0:W]
+            r = np.hypot((xx - W / 2) / (W / 2), (yy - H / 2) / (H / 2))
+            alpha = (np.clip((r - 0.55) / 0.6, 0, 1) * 200).astype(np.uint8)
+            light = np.zeros((H, W, 4), np.uint8)
+            light[..., 3] = alpha
+            tmp = config.new_temp(folder, "light-", ".png")
+            Image.fromarray(light, "RGBA").save(tmp)
+            tmp.replace(light_png)
+            self.layer(str(light_png), at=at, seconds=total, name="spotlight")
+        self._note(f"a gallery walk past {len(photos)} photographs, {T:g} s each, shown whole")
+        return self
+
+    def textless(self) -> Timeline:
+        """The same cut with no titles and no captions: the textless version a distributor asks for beside the
+        film, to put their own text on (0.1.5). Layers stay: they are picture."""
+        out = self.copy()
+        out.titles, out.captions = [], []
+        return out
 
     def check(self, path):
         """critique.review of a rendered cut, told where the real cuts are: a "flash" found inside one
@@ -1419,7 +2009,12 @@ class Timeline(Result):
                 "volume": {k: [list(v[0]), list(v[1])] for k, v in self.levels.items()},
                 "narration": [asdict(v) for v in self.voices], "captions": [list(c) for c in self.captions],
                 "room": self.ambience,
-                "grade": self.grading.to_dict() if self.grading is not None else None, "letterbox": self.bars}
+                "grade": self.grading.to_dict() if self.grading is not None else None, "letterbox": self.bars,
+                **({"cues": [dict(c) for c in self.calls]} if self.calls else {}),
+                **({"client_notes": [dict(r) for r in self.client_notes]} if self.client_notes else {}),
+                **({"consent": self.consent.people} if self.consent is not None else {}),
+                **({"vow": {"rules": list(self.vow.rules), "reasons": dict(self.vow_reasons)}}
+                   if self.vow is not None else {})}
 
     @staticmethod
     def _check_still(src: Path) -> None:
@@ -1571,8 +2166,8 @@ class Timeline(Result):
 
     @classmethod
     def from_otio(cls, path, *, size=None, fps: float | None = None, from_agent: bool = False) -> Timeline:
-        """Read a cut from OpenTimelineIO (.otio), as DaVinci Resolve, Premiere and Avid write it, or niveuler's own
-        `to_otio` (0.1.4). V1's clips become the shots, its dissolves the cut's dissolves, the first audio track's
+        """Read a cut from OpenTimelineIO (.otio), the format editors such as DaVinci Resolve export, or niveuler's own
+        `to_otio` (0.1.4; tested on files niveuler writes and on the OTIO format itself, not on an editor's export). V1's clips become the shots, its dissolves the cut's dissolves, the first audio track's
         one clip the song, and niveuler's own title tracks its titles. A sound clip in sync with a shot is that
         shot's own sound, and where it starts before or runs past the picture becomes a J or L cut. niveuler's own
         markers bring their sound effects and narration back at the markers' times. A cut that comes back unchanged
@@ -1588,11 +2183,12 @@ class Timeline(Result):
         return _otio.read(cls, path, size=size, fps=fps, from_agent=from_agent)
 
     def to_otio(self, path, *, name: str = "niveuler cut", overwrite: bool = False, handles: int = 0) -> Path:
-        """Write the cut as an OpenTimelineIO file (.otio) for DaVinci Resolve and other editors (see _otio).
+        """Write the cut as an OpenTimelineIO file (.otio), a format editors such as DaVinci Resolve read (see _otio;
+        tested by writing and reading it back, not by importing it into an editor).
         Same rules as save(): never among originals; replaces an earlier .otio, other files only with overwrite.
         Shots, layers, titles, songs and the shots' own sound with their J and L cuts are carried; sound effects
         and narration are timeline markers. OTIO carries no colour: a grade on the cut is written beside it as a
-        .cube of the same name (load it on the timeline's node in Resolve), and shots' own LUTs are listed in the
+        .cube of the same name (for a colour node in an editor that loads .cube LUTs), and shots' own LUTs are listed in the
         notes. `handles` (frames) goes into each clip's metadata, leaving the cut's timing alone (see _otio)."""
         from . import _otio
         return _otio.to_otio(self, path, name=name, overwrite=overwrite, handles=handles)
@@ -1608,6 +2204,8 @@ class Timeline(Result):
         Opus), .gif or .webp (moving pictures, no sound), or a sound file (.wav, .mp3, .m4a ...) for the sound alone.
         `draft=True` renders small (640 pixels on the long side) and fast, without the checks, to see a cut before
         the full render (0.1.3)."""
+        if self.consent is not None:                # refused while a file marked "no" is in the cut (0.1.5)
+            self.consent.require(self)
         from ._render import plan
         return plan(self, output, overwrite=overwrite, draft=draft)
 

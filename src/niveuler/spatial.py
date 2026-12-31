@@ -60,7 +60,7 @@ def ambisonics(x, layout=None) -> np.ndarray:
         x = x[:, None]
     lay = layouts.get(layout) if layout is not None else layouts.detect(x)
     if lay.n != x.shape[1]:
-        raise ValueError(f"{lay.name} has {lay.n} channels, the audio has {x.shape[1]}"
+        raise ValueError(f"{lay.name} has {lay.n} channels, the audio has {x.shape[1]}: convert one to match"
                          + (f"; read the file with nl.audio.read(path, layout={lay.name!r}), since read() folds to "
                             f"stereo unless asked" if x.shape[1] == 2 and lay.n > 2 else ""))
     out = np.zeros((len(x), 4), np.float32)
@@ -74,7 +74,7 @@ def decode(amb, layout="quad") -> np.ndarray:
     """First-order AmbiX back to speakers (a basic projection decoder), to listen to or check an encode."""
     a = np.asarray(amb, np.float32)
     if a.ndim != 2 or a.shape[1] != 4:
-        raise ValueError("AmbiX audio has four channels: W, Y, Z, X")
+        raise ValueError("AmbiX audio has four channels: W, Y, Z, X: pass a four-channel file")
     lay = layouts.get(layout)
     out = np.zeros((len(a), lay.n), np.float32)
     if lay.name == "mono":
@@ -95,7 +95,7 @@ def write_ambix_plan(amb, path, *, sr: int = audio.SR, overwrite: bool = False) 
         raise ValueError("AmbiX audio has four channels: W, Y, Z, X (nl.spatial.ambisonics makes them)")
     out = Path(path).expanduser().resolve()
     if out.suffix.lower() != ".wav":
-        raise ValueError(f"AmbiX is written as .wav, not {out.suffix or 'a name without an extension'}")
+        raise ValueError(f"AmbiX is written as .wav, not {out.suffix or 'a name without an extension'}: name it .wav")
 
     def run():
         from .config import temp_beside
@@ -156,7 +156,7 @@ class HRIRs:
 
     def __init__(self, angles: list[float], irs: list[np.ndarray], sr: int, source: str):
         if not angles:
-            raise ValueError("no head responses were found")
+            raise ValueError("no head responses were found: check the folder or the .sofa file")
         self.angles, self.irs, self.sr, self.source = angles, irs, sr, source
 
     def nearest(self, angle: float) -> np.ndarray:
@@ -183,7 +183,7 @@ def hrirs(path, *, sr: int = audio.SR, left_positive: bool = False) -> HRIRs:
       files at 0 elevation, or with none, are used. Angles count as niveuler's (negative to the left) unless
       `left_positive=True`, as many measured sets count them.
     - a .sofa file (the AES69 standard most HRIR collections use, SimpleFreeFieldHRIR), read with h5py if it is
-      installed (`pip install h5py`): the measurements nearest the ear's height, SOFA's angles (left positive)
+      installed (`pip install "niveuler[sofa]"`): the measurements nearest the ear's height, SOFA's angles (left positive)
       turned into niveuler's.
 
     Responses are resampled to `sr` when they were measured at another rate."""
@@ -214,8 +214,8 @@ def hrirs(path, *, sr: int = audio.SR, left_positive: bool = False) -> HRIRs:
         try:
             import h5py
         except ImportError:
-            raise ImportError("reading a .sofa file needs h5py (pip install h5py); or export the responses as a "
-                              "folder of WAV files named by angle") from None
+            raise ImportError("reading a .sofa file needs h5py (pip install 'niveuler[sofa]'); or export the responses "
+                              "as a folder of WAV files named by angle") from None
         with h5py.File(src, "r") as h:
             d = h.get("Data.IR")
             if not isinstance(d, h5py.Dataset) or d.ndim != 3 or d.shape[1] != 2:
@@ -225,7 +225,7 @@ def hrirs(path, *, sr: int = audio.SR, left_positive: bool = False) -> HRIRs:
                                  f"not read")         # shape is checked before reading (security review of 0.1.3)
             rate = int(np.asarray(h["Data.SamplingRate"]).ravel()[0])
             if not 8_000 <= rate <= 384_000:
-                raise ValueError(f"{src.name} gives a sampling rate of {rate} Hz, outside 8 to 384 kHz")
+                raise ValueError(f"{src.name} gives a sampling rate of {rate} Hz, outside 8 to 384 kHz: use another set of head responses")
             ir = np.asarray(d[:, :, : rate], np.float32)                 # at most a second per response
             pos = np.asarray(h["SourcePosition"], np.float64)            # azimuth, elevation, distance
         if pos.ndim != 2 or pos.shape[0] != ir.shape[0] or pos.shape[1] < 2:
@@ -236,7 +236,7 @@ def hrirs(path, *, sr: int = audio.SR, left_positive: bool = False) -> HRIRs:
             angles.append(layouts.direction(-float(pos[k, 0])))      # SOFA counts left as positive
             irs.append(_resample(ir[k].T, rate, sr))
         return HRIRs(angles, irs, sr, str(src))
-    raise ValueError(f"{src} is neither a folder of head responses nor a .sofa file")
+    raise ValueError(f"{src} is neither a folder of head responses nor a .sofa file: pass one of those")
 
 
 def binaural(x, layout=None, *, sr: int = audio.SR, radius: float = HEAD_RADIUS, hrir=None) -> np.ndarray:
@@ -254,7 +254,7 @@ def binaural(x, layout=None, *, sr: int = audio.SR, radius: float = HEAD_RADIUS,
         x = x[:, None]
     lay = layouts.get(layout) if layout is not None else layouts.detect(x)
     if lay.n != x.shape[1]:
-        raise ValueError(f"{lay.name} has {lay.n} channels, the audio has {x.shape[1]}"
+        raise ValueError(f"{lay.name} has {lay.n} channels, the audio has {x.shape[1]}: convert one to match"
                          + (f"; read the file with nl.audio.read(path, layout={lay.name!r}), since read() folds to "
                             f"stereo unless asked" if x.shape[1] == 2 and lay.n > 2 else ""))
     if lay.name == "mono":
@@ -274,7 +274,7 @@ def _measured(x, layout, h: HRIRs, sr: int) -> np.ndarray:
         x = x[:, None]
     lay = layouts.get(layout) if layout is not None else layouts.detect(x)
     if lay.n != x.shape[1]:
-        raise ValueError(f"{lay.name} has {lay.n} channels, the audio has {x.shape[1]}"
+        raise ValueError(f"{lay.name} has {lay.n} channels, the audio has {x.shape[1]}: convert one to match"
                          + (f"; read the file with nl.audio.read(path, layout={lay.name!r}), since read() folds to "
                             f"stereo unless asked" if x.shape[1] == 2 and lay.n > 2 else ""))
     if lay.name == "mono":

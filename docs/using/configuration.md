@@ -36,8 +36,9 @@ print(nl.config.media_roots())
 | `NIVEULER_WHISPER_TIMEOUT` | seconds before a transcription is stopped (default 7200) |
 | `NIVEULER_NO_SHAPING` | `1` makes niveuler act as if text shaping were missing, to test that complex scripts are refused cleanly |
 | `NIVEULER_BLENDER` | the Blender program, if it is not found by itself |
+| `NIVEULER_BLENDER_GPU` | Blender's GPU backend: `vulkan`, `opengl` or `metal`; unset, Blender chooses (0.1.5) |
 | `NIVEULER_FACE_MODEL` | the YuNet face model file, if it is not in the settings folder's `models/` |
-| `NIVEULER_PROGRESS` | `1` forces progress bars on, `0` off |
+| `NIVEULER_PROGRESS` | `1` forces progress bars on, `0` off; they show by themselves on a terminal and in Jupyter |
 | `NIVEULER_MAX_PIXELS` | the largest picture decoded (default 400 megapixels) |
 | `NIVEULER_MAX_AUDIO_BYTES` | the largest sound array held in memory (default 2 GiB) |
 | `NIVEULER_ENABLE` | integrations that are found but off until listed here, comma-separated (such as `yt-dlp`) |

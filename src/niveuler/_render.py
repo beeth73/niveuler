@@ -144,7 +144,20 @@ def build_bus(tl):
     t = 0.0
     spans = []
     for i, s in enumerate(tl.shots):
-        if s.sound and not s.still and (tl.music is None or th.clip_sound_db is not None or s.voice):
+        if s.sound and not s.still and not s.freeze and s.keep_pitch and s.speed != 1.0 and not s.reverse:
+            try:                                     # the clip's sound stretched to its speed, pitch kept (0.1.5)
+                x = audio.read(s.source, start=s.start, dur=s.seconds * s.speed, tempo=s.speed)
+            except Exception:
+                x = None
+            if x is not None and len(x):
+                mix.place(x[: int(s.seconds * mix.sr)], t, gain_db=0.0 if (tl.music is None or s.voice)
+                          else th.clip_sound_db, fade_in=0.01, fade_out=0.01, label=Path(s.source).name,
+                          track="dialogue" if s.voice else "clips")
+            tl.notes.append(f"shot {i + 1} plays at {s.speed:g}x speed with its sound stretched to match, pitch kept")
+        elif s.sound and not s.still and not s.freeze and (s.speed != 1.0 or s.reverse or s.speed_to):
+            tl.notes.append(f"shot {i + 1} plays at {s.speed:g}x speed{' backwards' if s.reverse else ''}: its own sound is "
+                            f"muted rather than shifted in pitch")
+        elif s.sound and not s.still and not s.freeze and (tl.music is None or th.clip_sound_db is not None or s.voice):
             # a J cut starts the sound before the picture, an L cut runs it on: only as far as the clip and the
             # cut allow (0.1.3)
             lead = min(s.lead, s.start, t)
@@ -296,6 +309,8 @@ def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
                          f"{out.suffix or 'a name without an extension'!r}")
     if draft and out.suffix.lower() not in (".mp4", ".m4v", ".mov", ".mkv"):
         raise ValueError("a draft is written to .mp4, .mov or .mkv")
+    _color.check_convertible([s.source for s in tl.shots if not s.still and not s.lut]   # HDR that this FFmpeg
+                             + [x.source for x in tl.layers if not x.still])         # cannot convert (0.1.5)
     animated = out.suffix.lower() in ANIMATED
     if not draft:
         video_codec(out)                              # refused now if the file cannot carry it (0.1.3)
@@ -329,6 +344,18 @@ def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
             if s.still:
                 ins += ["-loop", "1", "-framerate", R, "-t", f"{length:.4f}", "-i",
                         str(_fitted_still(s.source, W, H, "cover" if fit == "smart" else fit, get().trim_borders))]
+            elif s.freeze:                                  # one frame, held: a clone of it for the whole length
+                ins += ["-ss", f"{s.start:.4f}", "-t", f"{2 / float(fr):.4f}", "-i", s.source]
+                pad_tail = length
+            elif s.speed != 1.0 or s.reverse or s.speed_to:
+                # source time runs `speed` times as fast; dissolve handles are taken from the clip too, scaled the
+                # same way, and held frames make up what it lacks (0.1.5). A ramp takes no handles: held frames only
+                k = (s.speed + s.speed_to) / 2 if s.speed_to else s.speed
+                head = 0.0 if s.speed_to else min(pre * k, s.start)
+                pad_head = pre - head / k
+                post_src = 0.0 if s.speed_to else min(post * k, tl._room(s, scaled=False))
+                pad_tail = post - post_src / k
+                ins += ["-ss", f"{s.start - head:.4f}", "-t", f"{(s.seconds * k) + head + post_src:.4f}", "-i", s.source]
             else:
                 head = min(pre, s.start)
                 pad_head = pre - head                       # not enough clip before: hold the first frame
@@ -360,8 +387,28 @@ def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
                 e = f"(1-1/(1+0.06*in/{max(1.0, length * float(fr)):.4f}))/2"
                 shape += (f",perspective=x0='W*{e}':y0='H*{e}':x1='W-W*{e}':y1='H*{e}':x2='W*{e}':y2='H-H*{e}':"
                           f"x3='W-W*{e}':y3='H-H*{e}':interpolation=cubic:eval=frame")
-            if s.lut:                                   # the shot's own LUT first, on the source as it is (0.1.3)
+            if s.lut and s.lut_fade > 0:                # a look going in over a count, from the one before (0.1.5)
+                into = grade.lut_filter(grade.shot_lut(s.lut))
+                out_of = grade.lut_filter(grade.shot_lut(s.lut_from)) if s.lut_from else "format=gbrp16le"
+                k = f"min(1,T/{s.lut_fade:.4f})"
+                shape = (f"setpts=PTS-STARTPTS,split=2[la{j}][lb{j}];[la{j}]{out_of}[lc{j}];[lb{j}]{into}[ld{j}];"
+                         f"[lc{j}][ld{j}]blend=all_expr='A*(1-{k})+B*{k}',{_color.TAG_FRAMES},{shape}")
+            elif s.lut:                                 # the shot's own LUT first, on the source as it is (0.1.3)
                 shape = f"{grade.lut_filter(grade.shot_lut(s.lut))},{shape}"
+            if not s.still and not s.freeze and s.speed_to and not s.reverse:
+                # a ramp from speed a to b over the shot's L seconds: the clip time u = a t + (b - a) t^2 / 2L, so the
+                # film time of clip time u is t = (sqrt(a^2 + 2 (b - a) u / L) - a) / ((b - a) / L) (0.1.5)
+                a, b, L = s.speed, s.speed_to, s.seconds
+                if abs(b - a) < 1e-6:
+                    shape = f"setpts=(PTS-STARTPTS)/{a:.6g},{shape}"
+                else:
+                    c = (b - a) / L
+                    shape = (f"setpts='(sqrt({a * a:.6g}+2*{c:.6g}*(PTS-STARTPTS)*TB)-{a:.6g})/{c:.6g}/TB',"
+                             f"{shape}")
+            elif not s.still and not s.freeze and (s.speed != 1.0 or s.reverse):
+                shape = ("reverse," if s.reverse else "") + f"setpts=(PTS-STARTPTS)/{s.speed:.6g},{shape}"
+            if s.freeze:
+                shape = f"trim=end_frame=1,{shape}"
             hold = ""
             if pad_head > 0 or pad_tail > 0:
                 hold = f",tpad=start_duration={pad_head:.4f}:start_mode=clone:stop_duration={pad_tail:.4f}:stop_mode=clone"
@@ -514,7 +561,7 @@ def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
                         r = _ff.run(["ffmpeg", "-v", "error", "-nostdin", "-y", *pin, "-filter_complex", ";".join(pg),
                                      *settings, str(seg)], capture_output=True, text=True, timeout=time_limit(dur))
                         if r.returncode != 0:
-                            raise RuntimeError(f"FFmpeg could not render shots {a + 1} to {b}: {r.stderr.strip()[-400:]}")
+                            raise RuntimeError(_ff.explain(f"FFmpeg could not render shots {a + 1} to {b}", r.stderr, tail=400))
                         if use_cache:
                             seg = _shotcache.keep(seg, final)
                     except BaseException:
@@ -560,7 +607,7 @@ def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
                 raise
             if r.returncode != 0:
                 part.unlink(missing_ok=True)
-                raise RuntimeError(f"FFmpeg could not render the cut: {r.stderr.strip()[-500:]}")
+                raise RuntimeError(_ff.explain("FFmpeg could not render the cut", r.stderr, tail=500))
             if has_sound and codec != "pcm" and not draft:
                 try:
                     # a correction limits the same bus again, lower: nothing is read or placed twice (0.1.4)
@@ -570,6 +617,11 @@ def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
                 except BaseException:
                     part.unlink(missing_ok=True)
                     raise
+            from . import _cues
+            marks = _cues.chapters(tl) if out.suffix.lower() in _cues.CHAPTER_SUFFIXES else []
+            if marks:                                # chapter cues as markers in the file, stream-copied (0.1.5)
+                _cues.write_chapters(part, marks, tl.duration)
+                tl.notes.append(f"{len(marks)} chapter cues written into the file as chapter markers")
             part.replace(out)
             if use_cache and len(pieces) > 1:
                 _shotcache.trim(keep=files)          # only now: the film no longer reads its pieces
@@ -722,7 +774,7 @@ def _hold_aac_peaks(tl, part: Path, wav: Path, *, venc_copy: list[str], remix=No
                     capture_output=True, text=True)
         if r.returncode != 0:
             fixed.unlink(missing_ok=True)
-            raise RuntimeError(f"FFmpeg could not lower the sound's peaks: {r.stderr.strip()[-300:]}")
+            raise RuntimeError(_ff.explain("FFmpeg could not lower the sound's peaks", r.stderr, tail=300))
         fixed.replace(part)
         tp = _aac_true_peak(part)
         tl.notes[:] = list(dict.fromkeys(tl.notes))      # a remix says its lead, narration and room notes again

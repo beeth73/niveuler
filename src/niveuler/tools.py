@@ -53,6 +53,12 @@ MAX_SHOT_S = 600.0     # longest shot a tool may propose, in seconds
 MAX_TEXT = 2000        # characters in any one string of a result (a transcript, a tag, a caption)
 MAX_ITEMS = 500        # entries in any one list of a result
 MAX_RESULT = 200_000   # characters in the whole result, as JSON
+# what an agent may send (0.1.5): before, only results were capped, so one call could ask for a million thumbnails
+MAX_IDS = 2000         # entries in any one list of arguments (a timeline holds at most this many shots)
+MAX_ARG_TEXT = 8192    # characters in any one string of arguments (a path, a title, a filter)
+MAX_DEPTH = 12         # lists and objects inside each other (a timeline needs about five)
+MAX_ARGS_BYTES = 4_000_000   # the whole call's arguments, as JSON
+MAX_SHEET = 200        # thumbnails on one `look` contact sheet
 
 
 def _clip(v, notes: list):
@@ -292,12 +298,13 @@ def song(folder: str, id: str) -> dict:
 def propose_cut(folder: str, ids: list, song: str = "", song_start: float = 0.0, seconds: float = 2.0,
                 snap: str = "beat", dissolve: str = "", titles: list | None = None, preset: str = "",
                 recipe: str = "", look: str = "", letterbox: str = "", size: str = "", video: str = "",
-                audio: str = "", quality: str = "", narration: str = "") -> dict:
+                audio: str = "", quality: str = "", narration: str = "", vow: list | None = None) -> dict:
     """Propose an edit: shots in the given order cut to a song, with titles, plus an editor's review of it.
 
     Use when: you are asked to make or suggest a cut; this writes no media. Show the person the timeline and
     review, change it if asked, and hand back the timeline JSON: `nl.Timeline.load(json, from_agent=True).plan(path).apply()`
-    renders it, and `to_otio` opens it in DaVinci Resolve.
+    renders it, and `to_otio` writes it as OpenTimelineIO for editors such as DaVinci Resolve (not tried inside an
+    editor).
 
     Args:
         folder: the media folder (only read).
@@ -323,6 +330,8 @@ def propose_cut(folder: str, ids: list, song: str = "", song_start: float = 0.0,
         quality: optional: high, standard or small (how much a lossy encoder keeps).
         narration: optional id of a voice recording in the folder, played from the start over the cut; the song
             dips under it wherever it speaks.
+        vow: optional rules the person set for this cut, such as ["no grade", "no shot under 4 s"]; a cut that
+            breaks one is refused, here and by `edit_cut` and `render_draft`.
     """
     from . import grade as _grade
     from .theme import RECIPES
@@ -370,6 +379,9 @@ def propose_cut(folder: str, ids: list, song: str = "", song_start: float = 0.0,
     with _theme(preset or None, recipe=recipe or None, **extra) if (preset or recipe or size) \
             else contextlib.nullcontext():
         tl = Timeline()               # the preset's (or size's) frame and rate, else the house default
+        if vow:
+            from ._vow import vow as _vow
+            tl.vow = _vow(*vow)  # type: ignore[assignment]
         if look:
             tl.grade(look)
         if letterbox:
@@ -398,6 +410,7 @@ def _propose(tl, lib, root, rows, song, song_start, seconds, snap, dissolve, pai
             tl.dissolve(on=dissolve)
     for words, at, shot in pairs:
         tl.title(words, at=at, shot=shot)
+    _keeps_vow(tl)                    # inside the recipe's theme, so what the recipe adds counts too
     review = json.loads(json.dumps(plain(tl.review().to_dict()), default=str)
                         .replace("theme fit='cover' would crop it to fill", "preset instagram crops it to fill")
                         .replace("title(..., shot=n) keeps it on one shot",
@@ -415,6 +428,14 @@ def _propose(tl, lib, root, rows, song, song_start, seconds, snap, dissolve, pai
             "notes": list(tl.notes) + tl._fitted_titles()[1],
             "render_with": wrap,
             "load_with": "nl.Timeline.load(timeline, from_agent=True)  # checks every value and file again"}
+
+
+def _keeps_vow(tl) -> None:
+    """Refuse a cut that breaks the vow it carries (#9): an agent is bound by it as the person is."""
+    from ._vow import refusal
+    why = refusal(tl)
+    if why:
+        raise ToolError(why)
 
 
 MAX_CHANGES = 200      # edits in one edit_cut call
@@ -493,6 +514,7 @@ def edit_cut(timeline: dict, changes: list, folder: str = "") -> dict:
             raise ToolError(f"change {i} ({verb}) needs {e.args[0]!r}") from None
         except (ValueError, TypeError) as e:
             raise ToolError(f"change {i} ({verb}): {e}") from None
+    _keeps_vow(tl)
     diff = before.diff(tl)
     review = json.loads(json.dumps(plain(tl.review().to_dict()), default=str))
     return {"timeline": tl.to_dict(), "summary": str(tl), "changes": str(diff), "diff": diff.to_dict(),
@@ -519,7 +541,8 @@ def render_draft(timeline: dict) -> dict:
     from .timeline import Timeline
     tl = Timeline.load(timeline, from_agent=True)
     if not tl.shots:
-        raise ToolError("the timeline has no shots")
+        raise ToolError("the timeline has no shots: add shots with propose_cut")
+    _keeps_vow(tl)
     if tl.duration > MAX_DRAFT_S:
         raise ToolError(f"a draft is at most {MAX_DRAFT_S:.0f} s; this cut is {tl.duration:.0f} s")
     key = hashlib.sha256(json.dumps(tl.to_dict(), sort_keys=True, default=str).encode()).hexdigest()[:16]
@@ -588,9 +611,28 @@ def describe() -> list[dict]:
     return out
 
 
+def _check_size(args: dict) -> None:
+    """Refuse arguments too big or too deep to be a real request, before any tool runs (0.1.5)."""
+    stack = [(k, v, 1) for k, v in args.items()]
+    while stack:                                 # no recursion: a deep value cannot overflow the stack
+        key, v, depth = stack.pop()
+        if depth > MAX_DEPTH:
+            raise ToolError(f"{key} is nested more than {MAX_DEPTH} levels deep: pass flatter arguments")
+        if isinstance(v, str) and len(v) > MAX_ARG_TEXT:
+            raise ToolError(f"{key} is {len(v):,} characters; a string may have at most {MAX_ARG_TEXT:,}")
+        if isinstance(v, (list, dict)):
+            if len(v) > MAX_IDS:
+                raise ToolError(f"{key} has {len(v):,} entries; a list or object may have at most {MAX_IDS:,}")
+            stack += [(key, x, depth + 1) for x in (v.values() if isinstance(v, dict) else v)]
+    size = len(json.dumps(args, default=str))
+    if size > MAX_ARGS_BYTES:
+        raise ToolError(f"the arguments are too large: {size:,} characters as JSON, over the {MAX_ARGS_BYTES:,} limit")
+
+
 def _check_args(fn, args: dict) -> dict:
     """Arguments checked and converted to the types the tool's schema promises (review finding 14)."""
     import math
+    _check_size(args)
     hints = typing.get_type_hints(fn)
     out: dict = {}
     for key, v in args.items():
@@ -627,8 +669,10 @@ def _check_args(fn, args: dict) -> dict:
             raise ToolError(f"{key} {v!r} is not allowed; use \"auto\" or a language code such as \"en\" or \"hi\"")
         if key in NONEMPTY and not v:
             raise ToolError(f"{key} is empty: give at least one id from `find`")
-    if "limit" in out and out["limit"] < 1:
-        raise ToolError(f"limit must be 1 or more, not {out['limit']}")
+    if "limit" in out:
+        top = MAX_SHEET if fn.__name__ == "look" else MAX_ITEMS
+        if not 1 <= out["limit"] <= top:
+            raise ToolError(f"limit must be 1 or more and at most {top}, not {out['limit']}")
     return out
 
 

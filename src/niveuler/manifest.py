@@ -67,6 +67,10 @@ class Manifest(Result):
     accepted: list[dict] = field(default_factory=list)    # notes accepted with a reason (tl.accept, 0.1.4)
     altered: list[str] = field(default_factory=list)      # every way the cut changes what was filmed (0.1.4)
     created_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat(timespec="seconds"))
+    restorations: list[dict] = field(default_factory=list)  # what was done to old files (nl.archive, 0.1.5)
+    consent: list[dict] = field(default_factory=list)       # who in the cut agreed (nl.consent, 0.1.5)
+    vow: dict = field(default_factory=dict)                 # the cut's vow, checked when the record was made (0.1.5)
+    masks: list[dict] = field(default_factory=list)         # what made each mask in the cut (nl.masks.record, 0.1.5)
 
     def add_shot(self, row, *, at_s: float, in_s: float = 0.0, out_s: float | None = None,
                  track: str = "picture", recipe: dict | None = None, note: str = "") -> Shot:
@@ -75,6 +79,13 @@ class Manifest(Result):
                  out_s=None if out_s is None else float(out_s), track=track, recipe=dict(recipe or {}), note=note)
         self.shots.append(s)
         return s
+
+    def add_restoration(self, record) -> dict:
+        """Write what was done to an old file into the manifest: a record from `nl.archive.restoration`."""
+        entry = record.to_dict()
+        entry = {k: entry[k] for k in ("original", "restored", "done")}
+        self.restorations.append(entry)
+        return entry
 
     def add_output(self, path: str | os.PathLike, *, preset: str = "") -> Output:
         """Record a rendered file with its checksum. Replaces an earlier record of the same path."""
@@ -143,7 +154,11 @@ class Manifest(Result):
         return {"kind": "manifest", "format": FORMAT, "name": self.name, "created_at": self.created_at, "notes": self.notes,
                 "shots": [asdict(s) for s in self.shots], "outputs": [asdict(o) for o in self.outputs],
                 **({"accepted": self.accepted} if self.accepted else {}),
-                **({"altered": self.altered} if self.altered else {})}
+                **({"altered": self.altered} if self.altered else {}),
+                **({"restorations": self.restorations} if self.restorations else {}),
+                **({"consent": self.consent} if self.consent else {}),
+                **({"vow": self.vow} if self.vow else {}),
+                **({"masks": self.masks} if self.masks else {})}
 
     def save(self, path: str | os.PathLike, *, overwrite: bool = False) -> Path:
         """Write the manifest. Never inside a folder of originals; replaces an earlier manifest, any other
@@ -158,11 +173,14 @@ class Manifest(Result):
     def load(cls, path: str | os.PathLike) -> Manifest:
         d = json.loads(Path(path).read_text(encoding="utf-8"))
         if d.get("format") != FORMAT:
-            raise ValueError(f"{path}: manifest format {d.get('format')!r}, this niveuler reads {FORMAT}")
+            raise ValueError(f"{path}: manifest format {d.get('format')!r}, this niveuler reads {FORMAT}: open it with the niveuler that wrote it, or make it again with tl.manifest()")
         return cls(name=d["name"], created_at=d.get("created_at", ""), notes=d.get("notes", ""),
                    shots=[Shot(**s) for s in d["shots"]], outputs=[Output(**o) for o in d["outputs"]],
                    accepted=[dict(r) for r in d.get("accepted", []) if isinstance(r, dict)][:500],
-                   altered=[str(a)[:300] for a in d.get("altered", []) if isinstance(a, str)][:200])
+                   altered=[str(a)[:300] for a in d.get("altered", []) if isinstance(a, str)][:200],
+                   restorations=[dict(r) for r in d.get("restorations", []) if isinstance(r, dict)][:200],
+                   consent=[dict(r) for r in d.get("consent", []) if isinstance(r, dict)][:500],
+                   vow=_vow_record(d.get("vow")), masks=_mask_records(d.get("masks")))
 
 
 def diff(a: Manifest, b: Manifest) -> pd.DataFrame:
@@ -198,3 +216,19 @@ def diff(a: Manifest, b: Manifest) -> pd.DataFrame:
         if bits:
             rows.append(("changed", y.file_id, y.path, "; ".join(bits)))
     return pd.DataFrame(rows, columns=["change", "file_id", "path", "detail"])
+
+
+def _vow_record(raw) -> dict:
+    """A saved vow record, bounded: its rules and each one kept or broken, with the reason given."""
+    if not isinstance(raw, dict) or not isinstance(raw.get("rows"), list):
+        return {}
+    rows = [{"rule": str(r.get("rule", ""))[:200], "kept": bool(r.get("kept")), "found": str(r.get("found", ""))[:500],
+             "reason": str(r.get("reason", ""))[:500]} for r in raw["rows"][:100] if isinstance(r, dict)]
+    return {"kept": all(r["kept"] for r in rows), "rows": rows}
+
+
+def _mask_records(raw) -> list[dict]:
+    """Saved mask records, bounded: at most 500, each at most 4000 characters as JSON."""
+    if not isinstance(raw, list):
+        return []
+    return [dict(r) for r in raw[:500] if isinstance(r, dict) and len(json.dumps(r)) <= 4100]

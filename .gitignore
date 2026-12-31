@@ -12,6 +12,9 @@ dist/
 *.JPG
 *.png
 !docs/**/*.png
+# small drawn frames the SSIM test compares against
+!tests/reference/*.png
+!tests/golden/*.png
 
 # test coverage data
 .coverage
@@ -23,3 +26,5 @@ docs/_build/
 
 # what the notebooks download and make (paintings, music, films), kept beside them
 docs/notebooks/*/
+# the Holmes notebook's kit: a link to the film's working folder
+docs/notebooks/holmes

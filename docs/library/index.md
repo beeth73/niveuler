@@ -23,6 +23,7 @@ look
 picture
 manifest
 cache
+archive
 ```
 
 ## Making a cut
@@ -40,6 +41,8 @@ scene
 text
 fonts
 terminal
+captions
+masks
 ```
 
 ## Sound
@@ -64,6 +67,8 @@ speech
 :maxdepth: 1
 
 critique
+showreport
+delivery
 ```
 
 ## Safety, settings and records
@@ -74,6 +79,8 @@ critique
 plan
 config
 result
+consent
+vow
 ```
 
 ## Agents, models and other programs

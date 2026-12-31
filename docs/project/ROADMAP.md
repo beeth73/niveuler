@@ -301,7 +301,17 @@ The deeper fixes the 0.1.3 code review left (listed under "Engineering left by t
 Not planned for 0.1.4: following objects, stabilisation, reframing, models on MLX and CUDA beyond masks and depth,
 and text to speech (`niveuler[voice]`, under Later).
 
-## Next version: moved from 0.1.4
+## 0.1.5 *Holmes*: hardening and every open issue at minimum viable size
+
+Planned 2026-12-30 from an outside review and the open issues #5 to #22. Done: the hardening list (agent limits,
+hard links, process trees, HDR refusal, theme blocks per thread, strict typing of the new modules), each issue at
+its smallest useful size (see the release notes and `docs/project/CLOSE_OUT_0.1.5.md` for what each still lacks),
+CI on Linux, macOS and Windows with pinned FFmpeg 8.1 and Blender 5.3.1, OpenTimelineIO time effects, a stall
+watchdog for Blender and its GPU backend, an experimental stage for flat illustrated scenes in Blender
+(`nl.scene.stage`), and the release film, a Sherlock Holmes film, made with 0.1.5 itself. The items below were carried in from 0.1.4; what each issue
+still lacks is listed in its row of the close-out page.
+
+## Moved from 0.1.4
 
 These 62 items were planned for 0.1.4 and moved here on 2026-12-30, by the maintainer's choice, when 0.1.4 was
 released with its Must items done. The next version's own plan decides which of them it keeps.

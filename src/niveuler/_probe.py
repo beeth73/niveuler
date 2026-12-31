@@ -82,7 +82,7 @@ def ffprobe(path: str | os.PathLike) -> dict:
         key: tuple | None = (os.path.realpath(path), st.st_size, st.st_mtime_ns)
     except OSError:
         if "://" not in str(path):                   # a missing file, said plainly (0.1.4), not FFmpeg's "file:..."
-            raise FileNotFoundError(f"{path} is not a file") from None
+            raise FileNotFoundError(f"{path} is not a file: check the path") from None
         key = None
     if key is not None and key in _PROBED:
         return copy.deepcopy(_PROBED[key])
@@ -91,7 +91,7 @@ def ffprobe(path: str | os.PathLike) -> dict:
         capture_output=True, text=True,
     )
     if out.returncode != 0:
-        raise RuntimeError(out.stderr.strip() or f"ffprobe failed on {path}")
+        raise RuntimeError(_ff.explain(f"ffprobe could not read {path}", out.stderr))
     info = json.loads(out.stdout)
     if key is not None:
         if len(_PROBED) >= 2000:

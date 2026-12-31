@@ -48,11 +48,11 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
         known = dataclasses.fields(cls_)
         unknown = sorted(set(raw) - {f.name for f in known})
         if unknown:
-            raise ValueError(f"{what} has unknown field(s) {unknown}")
+            raise ValueError(f"{what} has unknown field(s) {unknown}: remove them, or load with the niveuler that saved the file")
         missing = [f.name for f in known if f.name not in raw and f.default is dataclasses.MISSING
                    and f.default_factory is dataclasses.MISSING]
         if missing:
-            raise ValueError(f"{what} is missing {missing}")   # found by fuzzing (0.1.1)
+            raise ValueError(f"{what} is missing {missing}: add the field, or save the timeline again")   # found by fuzzing (0.1.1)
         return cls_(**raw)
 
     size = d.get("size")
@@ -73,11 +73,23 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
         s.tail = _num(f"shot {i} tail", s.tail, 0.0, 30.0)
         if not isinstance(s.id, str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", s.id):
             raise ValueError(f"shot {i}: id must be 1 to 64 letters, digits, dots, dashes or underscores")
+        s.speed = _num(f"shot {i} speed", s.speed, 0.1, 8.0)
+        s.reverse, s.freeze = bool(s.reverse), bool(s.freeze)
+        if not isinstance(s.hold, str) or len(s.hold) > 500:
+            raise ValueError(f"shot {i}: hold is the reason for a hold, text of at most 500 characters")
         if s.lut is not None:
             from . import grade
             if not isinstance(s.lut, str):
                 raise ValueError(f"shot {i}: lut must be a path to a .cube file")
             grade.read_cube(s.lut)
+        s.lut_fade = _num(f"shot {i} lut_fade", s.lut_fade, 0.0, 600.0)
+        s.speed_to = _num(f"shot {i} speed_to", s.speed_to, 0.0, 8.0)
+        s.keep_pitch = bool(s.keep_pitch)
+        if s.lut_from is not None:
+            from . import grade
+            if not isinstance(s.lut_from, str) or not s.lut:
+                raise ValueError(f"shot {i}: lut_from is a path to a .cube file, and needs a lut to fade into")
+            grade.read_cube(s.lut_from)
     if len({s.id for s in shots}) < len(shots):
         raise ValueError("two shots share an id; each shot's id must be its own")
     titles = [fields(Title, t, "title") for t in d.get("titles", [])]
@@ -92,7 +104,7 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
         from .text import check_fits
         check_fits(t.words, frame=tl.size, **t.options)
         if t.shot is not None and not (isinstance(t.shot, int) and 1 <= t.shot <= len(shots)):
-            raise ValueError(f"title {i}: there is no shot {t.shot}")
+            raise ValueError(f"title {i}: there is no shot {t.shot}: give a shot number from 1 to the last")
         t.within = bool(t.within) and t.shot is not None
     music = fields(Song, d["song"], "song") if d.get("song") else None
     if music is not None:
@@ -102,7 +114,7 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
     if not isinstance(raw_songs, list) or len(raw_songs) > 100:
         raise ValueError("songs must be a list of at most 100")
     if raw_songs and music is None:
-        raise ValueError("further songs need a first song")
+        raise ValueError("further songs need a first song: add song first, or move these under it")
     more = []
     for i, raw in enumerate(raw_songs, 1):
         s = fields(Song, raw, "song")
@@ -130,13 +142,13 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
         if not isinstance(dis, dict) or set(dis) != {"lines", "extra", "seconds"} or \
                 not all(isinstance(v, list) and all(isinstance(s, str) and len(s) <= 200 for s in v) and len(v) <= 20
                         for v in (dis["lines"], dis["extra"])):
-            raise ValueError("disclosure is {\"lines\", \"extra\", \"seconds\"} as tl.disclose() wrote it")
+            raise ValueError("disclosure is {\"lines\", \"extra\", \"seconds\"} as tl.disclose() wrote it: remove it and call tl.disclose() again")
         tl.disclosure = {"lines": list(dis["lines"]), "extra": list(dis["extra"]),
                          "seconds": _num("disclosure seconds", dis["seconds"], 1.0, 30.0)}
     end = d.get("ending")
     if end is not None:
         if not isinstance(end, dict) or set(end) != {"on", "at", "tail", "score"} or end["on"] not in ("cadence", "tonic"):
-            raise ValueError("ending is {\"on\", \"at\", \"tail\", \"score\"} as tl.end() wrote it")
+            raise ValueError("ending is {\"on\", \"at\", \"tail\", \"score\"} as tl.end() wrote it: remove it and call tl.end() again")
         tl.ending = {"on": end["on"], "at": _num("ending at", end["at"], 0.0, 1e6),
                      "tail": _num("ending tail", end["tail"], 0.0, 30.0), "score": _num("ending score", end["score"], -10, 10)}
     acc = d.get("accepted", [])
@@ -182,7 +194,7 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
         raise ValueError("tracks must be an object of track names to their settings")
     for name, s in trk.items():
         if set(s) - {"gain_db", "mute", "solo", "pan", "bus"}:
-            raise ValueError(f"track {name!r} has unknown setting(s) {sorted(set(s) - {'gain_db', 'mute', 'solo', 'pan', 'bus'})}")
+            raise ValueError(f"track {name!r} has unknown setting(s) {sorted(set(s) - {'gain_db', 'mute', 'solo', 'pan', 'bus'})}: remove the setting")
         tl.track(name, **s)
     fx = d.get("sound_effects", {})
     if not isinstance(fx, dict) or not all(isinstance(v, list) for v in fx.values()):
@@ -232,6 +244,26 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
         a = _num(f"caption {i} start", c[0], 0.0, MAX_AT)
         b = _num(f"caption {i} end", c[1], a, MAX_AT, lo_open=True)
         tl.captions.append((a, b, c[2]))
+    cues = d.get("cues", [])
+    if not isinstance(cues, list) or len(cues) > 5000:
+        raise ValueError("cues must be a list of at most 5000")
+    for i, c in enumerate(cues, 1):
+        if not isinstance(c, dict) or set(c) - {"name", "on", "frames", "kind"}:
+            raise ValueError(f"cue {i} must be an object of name, on, frames and kind")
+        tl.cue(c.get("name"), on=c.get("on", ""), frames=c.get("frames", 0), kind=c.get("kind", "cue"))
+    if d.get("client_notes"):
+        from . import _pipeline
+        tl.client_notes = _pipeline.check_client_notes(d["client_notes"])
+    if d.get("vow") is not None:
+        v = d["vow"]
+        if not isinstance(v, dict) or not isinstance(v.get("rules"), list) or not isinstance(v.get("reasons", {}), dict):
+            raise ValueError("vow must be an object of rules (a list) and reasons (an object)")
+        from ._vow import vow
+        tl.vow = vow(*v["rules"])
+        tl.vow_reasons = {str(k)[:200]: str(x)[:500] for k, x in v.get("reasons", {}).items()}
+    if d.get("consent") is not None:
+        from .consent import Register
+        tl.consent = Register.from_people(d["consent"])
     amb = d.get("room")
     if amb is not None:
         if not isinstance(amb, dict) or set(amb) - {"level_db", "room", "tracks"}:
@@ -241,6 +273,7 @@ def load(cls, path_or_dict, *, from_agent: bool = False):
     if from_agent:                  # the LUTs as the grade resolved them (a look's name to its file), once more
         from . import config
         config.agent_gate([("a LUT", s.lut) for s in shots if s.lut] +
+                          [("a LUT", s.lut_from) for s in shots if s.lut_from] +
                           ([("the grade's LUT", tl.grading.lut)] if tl.grading is not None and tl.grading.lut else []))
     return tl
 
@@ -255,7 +288,8 @@ def _agent_paths(d: dict) -> list[tuple[str, str]]:
         return [r for r in v if isinstance(r, dict)] if isinstance(v, list) else []
 
     for i, s in enumerate(rows("shots"), 1):
-        out += [(f"shot {i}", s.get("source")), (f"shot {i}'s LUT", s.get("lut"))]
+        out += [(f"shot {i}", s.get("source")), (f"shot {i}'s LUT", s.get("lut")),
+                (f"shot {i}'s LUT to fade from", s.get("lut_from"))]
     song, grade = d.get("song"), d.get("grade")
     if isinstance(song, dict):
         out.append(("the song", song.get("source")))

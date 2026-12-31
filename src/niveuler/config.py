@@ -38,7 +38,7 @@ def load_entries(path: Path, cls, what: str) -> dict:
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
     except ValueError as e:
-        raise ValueError(f"{path} ({what}) is not valid JSON: {e}") from None
+        raise ValueError(f"{path} ({what}) is not valid JSON: {e}. Correct the file, or delete it to start again") from None
     if not isinstance(raw, dict):
         raise ValueError(f"{path} ({what}) must hold an object of named entries")
     known = {f.name for f in dataclasses.fields(cls)} - {"name"}
@@ -48,9 +48,24 @@ def load_entries(path: Path, cls, what: str) -> dict:
             raise ValueError(f"{path}: entry {name!r} must be an object")
         unknown = sorted(set(fields) - known - {"name"})
         if unknown:
-            raise ValueError(f"{path}: entry {name!r} has unknown field(s) {unknown}; known: {sorted(known)}")
+            raise ValueError(f"{path}: entry {name!r} has unknown field(s) {unknown}; known: {sorted(known)}: remove them")
         out[name] = cls(name=name, **{k: v for k, v in fields.items() if k != "name"})
     return out
+
+
+def write_bytes_atomic(path: Path, data: bytes) -> None:
+    """Bytes written as write_text_atomic writes text: a new file beside it, renamed into place. The rename
+    replaces a hard link at `path` instead of writing through it into the file's other names, one of which may be
+    an original in a protected folder (found by the 0.1.5 path tests)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = new_temp(path.parent, f".{path.name}.", ".part")
+    try:
+        with open(tmp, "wb") as f:
+            f.write(data)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
 
 
 def write_text_atomic(path: Path, text: str) -> None:
@@ -205,7 +220,8 @@ def agent_gate(paths) -> None:
             refused.append(f"{what}: {why}")
     if refused:
         more = f" (and {len(refused) - 10} more)" if len(refused) > 10 else ""
-        raise Refused("refused: " + "; ".join(refused[:10]) + more)
+        raise Refused("refused: " + "; ".join(refused[:10]) + more
+                      + ". Use a file in an allowed folder, or ask the person to allow that folder")
 
 
 def allowed_for_agents(path) -> tuple[bool, str]:

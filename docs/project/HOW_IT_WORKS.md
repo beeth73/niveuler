@@ -13,7 +13,7 @@ flowchart LR
     C -->|"snap, pace, dissolve"| C
     C -->|"review()"| R["Editor's notes<br/>before rendering"]
     C -->|"plan(path)"| P["Plan<br/>what will be written"]
-    P -->|"apply()"| F["Finished film<br/>one encode"]
+    P -->|"apply()"| F["Finished film<br/>picture encoded once"]
     F -->|"check()"| K["Checked result<br/>loudness, flashes, black, freezes"]
     C -->|"save / to_otio"| J["cut.json / cut.otio<br/>DaVinci Resolve"]
     C -->|"export(path, to)"| X["The same edit for each screen<br/>reel, post, web, 5.1 television"]
@@ -58,13 +58,13 @@ flowchart TD
     G --> T["titles: drawn as transparent cards<br/>(any script, shaped text)"]
     G2 --> T
     M["sound: song, voices and effects mixed in numpy,<br/>in stereo or 5.1, ducked under voices,<br/>at the target loudness, true peaks under the ceiling"] --> E
-    T --> E["encode once<br/>tagged BT.709"]
+    T --> E["encode picture once<br/>tagged BT.709"]
     E --> C["check(): cuts and dissolves, black, flashes, freezes,<br/>loudness and peaks measured on the file,<br/>speakers and fold-down in 5.1"]
 ```
 
-- Pictures are joined in FFmpeg; sound is mixed in numpy, where loudness can be measured and limited exactly (D20, D31). If a song cannot reach the target without passing the peak ceiling, it stays under the ceiling and a note says so. The film is encoded lossily once. Pieces in between are lossless, so long cuts do not lose quality (D45).
+- Pictures are joined in FFmpeg; sound is mixed in numpy, where loudness can be measured and limited exactly (D20, D31). If a song cannot reach the target without passing the peak ceiling, it stays under the ceiling and a note says so. The picture is encoded lossily once. Lossy sound is measured after encoding, and if its peaks are over the ceiling it is encoded again from the lossless mix, the picture copied untouched. Pieces in between are lossless, so long cuts do not lose quality (D45).
 - Memory stays flat on long cuts: 40 shots peak at 1.7 GB instead of 4.6 GB (T11).
-- Colour: stills are converted from their ICC profile to sRGB and clips from HDR or wide gamut to Rec.709 where FFmpeg can (older builds convert the matrix only). The output is tagged BT.709, so players show it as made (D43).
+- Colour: stills are converted from their ICC profile to sRGB and clips from HDR or wide gamut to Rec.709 with FFmpeg 8 or later. Older FFmpeg converts the matrix only, so there an HDR or wide-gamut clip is refused when planning (`CannotConvertColour`, 0.1.5) instead of being tagged Rec.709 unconverted; untagged and Rec.709 clips render on any FFmpeg. The output is tagged BT.709, so players show it as made (D43).
 
 ## The write rules
 
@@ -91,8 +91,8 @@ An agent is treated as a careful but untrusted caller. It can look at media and 
 
 ```mermaid
 flowchart LR
-    A["AI agent"] -->|"JSON-RPC over stdio"| M["MCP server<br/>malformed messages get errors"]
-    M --> C["tools.call<br/>arguments checked against the schema"]
+    A["AI agent"] -->|"JSON-RPC over stdio"| M["MCP server<br/>malformed, oversized (8 MB) or huge<br/>batches (50+) get errors"]
+    M --> C["tools.call<br/>arguments checked against the schema<br/>and sized: lists, strings, depth, 4 MB"]
     C --> F{"inside the agent folders?<br/>Movies, Videos, Pictures, Music<br/>(or nl.config.set_media_roots)"}
     F -->|"no"| E["error result, cleaned and capped"]
     F -->|"yes"| T["find, look, measure, drift, review,<br/>verify, transcribe, song, propose_cut"]
@@ -102,6 +102,7 @@ flowchart LR
 ```
 
 - File names, transcripts and tags come from media. An agent could be tricked by them (prompt injection), so every result says they are data, and long or invisible text is removed or cut short (S5, D47, D49).
+- What an agent sends is bounded before any work starts: lists of at most 2,000 entries, strings of at most 8,192 characters, 12 levels of nesting, 4 MB in all, and `limit` at most 500 (`find`) or 200 (`look`). A request over a limit is an error the agent can correct, never a crash (0.1.5). There is no time limit on a call yet: a long transcription runs to the end.
 - The agent folders never include where the server was started, a whole disk, `~/Library`, or hidden folders (S4, D49).
 - Programs niveuler starts for MCP connectors get only the environment they need, never your API keys (D49).
 

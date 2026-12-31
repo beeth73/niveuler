@@ -148,6 +148,22 @@ def _peak(v) -> float:
     return max(v[1]) if isinstance(v, list) else float(v)
 
 
+def see_through(source: str) -> bool:
+    """Whether a layer lets the shot under it show: a still is judged by its pixels, since many tools (Blender among
+    them) save fully opaque pictures with an alpha channel; a clip by whether its format carries alpha at all."""
+    if Path(source).suffix.lower() in {".png", ".webp", ".tif", ".tiff", ".gif"}:
+        try:
+            from PIL import Image
+            with Image.open(source) as im:
+                if "A" not in im.getbands() and "transparency" not in im.info:
+                    return False
+                low = im.convert("RGBA").getchannel("A").getextrema()[0]   # one band: (min, max)
+                return float(low[0] if isinstance(low, tuple) else low) < 250
+        except OSError:
+            return has_alpha(source)
+    return has_alpha(source)
+
+
 def has_alpha(source: str) -> bool:
     """Whether the picture carries transparency (a PNG cut-out, a logo, a ProRes 4444 clip with alpha)."""
     from . import _probe
@@ -434,3 +450,47 @@ def measure(tl, path) -> list[tuple]:
                 rows.append((x.at, x.at + x.seconds, "layer", f"the {x.blend} layer {name} crushes {share:.0%} of "
                              f"its area to black: lower its opacity, or use a lighter source"))
     return rows
+
+
+COVERS = 0.5          # a layer filling at least half the frame is what the viewer sees, not the shot under it
+
+
+def _share(x: Layer, frame: tuple[int, int]) -> float:
+    """How much of the frame the layer fills at its largest size (0 to 1)."""
+    try:
+        if x.still or Path(x.source).suffix.lower() in (".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff"):
+            from PIL import Image
+            with Image.open(x.source) as im:
+                w, h = im.size
+        else:
+            from .effects import _video_info
+            i = _video_info(Path(x.source))
+            w, h = i["w"], i["h"]
+    except Exception:
+        return 0.0
+    W, H = frame
+    s = _peak(x.scale)
+    return min(1.0, s) * min(1.0, s * W / H * h / w)
+
+
+def as_seen(tl, frame: tuple[int, int] = (1920, 1080)) -> list:
+    """The shots as a viewer sees them (0.1.5): a shot covered at its middle by an opaque layer (no alpha) in normal blend
+    that fills at least half the frame is replaced by that layer's picture, at the moment shown. The review and
+    the proposals judge these, so a film built of moving pictures over a black base is judged by its pictures."""
+    import dataclasses
+    out, t = [], 0.0
+    for s in tl.shots:
+        mid = t + s.seconds / 2
+        top = None
+        for x in tl.layers:                                  # bottom first: the last one covering wins
+            if x.blend == "normal" and x.at <= mid < x.at + x.seconds and _peak(x.opacity) >= 0.95 \
+                    and not see_through(x.source) and _share(x, frame) >= COVERS:   # a title over the shot is not it
+                top = x
+        if top is None:
+            out.append(s)
+        else:
+            out.append(dataclasses.replace(s, source=top.source, still=top.still,
+                                           start=0.0 if top.still else top.offset + max(0.0, t - top.at),
+                                           speed=1.0, reverse=False, freeze=False))
+        t += s.seconds
+    return out

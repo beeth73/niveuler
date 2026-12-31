@@ -23,7 +23,7 @@ def enabled() -> bool:
         import tqdm  # noqa: F401
     except ImportError:
         return False
-    return flag == "1" or sys.stderr.isatty()
+    return flag == "1" or sys.stderr.isatty() or "ipykernel" in sys.modules   # a terminal, or a notebook (0.1.5)
 
 
 def progress(iterable, *, total: int | None = None, desc: str = "", unit: str = "file"):
@@ -32,3 +32,19 @@ def progress(iterable, *, total: int | None = None, desc: str = "", unit: str = 
         return iterable
     from tqdm.auto import tqdm
     return tqdm(iterable, total=total, desc=desc, unit=unit, leave=False, dynamic_ncols=True)
+
+
+class _NoBar:
+    def update(self, n: int = 1) -> None:
+        pass
+
+    def close(self) -> None:
+        pass
+
+
+def bar(total: int, *, desc: str = "", unit: str = "frame"):
+    """A bar to advance by hand (0.1.5, for Blender's frames): tqdm when enabled(), else one that does nothing."""
+    if not enabled():
+        return _NoBar()
+    from tqdm.auto import tqdm
+    return tqdm(total=total, desc=desc, unit=unit, leave=False, dynamic_ncols=True)

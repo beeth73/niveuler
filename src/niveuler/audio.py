@@ -55,7 +55,7 @@ def info(path) -> dict:
     from ._probe import ffprobe
     path = Path(path).expanduser()
     if not path.is_file():
-        raise FileNotFoundError(path)
+        raise FileNotFoundError(f"{path}: no such file: check the path")
     d = ffprobe(path)
     a: dict = next((s for s in d.get("streams", []) if s.get("codec_type") == "audio"), {})
     dur = d.get("format", {}).get("duration") or a.get("duration")
@@ -64,17 +64,34 @@ def info(path) -> dict:
             "seconds": round(float(dur), 3) if dur else None}
 
 
+def _atempo(k: float) -> str:
+    """FFmpeg's atempo chain for any factor from 0.1 to 8: each stage takes 0.5 to 2, pitch unchanged."""
+    stages = []
+    while k > 2.0:
+        stages.append(2.0)
+        k /= 2.0
+    while k < 0.5:
+        stages.append(0.5)
+        k /= 0.5
+    stages.append(k)
+    return ",".join(f"atempo={s:.6g}" for s in stages)
+
+
 def read(path, *, sr: int = SR, channels: int = 2, start: float = 0.0, dur: float | None = None,
-         layout: str | None = None) -> np.ndarray:
+         layout: str | None = None, tempo: float = 1.0) -> np.ndarray:
     """Decode audio from any file FFmpeg reads, as float32 (samples, channels). The file is only read.
     `layout` ("mono", "stereo", "quad", "5.1", "7.1") reads into that layout instead of `channels`: FFmpeg moves
-    the file's own channels there (a stereo file stays in the front pair, a 5.1 file folds down to stereo)."""
+    the file's own channels there (a stereo file stays in the front pair, a 5.1 file folds down to stereo).
+    `tempo` (0.1.5) plays it that much faster (2) or slower (0.5) with its pitch kept; `dur` counts the file's own
+    seconds, so the result is `dur / tempo` long."""
+    if not 0.1 <= float(tempo) <= 8:
+        raise ValueError(f"tempo is from 0.1 to 8, not {tempo!r}")
     path = Path(path).expanduser()
     lay = layouts.get(layout) if layout is not None else None
     if lay is not None:
         channels = lay.n
     if not path.is_file():
-        raise FileNotFoundError(path)
+        raise FileNotFoundError(f"{path}: no such file: check the path")
     total = duration(path)
     span = dur if dur is not None else (max(0.0, total - start) if total else None)
     if span is not None:
@@ -85,13 +102,16 @@ def read(path, *, sr: int = SR, channels: int = 2, start: float = 0.0, dur: floa
     cmd += ["-i", str(path)]
     if dur is not None:
         cmd += ["-t", f"{dur:.6f}"]
+    stretch = [] if float(tempo) == 1.0 else [_atempo(float(tempo))]
     if lay is not None:
-        cmd += ["-vn", "-af", f"aformat=channel_layouts={lay.name}", "-ar", str(sr), "-f", "f32le", "-"]
+        cmd += ["-vn", "-af", ",".join([*stretch, f"aformat=channel_layouts={lay.name}"]), "-ar", str(sr), "-f",
+                "f32le", "-"]
     else:
-        cmd += ["-vn", "-ac", str(channels), "-ar", str(sr), "-f", "f32le", "-"]
+        cmd += ["-vn", *(["-af", stretch[0]] if stretch else []), "-ac", str(channels), "-ar", str(sr), "-f", "f32le",
+                "-"]
     out = _ff.run(cmd, capture_output=True)
     if out.returncode != 0:
-        raise RuntimeError(f"could not decode {path.name}: {out.stderr.decode(errors='replace').strip()[:200]}")
+        raise RuntimeError(f"could not decode {path.name}: {out.stderr.decode(errors='replace').strip()[:200]}. Check that the file plays, or convert it to .wav")
     x = np.frombuffer(out.stdout, np.float32).copy()
     return x.reshape(-1, channels)
 
@@ -150,7 +170,7 @@ def format_codec(path, codec: str | None = None) -> str:
     """The codec a sound file of this name gets: pcm, flac, alac, aac, mp3, opus, ac3 or eac3."""
     suffix = Path(path).suffix.lower()
     if suffix not in OUT_FORMATS:
-        raise ValueError(f"niveuler writes sound as {', '.join(OUT_FORMATS)}, not {suffix or 'a name without an extension'!r}")
+        raise ValueError(f"niveuler writes sound as {', '.join(OUT_FORMATS)}, not {suffix or 'a name without an extension'!r}: name the output .wav, .flac, .m4a or .mp3")
     if codec is not None:
         if suffix != ".m4a" or codec not in ("aac", "alac"):
             raise ValueError("codec= chooses between aac and alac (Apple Lossless) for a .m4a file; other formats "
@@ -201,7 +221,7 @@ def write_plan(x: np.ndarray, path, *, sr: int = SR, bits: int = 24, overwrite: 
                     input=np.ascontiguousarray(x).tobytes(), capture_output=True)
         if r.returncode != 0:
             tmp.unlink(missing_ok=True)
-            raise RuntimeError(r.stderr.decode(errors="replace").strip()[:200])
+            raise RuntimeError(_ff.explain("the sound could not be written", r.stderr.decode(errors="replace")))
 
     def run():
         from .config import temp_beside  # a name no other write uses (review finding 16)
@@ -329,12 +349,14 @@ def _lag(x: np.ndarray, y: np.ndarray, sr: int) -> int:
 
 
 def _highpass(x: np.ndarray, sr: int, hz: float) -> np.ndarray:
-    """A two-pole Butterworth high-pass's loudness curve with no phase turn: every frequency comes out in step, so
-    what was taken off is the rumble alone (an ordinary high-pass turned the bass, and `removed` held music)."""
+    """An eight-pole Butterworth high-pass's loudness curve with no phase turn: every frequency comes out in step, so
+    what was taken off is the rumble alone (an ordinary high-pass turned the bass, and `removed` held music). Eight
+    poles, not two (0.1.5): a 55 Hz drone loses under 1 dB at the 50 Hz default instead of 2.3 dB, and rumble at
+    25 Hz falls by 48 dB instead of 12."""
     n = len(x)
     size = 1 << int(np.ceil(np.log2(max(2, n))))
     f = np.fft.rfftfreq(size, 1 / sr)
-    gain = 1 / np.sqrt(1 + (hz / np.maximum(f, 1e-9)) ** 4)
+    gain = 1 / np.sqrt(1 + (hz / np.maximum(f, 1e-9)) ** 16)
     gain[0] = 0.0
     return np.fft.irfft(np.fft.rfft(x, size, axis=0) * gain[:, None], size, axis=0)[:n].astype(np.float32)
 

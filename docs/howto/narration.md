@@ -57,3 +57,13 @@ either is cut short, a note says by how much.
 When a sound effect is more than 6 dB under the music where it lands, the mix notes it by name and time: it
 will be hard to hear. One more than 20 dB over the music is noted too, since it may startle. Raise or lower its
 `gain_db`, or dip the music under it with `Timeline.volume`.
+
+## Speech that changes language
+
+```{code-block} python
+table = nl.speech.transcribe_mixed("talk.mp4", languages=("mr", "en"))
+```
+
+The sound is cut at its pauses and each piece is heard in the language detected for it. A change inside a sentence
+with no pause is not followed, detection on short pieces is weak, and this has not been measured on real recordings:
+read the result against the sound.

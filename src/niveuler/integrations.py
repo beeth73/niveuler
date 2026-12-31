@@ -18,6 +18,7 @@ yt-dlp are found but stay disabled until the user lists them in NIVEULER_ENABLE.
 """
 from __future__ import annotations
 
+import importlib.util
 import os
 import re
 import shutil
@@ -161,7 +162,6 @@ def _detect() -> list[Tool]:
 
 NEEDED_ENCODERS = {"prores_ks": ".mov masters", "aac": "sound in .mp4", "png": "title cards"}
 NEEDED_FILTERS = {"xfade": "dissolves", "ebur128": "loudness checks", "overlay": "titles", "showinfo": "cut checks"}
-OPTIONAL_FILTERS = {"zscale": "HDR to SDR conversion", "tonemap": "HDR to SDR conversion", "vidstab": "stabilising"}
 
 
 def _ffmpeg_note() -> str:
@@ -172,8 +172,8 @@ def _ffmpeg_note() -> str:
     if v and v < (6, 0):
         notes.append(f"FFmpeg {v[0]}.{v[1]} is old: newer releases fix many file-parsing security bugs; please upgrade")
     if not _ff.scale_converts_colour():
-        notes.append("this FFmpeg's scale cannot convert colour primaries: HDR clips will not be brought to SDR "
-                     "(FFmpeg 8 or later can)")
+        notes.append("this FFmpeg's scale cannot convert colour primaries: HDR and wide-gamut clips are refused "
+                     "(FFmpeg 8 or later converts them)")
     enc, flt = _ff.encoders(), _ff.filters()
     if enc:
         try:
@@ -185,10 +185,75 @@ def _ffmpeg_note() -> str:
         notes += [f"no {n} encoder: {why} will fail" for n, why in NEEDED_ENCODERS.items() if n not in enc]
     if flt:
         notes += [f"no {n} filter: {why} will fail" for n, why in NEEDED_FILTERS.items() if n not in flt]
-        missing = sorted({why for n, why in OPTIONAL_FILTERS.items() if n not in flt})
-        if missing:
-            notes.append("optional, missing: " + ", ".join(missing))
     return "; ".join(notes)
+
+
+def _installed(module: str) -> bool:
+    """Whether a Python package can be imported, without importing it."""
+    return importlib.util.find_spec(module) is not None
+
+
+def _features() -> list[dict]:
+    """What works on this machine, feature by feature (0.1.5): {"feature", "works", "needs"}, where `needs` says
+    what is missing and is empty when the feature works. It asks what is installed; it does not try each feature."""
+    from . import _ff, scoring
+    ff = bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))
+    v = _ff.version() if ff else ()
+    enc = _ff.encoders() if ff else frozenset()
+    bl = blender_path()
+    bv = blender_version(bl) if bl else None
+    no_ffmpeg = "FFmpeg (ffmpeg and ffprobe on the PATH)"
+    out: list[dict] = []
+
+    def add(feature: str, works: bool, needs: str) -> None:
+        out.append({"feature": feature, "works": bool(works), "needs": "" if works else needs})
+
+    add("cuts, sound and export", ff, no_ffmpeg)
+    add("HEIC photos", ff and (not v or v >= (7, 1)), "FFmpeg 7.1 or later" if ff else no_ffmpeg)
+    add("tiled HEIC, as phones write it", ff and (not v or v >= (8, 1)), "FFmpeg 8.1 or later" if ff else no_ffmpeg)
+    add("HDR and wide-gamut clips", ff and _ff.scale_converts_colour(), "FFmpeg 8 or later" if ff else no_ffmpeg)
+    for feature, names in (("HEVC output", ("libx265",)), ("AV1 output", ("libsvtav1", "libaom-av1")),
+                           ("VP9 output", ("libvpx-vp9",)), ("MP3 output", ("libmp3lame",)),
+                           ("Opus output", ("libopus",)), ("animated WebP", ("libwebp_anim",))):
+        add(feature, any(n in enc for n in names),
+            f"an FFmpeg built with {' or '.join(names)}" if ff else no_ffmpeg)
+    from PIL import features as pil
+    add("Indic, Arabic and Hebrew titles", bool(pil.check("raqm")),
+        "FriBiDi, and a Pillow with text layout (see shaping above)")
+    add("3D titles, stone and ink", bv is not None and tuple(int(x) for x in bv.split(".")[:2]) >= (4, 2),
+        "Blender 4.2 or later" + (f" (found {bv})" if bv else ""))
+    add("light effects", bl is not None, "Blender")
+    add("transcripts", bool(whisper_cli() and whisper_model()), "whisper.cpp (whisper-cli) and a ggml model")
+    add("camera RAW", _installed("rawpy"), "pip install 'niveuler[raw]'")
+    add(".sofa head responses", _installed("h5py"), "pip install 'niveuler[sofa]'")
+    add("face scoring", scoring.faces_status()[0], "niveuler[faces] and the YuNet model (see faces above)")
+    add("progress bars", _installed("tqdm"), "pip install 'niveuler[progress]'")
+    return out
+
+
+HARDWARE = ("videotoolbox", "nvenc", "qsv", "vaapi", "amf")   # FFmpeg's names for hardware encoding interfaces
+
+
+def _by_hardware(names: frozenset[str]) -> list[dict]:
+    """The hardware encoders among FFmpeg's encoder names, by interface: {"api", "encoders", "used"}, where `used`
+    lists those niveuler would pick on this build (only ever as a stand-in for a software encoder it lacks)."""
+    from . import _ff
+    from .effects import VIDEO_ENCODERS
+    picked = [next((n for n, _ in choices if n in names), None) for choices in (_ff.H264, VIDEO_ENCODERS["hevc"])]
+    out = []
+    for api in HARDWARE:
+        have = sorted(n for n in names if n.endswith(f"_{api}"))
+        if have:
+            out.append({"api": api, "encoders": have, "used": [n for n in have if n in picked]})
+    return out
+
+
+def parse_hardware_encoders(text: str) -> list[dict]:
+    """The hardware video encoders in what `ffmpeg -encoders` printed, by interface (videotoolbox, nvenc, qsv,
+    vaapi, amf): {"api", "encoders", "used"}. A build listing an encoder does not mean this machine has the
+    hardware for it: nothing is tried."""
+    rows = (line.split() for line in text.splitlines())
+    return _by_hardware(frozenset(p[1] for p in rows if len(p) >= 2 and len(p[0]) == 6 and p[0][0] == "V"))
 
 
 class Toolbox(Result):
@@ -196,8 +261,12 @@ class Toolbox(Result):
 
     kind = "toolbox"
 
-    def __init__(self, tools: list[Tool]):
+    def __init__(self, tools: list[Tool], features: list[dict] | None = None, hardware: list[dict] | None = None,
+                 machine: dict | None = None):
         self.tools = tools
+        self.machine = machine or {}        # this computer: system, processor, cores, memory_gb, graphics
+        self.hardware = hardware or []      # hardware encoders FFmpeg lists here: api, encoders, used
+        self.features = features or []      # what works here, feature by feature: feature, works, needs
 
     def __getitem__(self, name: str) -> Tool:
         return next(t for t in self.tools if t.name == name)
@@ -212,10 +281,12 @@ class Toolbox(Result):
         return pd.DataFrame([asdict(t) for t in self.tools])
 
     def _fields(self) -> dict:
-        return {"tools": [asdict(t) for t in self.tools]}
+        return {"tools": [asdict(t) for t in self.tools], "features": self.features, "hardware": self.hardware,
+                "machine": self.machine}
 
     def __str__(self) -> str:
-        lines = ["tools on this machine:"]
+        from . import _machine
+        lines = [*(_machine.lines(self.machine) if self.machine else []), "tools on this machine:"]
         for t in self.tools:
             state = "found" if t.found else "missing"
             if t.found and not t.enabled:
@@ -226,10 +297,21 @@ class Toolbox(Result):
                 lines.append(f"  {'':<9} at {t.path}")
             if t.note:
                 lines.append(f"  {'':<9} {t.note}")
+        if self.features:
+            lines.append("features on this machine:")
+            lines += [f"  {'yes' if f['works'] else 'no':<4}{f['feature']}" + (f": needs {f['needs']}" if f["needs"] else "")
+                      for f in self.features]
+        if self.hardware:
+            lines.append("hardware encoders this FFmpeg lists (not tried on this machine):")
+            for h in self.hardware:
+                use = f"niveuler uses {', '.join(h['used'])}" if h["used"] else "niveuler does not use them yet"
+                lines.append(f"  {h['api']}: {', '.join(h['encoders'])} ({use})")
         return "\n".join(lines)
 
 
 def available() -> Toolbox:
     """Detect the outside tools niveuler can use. Nothing is installed or enabled by this call.
     Paths can be pinned with NIVEULER_WHISPER_CLI, NIVEULER_WHISPER_MODEL and NIVEULER_BLENDER."""
-    return Toolbox(_detect())
+    from . import _ff, _machine
+    listed = _by_hardware(_ff.encoders()) if shutil.which("ffmpeg") else []
+    return Toolbox(_detect(), _features(), listed, _machine.machine())

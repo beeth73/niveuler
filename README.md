@@ -1,6 +1,6 @@
 # niveuler
 
-**Personal films as data, for people and AI agents.** Your media folder becomes a pandas table. A cut becomes a timeline you can print, diff and open in DaVinci Resolve. Titles work in any language and script, the sound is mixed in stereo or 5.1 at a measured loudness, and one edit is delivered to every screen it is going to: a television, a phone, headphones. A critic reviews the result. Everything runs on your own machine.
+**Personal films as data, for people and AI agents.** Your media folder becomes a pandas table. A cut becomes a timeline you can print, diff and hand to an editor as OpenTimelineIO. Titles work in any language and script, the sound is mixed in stereo or 5.1 at a measured loudness, and one edit is delivered to every screen it is going to: a television, a phone, headphones. A critic reviews the result. Everything runs on your own machine.
 
 <table>
 <tr><td>Testing</td><td>
@@ -24,13 +24,13 @@
 
 *niveuler* is said "nee-vu-ler". It comes from the French *niveler*, "to level", with its middle e turned into "eu" (niv·eu·ler). It is written in code as `import niveuler as nl`.
 
-Status: alpha (0.1.4, *Indo-Gothic*). Names marked stable in the [public API](https://github.com/beeth73/niveuler/blob/main/docs/project/API.md) are meant to last; models and connectors are experimental; everything else may still change.
+Status: alpha (0.1.5, *Holmes*). Names marked stable in the [public API](https://github.com/beeth73/niveuler/blob/main/docs/project/API.md) are meant to last; models and connectors are experimental; everything else may still change.
 
 ## Install
 
 ```bash
 pip install niveuler                 # the library and the `niveuler` command
-pip install "niveuler[all]"          # plus progress bars, camera RAW and OpenCV for face scoring
+pip install "niveuler[all]"          # plus progress bars, camera RAW, SOFA files and OpenCV for face scoring
 ```
 
 Or, once the conda-forge package is accepted, with conda, which brings FFmpeg along:
@@ -41,7 +41,7 @@ conda install -c conda-forge niveuler
 
 conda-forge's Pillow is built without text layout, so under conda, titles in Indic, Arabic and similar scripts are refused (`niveuler doctor` says so); the pip install has it.
 
-niveuler needs **FFmpeg** (version 6 or later) for video and sound:
+Video and sound need **FFmpeg** 6.0 at least; HEIC photos need 7.1 and HDR or wide-gamut clips need 8 ([minimum version of each feature](https://github.com/beeth73/niveuler/blob/main/docs/using/install.md#minimum-versions)):
 
 | System | FFmpeg | For Indic, Arabic and Hebrew titles |
 |---|---|---|
@@ -49,7 +49,7 @@ niveuler needs **FFmpeg** (version 6 or later) for video and sound:
 | Ubuntu, Debian | `sudo apt install ffmpeg` | `sudo apt install libfribidi0` |
 | Windows | `winget install Gyan.FFmpeg` | the FriBiDi library on the PATH (see Pillow's installation notes) |
 
-Without FriBiDi, titles in those scripts are refused rather than drawn wrongly. `niveuler doctor` lists what this machine has and what each missing piece would add. Optional extras: `progress` (tqdm bars), `raw` (camera RAW via LibRaw), `faces` (face-aware shot scoring with OpenCV; it also needs OpenCV's small YuNet face model, downloaded once by hand: `niveuler doctor` says where from and where to put it). Transcripts use [whisper.cpp](https://github.com/ggml-org/whisper.cpp), and light effects use Blender, both found automatically if installed.
+Without FriBiDi, titles in those scripts are refused rather than drawn wrongly. `niveuler doctor` lists what this machine has and what each missing piece would add. Optional extras: `progress` (tqdm bars), `raw` (camera RAW via LibRaw), `sofa` (measured head responses from `.sofa` files, with h5py), `faces` (face-aware shot scoring with OpenCV; it also needs OpenCV's small YuNet face model, downloaded once by hand: `niveuler doctor` says where from and where to put it). Transcripts use [whisper.cpp](https://github.com/ggml-org/whisper.cpp), and light effects use Blender, both found automatically if installed.
 
 ## A first look
 
@@ -96,7 +96,7 @@ tl = july.nl.timeline(song="song.mp3", song_start=31, seconds=2,
 tl.title("माझं वर्ष ✨", at=0.5)                           # any language and script, emoji too
 print(tl)                                                # shots, times, notes, in words
 print(tl.review())                                       # an editor's notes before rendering
-tl.save("cut.json"); tl.to_otio("cut.otio")              # diffable; opens in DaVinci Resolve
+tl.save("cut.json"); tl.to_otio("cut.otio")              # diffable; OpenTimelineIO, for an editor
 tl.plan("cut.mp4").apply()                               # one encode, aiming at -14 LUFS, true peaks under -1 dB
 ```
 
@@ -128,12 +128,14 @@ tl.disclose()                                               # an end card saying
 tl.accept("review.black", "the film opens on black")        # a note that is meant, kept with its reason
 ```
 
-Titles can be 3D letters or words carved in stone, and photographs can be drawn in ink, all rendered in
+Titles can be 3D letters or words carved in stone, photographs can be drawn in ink, and whole flat illustrated
+scenes can be built shape by shape (experimental, `nl.scene.stage`), all rendered in
 [Blender](https://github.com/beeth73/niveuler/blob/main/docs/howto/scenes.md). Old records are
 [cleaned](https://github.com/beeth73/niveuler/blob/main/docs/howto/old-records.md), with everything taken off
 kept to listen to. Hindustani music cuts on its [tala](https://github.com/beeth73/niveuler/blob/main/docs/howto/tala.md).
-A cut [goes to DaVinci Resolve and comes back](https://github.com/beeth73/niveuler/blob/main/docs/howto/resolve.md)
-as OpenTimelineIO, or leaves as a CMX3600 EDL. [Editing a cut](https://github.com/beeth73/niveuler/blob/main/docs/howto/editing.md)
+A cut [goes out as OpenTimelineIO and comes back](https://github.com/beeth73/niveuler/blob/main/docs/howto/resolve.md),
+for DaVinci Resolve and other editors (tested by writing the file and reading it back, not inside Resolve), or
+leaves as a CMX3600 EDL. [Editing a cut](https://github.com/beeth73/niveuler/blob/main/docs/howto/editing.md)
 has the rest.
 
 ## Sound for every room
@@ -147,9 +149,31 @@ tl.plan("film-5.1.mp4").apply()
 print(nl.critique.review("film-5.1.mp4"))                # surround checks too: rears out of phase, a silent centre to look at
 ```
 
+The `cinema` theme is 24 fps, but a cut keeps the rate it was made at. To deliver at 24, render `tl.copy(fps=24)` in its
+place; clips shot at another rate then repeat or drop frames.
+
 The [surround guide](https://github.com/beeth73/niveuler/blob/main/docs/howto/surround.md), [narration](https://github.com/beeth73/niveuler/blob/main/docs/howto/narration.md) and [exporting for any screen](https://github.com/beeth73/niveuler/blob/main/docs/howto/export.md) go further.
 
-## A whole film, step by step: Indo-Gothic
+## A whole film, step by step: Holmes
+
+<a href="https://github.com/beeth73/niveuler/blob/main/docs/notebooks/holmes.ipynb"><img alt="A frame from the film: Sherlock Holmes in a flat illustrated style, built in Python and rendered in Blender" src="https://raw.githubusercontent.com/beeth73/niveuler/main/docs/notebooks/holmes.png" width="640"></a>
+
+*Holmes* is the name of 0.1.5, and its notebook is a tour of what 0.1.5 can do, with a 30-second film as its
+thread: *My Friend, Sherlock Holmes*. Watson tells Holmes's career, from the first deduction at 221B to the
+Reichenbach Falls and the return, one shot to a bar of Sarasate's *Zigeunerweisen*, each cut an object turning into
+the next scene. The lines are adapted from Arthur Conan Doyle and spoken by synthetic voices.
+
+The pictures are made with the new, experimental stage, `nl.scene.stage`: flat shapes, glows, haze and type set at
+depths in plain Python, a camera travelling through them with shakes and motion blur, rendered by Blender as flat
+colour or as a lit paper diorama in which lamps cast soft shadows. [The notebook](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/holmes.ipynb)
+shows each 0.1.5 feature with its output on the way. [holmes.html](https://raw.githubusercontent.com/beeth73/niveuler/main/docs/notebooks/holmes.html) is the same notebook as one offline page, with the film at the top.
+
+Unlike the earlier films, which fetch everything they use, this notebook runs against the film's own working
+folder (its shot code, its voices and its sounds), which is not in the repository; read it here with its
+outputs. To run a whole film yourself, the [Indo-Gothic notebook](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/indo-gothic.ipynb)
+below fetches everything it needs.
+
+## The 0.1.4 film: Indo-Gothic
 
 <a href="https://github.com/beeth73/niveuler/blob/main/docs/notebooks/indo-gothic.ipynb"><img alt="Indo-Gothic Bombay, with इंडो-गॉथिक मुंबई beneath it, cut into sandstone in Blender" src="https://raw.githubusercontent.com/beeth73/niveuler/main/docs/notebooks/indo-gothic.png" width="640"></a>
 
@@ -182,9 +206,9 @@ page in three scripts, and delivers it to every screen.
 2. **Filter, score, pick** with pandas, then **`lib.nl.timeline(...)`** builds a timeline: shots, a song, titles.
 3. **`tl.review()`** gives an editor's notes before anything is rendered.
 4. **`tl.plan(path)`** says what will be written; **`apply()`** renders it with one encode.
-5. **`tl.check(path)`** measures the finished file (loudness, flashes, black, freezes); **`tl.to_otio()`** opens the cut in DaVinci Resolve.
+5. **`tl.check(path)`** measures the finished file (loudness, flashes, black, freezes); **`tl.to_otio()`** writes the cut as OpenTimelineIO for an editor.
 
-Pictures are joined in FFmpeg and sound is mixed in numpy, so loudness is measured, not guessed. Long cuts render in lossless pieces, and the film is encoded lossily once. Colour is managed: ICC profiles are read, HDR is brought to SDR where FFmpeg can, and output is tagged BT.709. When the result falls short of a target (a quiet song that cannot reach -14 LUFS without clipping, say), a note says so. [How it works](https://github.com/beeth73/niveuler/blob/main/docs/project/HOW_IT_WORKS.md) has the parts, the render, the write rules and the agent safety boundary, with diagrams; [Why niveuler, if FFmpeg exists](https://github.com/beeth73/niveuler/blob/main/docs/project/WHY_NOT_FFMPEG.md) says what it adds to FFmpeg, layer by layer.
+Pictures are joined in FFmpeg and sound is mixed in numpy, so loudness is measured, not guessed. Long cuts render in lossless pieces, and the picture is encoded lossily once (the sound may be encoded again, always from its lossless mix, to hold its peaks). Colour is managed: ICC profiles are read, HDR and wide-gamut clips are converted to Rec.709 with FFmpeg 8 or later and refused on older FFmpeg rather than mislabelled, and output is tagged BT.709. When the result falls short of a target (a quiet song that cannot reach -14 LUFS without clipping, say), a note says so. [How it works](https://github.com/beeth73/niveuler/blob/main/docs/project/HOW_IT_WORKS.md) has the parts, the render, the write rules and the agent safety boundary, with diagrams; [Why niveuler, if FFmpeg exists](https://github.com/beeth73/niveuler/blob/main/docs/project/WHY_NOT_FFMPEG.md) says what it adds to FFmpeg, layer by layer.
 
 ## Use it from an AI agent
 
@@ -200,7 +224,7 @@ tools.describe()                                   # tool names, descriptions, J
 tools.call("find", {"folder": "~/Movies/MyYear/media", "kind": "photo", "limit": 5})
 ```
 
-The nine tools find, look, measure, compare a grade with its original (drift), review, verify a film against its manifest, transcribe, map songs and propose cuts. They take JSON and return JSON, and mistakes come back as explained errors, never exceptions. An agent reads only your media folders (Movies, Videos, Pictures, Music, or the ones you set with `nl.config.set_media_roots`). It never writes your files: a proposed cut is JSON that you choose to render.
+The eleven tools find, look, measure, compare a grade with its original (drift), review, verify a film against its manifest, transcribe, map songs, propose cuts, edit them and render a small draft. They take JSON and return JSON, and mistakes come back as explained errors, never exceptions. An agent reads only your media folders (Movies, Videos, Pictures, Music, or the ones you set with `nl.config.set_media_roots`). It never writes your files: a proposed cut is JSON that you choose to render.
 
 ## Models and connectors (experimental)
 
@@ -214,12 +238,12 @@ nl.mcp.add_connector("canva", preset="canva")                           # sign-i
 
 ## What niveuler promises
 
-Tests enforce each of these; [QA.md](https://github.com/beeth73/niveuler/blob/main/docs/project/QA.md) lists them all.
+Tests enforce the first four and review holds the fifth; [QA.md](https://github.com/beeth73/niveuler/blob/main/docs/project/QA.md) lists the rules and what holds each.
 
 1. **Your originals are never written.** Anything that writes is planned first and refused inside a folder you have scanned, however its name is spelled.
-2. **One lossy encode.** Intermediates are lossless; the finished file is checked against its plan.
+2. **One lossy generation.** Intermediates are lossless and the picture is encoded lossily once. The sound may be encoded again, to hold its peaks, always from the lossless mix. The finished file is checked against its plan.
 3. **Nothing leaves your machine unless you ask.** There is no telemetry, and by default no uploads or cloud calls. A cloud model gets pictures only if you add it with `allow_media=True`, and the optional Canva connector runs only when you set it up.
-4. **Looks stay natural.** `nl.picture.drift` measures a grade against its original and says when it has gone far enough to look edited; effects only ever add light.
+4. **Looks stay natural.** `nl.picture.drift` measures a grade against its original and says when it has gone far enough to look edited. The light effects (`nl.light`) only add light; other layers may multiply or darken.
 5. **Every automatic choice says why**, in a note on the result.
 
 ## Documentation
@@ -236,6 +260,7 @@ published as a site, its pages read on GitHub too:
 | Library reference | Every module, class and function, made from the docstrings (in the built site; `nl.help` and `help()` in Python) |
 | [Glossary](https://github.com/beeth73/niveuler/blob/main/docs/glossary.md) | The editing and sound terms used here |
 | [What's new](https://github.com/beeth73/niveuler/blob/main/CHANGELOG.md) | Every notable change |
+| [Holmes notebook](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/holmes.ipynb) | A tour of 0.1.5 as a film: *My Friend, Sherlock Holmes*, 30 seconds told by Watson, drawn as flat illustration with the stage in Blender |
 | [Indo-Gothic notebook](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/indo-gothic.ipynb) | A whole film of Bombay's Gothic buildings, with Blender and three cleaned records from 1902 to 1905 |
 | [Moonlight notebook](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/moonlight.ipynb) | A whole film from The Met's paintings and Beethoven, step by step |
 | [About the project](https://github.com/beeth73/niveuler/blob/main/docs/project/index.md) | The design, [public API](https://github.com/beeth73/niveuler/blob/main/docs/project/API.md), [decisions](https://github.com/beeth73/niveuler/blob/main/docs/project/DECISIONS.md), [quality criteria](https://github.com/beeth73/niveuler/blob/main/docs/project/QA.md), trials, critique and [roadmap](https://github.com/beeth73/niveuler/blob/main/docs/project/ROADMAP.md) |

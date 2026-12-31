@@ -18,7 +18,7 @@ import pytest
 import niveuler as nl
 from niveuler import _decode, _probe
 
-from .conftest import needs_ffmpeg
+from .conftest import needs_ffmpeg, stored
 
 pytestmark = needs_ffmpeg
 
@@ -127,7 +127,7 @@ def test_real_raw_file_develops():
     assert how == "libraw" and min(a.shape[:2]) > 500 and a.std() > 0.02
 
 
-@pytest.mark.parametrize("name", ["sample.heic", "sample.avif", "sample.exr"])
+@pytest.mark.parametrize("name", [stored(n) for n in ("sample.heic", "sample.avif", "sample.exr")])
 def test_stored_samples_decode_everywhere(name):
     """Small synthetic files kept in the repo, for formats many FFmpeg builds cannot write."""
     p = Path(__file__).parent / "data" / name

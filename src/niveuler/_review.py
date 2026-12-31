@@ -15,10 +15,11 @@ from .theme import get
 
 
 def repeats(tl, threshold: float = 0.035) -> list[tuple[int, int]]:
-    from . import _decode
+    from . import _decode, _layers
     from .effects import _frame_at
+    shots = _layers.as_seen(tl)                  # a picture in a layer over the shot is what is seen (0.1.5)
     prints: list = []
-    for s in tl.shots:
+    for s in shots:
         try:
             if s.still:
                 with Image.open(_decode.as_png(s.source)) as _im:
@@ -45,9 +46,9 @@ def repeats(tl, threshold: float = 0.035) -> list[tuple[int, int]]:
             float(np.abs(ea - eb).mean()) < min(threshold / 3, 0.5 * float(ea.mean() + eb.mean()) + 1e-4)
 
     out = []
-    for j in range(len(tl.shots)):
+    for j in range(len(shots)):
         for i in range(j):
-            a, b = tl.shots[i], tl.shots[j]
+            a, b = shots[i], shots[j]
             if a.source == b.source:
                 hit = a.still or (a.start < b.start + b.seconds and b.start < a.start + a.seconds)
             else:
@@ -65,9 +66,13 @@ def _held(tl, iss):
     Both reviews use it: the timeline's before rendering and the film's after (the first had ignored it)."""
     from . import notes as notes_mod
     held, keep = [], []
+    starts = [0.0] + tl.cuts()
+    holds = [(starts[i], starts[i] + s.seconds, s.hold) for i, s in enumerate(tl.shots) if s.hold]
     for row in iss.itertuples(index=False):
         kind = notes_mod.review_kind(row.kind)
         why = next((a["why"] for a in tl.accepted if notes_mod.accepts(a, notes_mod.Note(row.detail, kind))), None)
+        if why is None and str(row.kind) in ("freeze", "frozen"):     # a declared hold is ma, not a fault (0.1.5)
+            why = next((h for a, b, h in holds if a - 0.25 <= row.start_s and row.end_s <= b + 0.25), None)
         keep.append(why is None)
         if why is not None:
             held.append({"kind": kind, "words": row.detail, "at_s": float(row.start_s), "why": why})
@@ -83,16 +88,21 @@ def review(tl):
     rules, rows = Rules(), []
     W, H = tl.size
     starts = [0.0] + tl.cuts()
+    from . import _performance
+    wanted = {(min(x, y), max(x, y)) for x, y, _ in _performance.renditions(tl)}   # repeats meant (0.1.5)
+    from . import _layers
+    seen = _layers.as_seen(tl)
     for i, s in enumerate(tl.shots):
         a, b = starts[i], starts[i] + s.seconds
         if s.seconds < rules.min_shot_s:
             rows.append((a, b, "problem", "flash", f"shot {i + 1} is {s.seconds:.2f} s; under {rules.min_shot_s} s reads as a flash"))
-        if i and tl.shots[i - 1].source == s.source:
-            prev = tl.shots[i - 1]
-            gap = s.start - (prev.start + prev.seconds)
-            if s.still or abs(gap) < 3.0:
+        v, prev = seen[i], seen[i - 1] if i else None            # judged as seen: a layer over a shot counts (0.1.5)
+        if prev is not None and prev.source == v.source and (i, i + 1) not in wanted \
+                and not (s.freeze or tl.shots[i - 1].freeze):     # a frame held by tl.freeze is meant
+            gap = v.start - (prev.start + prev.seconds)
+            if v.still or abs(gap) < 3.0:
                 rows.append((a, a, "look", "jump cut", f"shots {i} and {i + 1} are the same "
-                             f"{'still' if s.still else f'clip {gap:+.1f} s apart'}; a jump cut unless meant"))
+                             f"{'still' if v.still else f'clip {gap:+.1f} s apart'}; a jump cut unless meant"))
         try:
             if s.still:
                 with Image.open(_decode.as_png(s.source)) as _im:
@@ -109,6 +119,8 @@ def review(tl):
         except Exception:
             pass
     for i, j in tl.repeats():
+        if (min(i, j), max(i, j)) in wanted:
+            continue
         rows.append((starts[j - 1], starts[j - 1], "look", "repeat", f"shot {j} shows the same picture as shot {i}"))
     for ti in tl._fitted_titles()[0]:
         crossed = [c for c in tl.cuts() if ti.at + 0.15 < c < ti.at + ti.seconds - 0.15]
@@ -128,9 +140,32 @@ def review(tl):
     for n in _layers.placement_notes(tl, (W, H)):
         if getattr(n, "kind", "") == "layer.under_title":
             rows.append((n.data["at"], n.data["until"], "problem", "title over lettering", str(n)))
+    from . import _soundlead  # one song under everything at one level (0.1.5, #13)
+    wall = _soundlead.wall_of_music(tl)
+    if wall:
+        rows.append((wall[0], wall[1], "look", "wall of music", wall[2]))
     ends = tl._song_runs_out()
     if ends:
         rows.append((ends[0], tl.duration, "problem", "song ends", ends[1]))
+    cuts = tl.cuts()
+    if tl.music is not None and len(cuts) >= 6:      # picture and music always agreeing (0.1.5, #12)
+        try:
+            beats, _ = tl._heard("beat")
+        except Exception:
+            beats = np.zeros(0)
+        if len(beats) > 4:
+            near = np.min(np.abs(np.asarray(cuts)[:, None] - beats[None, :]), axis=1) <= 0.06
+            if near.mean() >= 0.9:
+                rows.append((0.0, tl.duration, "look", "illustration",
+                             f"{int(near.sum())} of {len(cuts)} cuts land on a beat: picture and music always agree, "
+                             f"which reads as illustration; tl.snap(\"against\") cuts between beats, or let some "
+                             f"cuts fall off the beat"))
+    if tl.vow is not None:                  # the maker's own rules, bound to the cut (0.1.5, #9)
+        for v in tl.vow.check(tl, tl.vow_reasons).rows:
+            if not v["kept"]:
+                why = f" (because {v['reason']})" if v["reason"] else "; give a reason with tl.vow_reasons, or keep it"
+                rows.append((0.0, tl.duration, "look" if v["reason"] else "problem", "vow broken",
+                             f"the vow \"{v['rule']}\" is broken: {v['found']}{why}"))
     issues = pd.DataFrame(rows, columns=COLS).sort_values("start_s", kind="stable").reset_index(drop=True)
     issues, held = _held(tl, issues)
     r = Review("(timeline, not rendered)", round(tl.duration, 3), [round(c, 3) for c in tl.cuts()], {},
@@ -166,6 +201,15 @@ def check(tl, path):
         extra = pd.DataFrame(found, columns=["start_s", "end_s", "kind", "detail"])
         extra.insert(2, "severity", "look")
         iss = pd.concat([iss, extra[iss.columns]], ignore_index=True).sort_values("start_s", kind="stable")
+    from . import _opening
+    try:                                                # nothing happens in the first 3 s (0.1.5)
+        empty = _opening.opening_note(path, [ti.at for ti in tl.titles])
+    except (OSError, RuntimeError):                     # an extra note: never what makes the review fail
+        empty = None
+    if empty:
+        import pandas as pd
+        row = pd.DataFrame([empty], columns=["start_s", "end_s", "severity", "kind", "detail"])
+        iss = pd.concat([iss, row[iss.columns]], ignore_index=True).sort_values("start_s", kind="stable")
     iss, r.accepted = _held(tl, iss)
     from . import notes as notes_mod
     if notes_mod.of(tl.notes, "mix.dynamics"):          # loudness under the target was kept on purpose (0.1.4)

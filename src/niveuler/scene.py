@@ -27,13 +27,13 @@ import hashlib
 import json
 import os
 import shutil
-import subprocess
 import tempfile
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from . import _color, _ff, cache, fonts, integrations, text
+from . import _blender_run, _color, _ff, cache, fonts, integrations, text
+from ._stage import Stage, StageError, stage  # noqa: F401  (nl.scene.stage, 0.1.5 experimental)
 from .result import Result
 
 if TYPE_CHECKING:
@@ -41,7 +41,8 @@ if TYPE_CHECKING:
 
 SCRIPT = Path(__file__).with_name("_blender_scene.py")
 SCRIPTS = {"title": SCRIPT, "drawing": Path(__file__).with_name("_blender_drawing.py"),
-           "carved": Path(__file__).with_name("_blender_carved.py")}
+           "carved": Path(__file__).with_name("_blender_carved.py"),
+           "stage": Path(__file__).with_name("_blender_stage.py")}
 STYLES = {
     "lines": "the picture's outlines in ink, the strongest first, each drawn from one end to the other",
     "one line": "one continuous line that never lifts from the paper, through the picture's strongest outlines",
@@ -109,10 +110,16 @@ class Scene(Result):
 
     def _encode(self) -> list[str]:
         """FFmpeg's settings for the clip: ProRes 4444 with alpha for a layer, ProRes 422 HQ for a whole shot."""
-        opaque = self.recipe.get("kind") in ("drawing", "carved")
+        opaque = self.recipe.get("kind") in ("drawing", "carved", "stage")
         # Blender's frames are display-referred sRGB pictures, which niveuler shows as Rec.709, as it does a photo:
         # tagged with the sRGB curve, the film would convert their tones and lift them (Gene, Indo-Gothic round 1)
-        return ["-vf", "scale=out_color_matrix=bt709:out_range=tv," + _color.TAG_FRAMES, "-c:v", "prores_ks",
+        look = ""
+        if self.recipe.get("kind") == "stage":                # a stage's film grain and vignette, made once, here
+            if self.recipe.get("grain"):
+                look += f"noise=alls={self.recipe['grain']:g}:allf=t,"
+            if self.recipe.get("vignette"):
+                look += "vignette=PI/5.5,"
+        return ["-vf", look + "scale=out_color_matrix=bt709:out_range=tv," + _color.TAG_FRAMES, "-c:v", "prores_ks",
                 "-profile:v", "3" if opaque else "4444", "-pix_fmt", "yuv422p10le" if opaque else "yuva444p10le",
                 "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"]
 
@@ -121,6 +128,9 @@ class Scene(Result):
         return SCRIPTS[self.recipe.get("kind", "title")]
 
     def _describe(self) -> list[str]:
+        if self.recipe.get("kind") == "stage":
+            from ._stage import describe
+            return describe(self.recipe)
         if self.recipe.get("kind") == "drawing":
             r = self.recipe
             n = sum(len(g["lines"]) for g in r["groups"])
@@ -165,7 +175,10 @@ class Scene(Result):
 
     def render(self, *, timeout: float | None = None) -> Path:
         """Render with Blender, headless, into a transparent ProRes 4444 clip in niveuler's cache, and return
-        its path. The same recipe on the same Blender is rendered once; one scene renders at a time."""
+        its path. The same recipe on the same Blender is rendered once; one scene renders at a time.
+
+        There is no time limit unless `timeout` (seconds) is given: a slow GPU may take hours and still finish.
+        Blender is stopped only if it stops writing frames for 10 minutes, which means it is stuck (0.1.5)."""
         blender = integrations.blender_path()
         if not blender:
             raise SceneError("Blender was not found. Install it from blender.org or set NIVEULER_BLENDER to its "
@@ -187,23 +200,16 @@ class Scene(Result):
             try:
                 rfile = work / "recipe.json"
                 rfile.write_text(json.dumps({**self.recipe, "out": str(work)}), encoding="utf-8")
-                n, w, h = self.recipe["frames"], self.recipe["w"], self.recipe["h"]
-                per = 8.0 if self.recipe.get("kind") == "carved" else 3.0   # a slab of a million faces, with
-                # its shadows, takes about 2.7 s a frame at 1080p on a 16 GB laptop: the 3 s allowance stopped it
-                limit = timeout or max(180.0, n * per * (w * h) / (1920 * 1080) * max(1, self.recipe["samples"] / 16))
+                n = self.recipe["frames"]
                 t0 = time.time()
-                try:
-                    r = subprocess.run([blender, "-b", "--factory-startup", "-noaudio", "-P", str(self._script), "--",
-                                        str(rfile)], capture_output=True, text=True, timeout=limit,
-                                       encoding="utf-8", errors="replace")
-                except subprocess.TimeoutExpired as e:
-                    raise SceneError(f"Blender took longer than {limit:.0f} s and was stopped") from e
+                r = _blender_run.run([blender, "-b", "--factory-startup", "-noaudio", "-P", str(self._script), "--",
+                                      str(rfile)], work, n, timeout=timeout, error=SceneError)
                 if r.returncode != 0 or not (work / "done.json").exists():
-                    tail = "\n".join((r.stdout + r.stderr).strip().splitlines()[-12:])
+                    tail = "\n".join(r.stdout.strip().splitlines()[-12:])
                     raise SceneError(f"Blender could not render the scene (exit {r.returncode}):\n{tail}")
                 got = len(list(work.glob("f_*.png")))
                 if got != n:
-                    raise SceneError(f"Blender wrote {got} frames, expected {n}")
+                    raise SceneError(f"Blender wrote {got} frames, expected {n}: run it again, and update Blender if it repeats")
                 clip = work / "scene.mov"
                 enc = _ff.run(["ffmpeg", "-v", "error", "-y", "-framerate", f"{self.recipe['fps']:g}",
                                "-pattern_type", "sequence", "-i",             # a real frame sequence
@@ -212,7 +218,7 @@ class Scene(Result):
                 if enc.returncode != 0 or not clip.exists():
                     tail = "\n".join((enc.stderr or "").strip().splitlines()[-6:])
                     raise SceneError(f"Blender rendered the frames but FFmpeg could not encode them "
-                                     f"(exit {enc.returncode}):\n{tail}")
+                                     f"(exit {enc.returncode}):\n{tail}\nCheck the disk space and FFmpeg")
                 self.seconds_taken = time.time() - t0
                 clip.replace(final)
             finally:
@@ -369,7 +375,7 @@ def carved(lines, *, seconds: float = 8.0, size: tuple[int, int] = (1920, 1080),
             raise ValueError(f"{name} must be a number from {lo:g} to {hi:g}, not {v!r}")
     chosen = list(font) if isinstance(font, (list, tuple)) else [font] * len(lines)
     if len(chosen) != len(lines):
-        raise ValueError(f"font gives {len(chosen)} font(s) for {len(lines)} line(s)")
+        raise ValueError(f"font gives {len(chosen)} font(s) for {len(lines)} line(s): pass one font, or one for each line")
     faces = []
     for line, f in zip(lines, chosen):
         face = fonts._face_from(f, True) if f is not None else fonts.cover(line, bold=True)
@@ -465,7 +471,7 @@ def drawing(photo, *, style: str = "lines", seconds: float = 12.0, draw: float =
     ink_c, paper_c = _hex("ink", ink), _hex("paper", paper)
     source = Path(photo)
     if not source.exists():
-        raise FileNotFoundError(f"no picture at {source}")
+        raise FileNotFoundError(f"no picture at {source}: check the path")
     big = (round(w * 1.25) // 2 * 2, round(h * 1.25) // 2 * 2)       # room for the camera to ease in, still sharp
     if fit == "auto":
         with Image.open(_render._fitted_still(source, *big, "contain", trim=True)) as probe:

@@ -4,6 +4,7 @@
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 """Test media made on the fly: no real photos or videos in the repo."""
+import importlib
 import os
 import shutil
 import subprocess
@@ -83,6 +84,29 @@ def pytest_sessionstart(session):
     import os
     if os.environ.get("NIVEULER_REQUIRE_FFMPEG") == "1" and not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
         pytest.exit("NIVEULER_REQUIRE_FFMPEG=1 but ffmpeg/ffprobe are not installed", returncode=3)
+    missing = missing_requirements(os.environ.get("NIVEULER_REQUIRE", ""))
+    if missing:
+        pytest.exit(f"NIVEULER_REQUIRE asks for what is not here: {', '.join(missing)}", returncode=3)
+
+
+def _imports(module: str) -> bool:
+    try:
+        importlib.import_module(module)
+    except ImportError:
+        return False
+    return True
+
+
+def missing_requirements(asked: str) -> list[str]:
+    """Which of the comma-separated capabilities in NIVEULER_REQUIRE this machine lacks. CI names what each job
+    installs, so an install that stops working fails the run instead of turning its tests into skips (#22). A name
+    nobody knows counts as missing, so a typing mistake cannot pass."""
+    from niveuler import integrations
+    probes = {"shaping": _can_shape, "heic": _reads_heic,
+              "blender": lambda: integrations.blender_path() is not None,
+              "h5py": lambda: _imports("h5py"), "cv2": lambda: _imports("cv2"), "brotli": lambda: _imports("brotli")}
+    names = [n.strip() for n in asked.split(",") if n.strip()]
+    return [n for n in names if n not in probes or not probes[n]()]
 
 
 def _can_shape():
@@ -94,6 +118,24 @@ needs_shaping = pytest.mark.skipif(not _can_shape(), reason="no FriBiDi here: co
 
 needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None,
                                   reason="ffmpeg/ffprobe not installed")
+
+
+def _reads_heic() -> bool:
+    """Whether this FFmpeg can decode the stored HEIC sample. Asked of FFmpeg itself, not of niveuler, so a fault
+    in niveuler still fails the tests where the decoder is able."""
+    if shutil.which("ffmpeg") is None:
+        return False
+    sample = Path(__file__).parent / "data" / "sample.heic"
+    return subprocess.run(["ffmpeg", "-v", "error", "-i", str(sample), "-frames:v", "1", "-f", "null", "-"],
+                          capture_output=True).returncode == 0
+
+
+_needs_heic = pytest.mark.skipif(not _reads_heic(), reason="this FFmpeg cannot read HEIC (it needs 7.1 or later)")
+
+
+def stored(name: str):
+    """A parameter naming a file in tests/data, skipped where this FFmpeg cannot read its format."""
+    return pytest.param(name, marks=_needs_heic) if name.endswith(".heic") else name
 
 
 @pytest.fixture(scope="session")
@@ -162,3 +204,22 @@ def media(tmp_path):
                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", str(d / "trip" / "clip.mp4"))
         ffmpeg("-f", "lavfi", "-i", "sine=frequency=220:duration=1", "-ar", "48000", str(d / "tone.wav"))
     return d
+
+
+def too_many_skips(skipped: int, limit: str | None) -> str:
+    """Why a run skipped more tests than NIVEULER_MAX_SKIPS allows, or "" (0.1.5, #22): a quietly growing skip
+    count is an install that stopped working, so CI names the limit and fails instead of passing on less."""
+    if not limit:
+        return ""
+    n = int(limit)
+    return f"{skipped} tests skipped, over NIVEULER_MAX_SKIPS={n}: see the skip reasons (-ra)" if skipped > n else ""
+
+
+def pytest_sessionfinish(session, exitstatus):
+    tr = session.config.pluginmanager.get_plugin("terminalreporter")
+    if tr is None or hasattr(session.config, "workerinput"):     # xdist workers: the controller counts
+        return
+    why = too_many_skips(len(tr.stats.get("skipped", [])), os.environ.get("NIVEULER_MAX_SKIPS"))
+    if why and session.exitstatus == 0:
+        tr.write_line(why, red=True)
+        session.exitstatus = 1

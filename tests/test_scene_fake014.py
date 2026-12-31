@@ -6,12 +6,13 @@
 cache, the lock, the encode and every way a render fails were tested only on a machine that has it."""
 import os
 import sys
+import time
 from pathlib import Path
 
 import pytest
 
 import niveuler as nl
-from niveuler import _probe, integrations, scene
+from niveuler import _blender_run, _probe, integrations, scene
 
 from .conftest import needs_ffmpeg
 
@@ -89,3 +90,48 @@ def test_a_too_old_blender_is_refused(fake, tmp_path, monkeypatch):
     with pytest.raises(scene.SceneError, match="too old"):
         nl.scene.title("Gothic", size=(320, 180), seconds=1, samples=1).render()
 
+
+
+def test_a_slow_but_steady_render_is_never_stopped(fake, monkeypatch):
+    """0.1.5: no total time limit by default, so a weak GPU (an Iris Xe at 18 s a frame) or a machine pausing for heat
+    finishes; the old budget, guessed from a fast GPU, stopped a healthy render on the Lenovo."""
+    monkeypatch.setenv("FAKE_BLENDER_MODE", "slow")
+    monkeypatch.setattr(_blender_run, "STALL_S", 1.0)                  # 25 frames take 2.5 s: longer than the window
+    clip = nl.scene.title("Gothic", size=(320, 180), seconds=1, samples=1).render()
+    assert int(_stream(clip).get("nb_frames") or 25) == 25
+
+
+def test_a_hung_render_is_stopped_with_the_fix_and_leaves_nothing(fake, monkeypatch):
+    monkeypatch.setenv("FAKE_BLENDER_MODE", "stall")
+    monkeypatch.setattr(_blender_run, "STALL_S", 1.5)
+    t = time.time()
+    with pytest.raises(scene.SceneError, match=r"no new frame for 2 s after frame 2 of 25.*graphics driver"):
+        nl.scene.title("Gothic", size=(320, 180), seconds=1, samples=1).render()
+    assert time.time() - t < 60                                 # stopped by the watchdog, not by the 3600 s sleep
+    root = nl.cache.root() / "scenes"
+    assert not list(root.glob("*.mov")) and not list(root.glob("*.part"))
+
+
+def test_timeout_is_an_opt_in_cap_that_says_how_far_it_got(fake, monkeypatch):
+    monkeypatch.setenv("FAKE_BLENDER_MODE", "slow")
+    with pytest.raises(scene.SceneError, match=r"timeout=1 .* frame \d+ of 25.*leave timeout out"):
+        nl.scene.title("Gothic", size=(320, 180), seconds=1, samples=1).render(timeout=1)
+
+
+def test_the_gpu_backend_can_be_chosen_for_blender(fake, monkeypatch):
+    """0.1.5, from the Lenovo: choosing Blender's backend (Vulkan or OpenGL) needed a hand-made wrapper script."""
+    monkeypatch.setenv("NIVEULER_BLENDER_GPU", "vulkan")
+    nl.scene.title("Gothic", size=(320, 180), seconds=1, samples=1).render()
+    assert "gpu=vulkan" in fake.read_text(encoding="utf-8")
+    monkeypatch.setenv("NIVEULER_BLENDER_GPU", "directx")
+    with pytest.raises(scene.SceneError, match="NIVEULER_BLENDER_GPU.*vulkan, opengl or metal"):
+        nl.scene.title("Gothic 2", size=(320, 180), seconds=1, samples=1).render()
+
+
+def test_a_long_render_shows_its_frames_and_time_left(fake, monkeypatch, capsys):
+    """0.1.5, from the Lenovo: an hour-long carving showed nothing until it ended."""
+    monkeypatch.setenv("NIVEULER_PROGRESS", "1")
+    monkeypatch.setenv("FAKE_BLENDER_MODE", "slow")
+    nl.scene.title("Gothic", size=(320, 180), seconds=1, samples=1).render()
+    err = capsys.readouterr().err
+    assert "Blender" in err and "frame" in err and "/25" in err

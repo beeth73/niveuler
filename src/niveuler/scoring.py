@@ -68,13 +68,13 @@ def faces_status() -> tuple[bool, str]:
     except ImportError:
         return False, "OpenCV is not installed: pip install 'niveuler[faces]'"
     if not hasattr(cv2, "FaceDetectorYN"):
-        return False, f"OpenCV {cv2.__version__} has no YuNet detector (needs 4.8 or later)"
+        return False, f"OpenCV {cv2.__version__} has no YuNet detector (needs 4.8 or later): pip install -U 'niveuler[faces]'"
     m = _face_model_path()
     if not m.is_file():
         return False, (f"no face model at {m}: get {FACE_MODEL} from github.com/opencv/opencv_zoo "
                        f"(models/face_detection_yunet) and put it there, or set NIVEULER_FACE_MODEL")
     if hashlib.sha256(m.read_bytes()).hexdigest() != FACE_MODEL_SHA256:
-        return False, f"{m} is not the expected YuNet model (SHA-256 differs); niveuler will not load it"
+        return False, f"{m} is not the expected YuNet model (SHA-256 differs); niveuler will not load it: delete it and download the model again"
     return True, ""
 
 
@@ -116,7 +116,7 @@ def _colour_frames(path: Path, step: float) -> np.ndarray:
     r = _ff.run(["ffmpeg", "-v", "error", "-nostdin", "-i", str(path), "-vf", vf, "-f", "rawvideo", "-"],
                 capture_output=True)
     if r.returncode != 0:
-        raise RuntimeError(f"cannot read frames from {path.name}: {r.stderr.decode(errors='replace')[:160]}")
+        raise RuntimeError(f"cannot read frames from {path.name}: {r.stderr.decode(errors='replace')[:160]}: check that the file plays")
     a = np.frombuffer(r.stdout, np.uint8)
     n = a.size // (S * S * 3)
     return a[: n * S * S * 3].reshape(n, S, S, 3)
@@ -148,7 +148,7 @@ def _frames(path: Path, step: float) -> np.ndarray:
     r = _ff.run(["ffmpeg", "-v", "error", "-nostdin", "-i", str(path), "-vf", vf, "-f", "rawvideo", "-"],
                 capture_output=True)
     if r.returncode != 0:
-        raise RuntimeError(f"cannot read frames from {path.name}: {r.stderr.decode(errors='replace')[:160]}")
+        raise RuntimeError(f"cannot read frames from {path.name}: {r.stderr.decode(errors='replace')[:160]}: check that the file plays")
     a = np.frombuffer(r.stdout, np.uint8)
     n = a.size // (SIDE * SIDE)
     return a[: n * SIDE * SIDE].reshape(n, SIDE, SIDE).astype(np.float32) / 255.0

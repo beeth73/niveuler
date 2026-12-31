@@ -47,7 +47,7 @@ The nine boxes in the middle. Each was tried on a real year-end film's media dur
 
 ### Effects (`nl.effects`)
 - Blender renders headless, cached by recipe. Three effects: `leak`, `glint` and `rings`, each emitted light on black (D23, D25).
-- They are added with a screen blend, which can only add light. A check after `apply()` proves that pixels outside the effect are unchanged and pixels inside it are only brighter.
+- They are added with a screen blend, which can only add light. A check after `apply()` measures a few frames, scaled down: outside the effect they should be unchanged, inside it not darker (both within 0.02 on average).
 
 ### Text (`nl.text`, `nl.fonts`)
 - Any script: shaping by HarfBuzz and FriBiDi through Pillow's Raqm layout, so Devanagari conjuncts, Arabic joining and right-to-left order come out right, including colour emoji (D28).
@@ -100,7 +100,7 @@ The nine boxes in the middle. Each was tried on a real year-end film's media dur
 - **Out:**
   - Video: H.264, HEVC, AV1, VP9, ProRes, DNxHR and lossless FFV1, in `.mp4`, `.mov`, `.mkv` and `.webm`; `.gif` and `.webp` for moving pictures without sound.
   - Sound: AAC, AC-3, E-AC-3, Opus or PCM with the picture; `.wav`, `.mp3`, `.m4a` and others alone; AmbiX for 360-degree players.
-  - Edits: `.otio` for DaVinci Resolve.
+  - Edits: `.otio` (OpenTimelineIO) for editors such as DaVinci Resolve; not yet tried inside one.
   - Subtitles: SRT/VTT, or burned in.
 - **Reads:** stills through Pillow, then LibRaw for camera RAW (`niveuler[raw]`), then FFmpeg for HEIC, EXR and the rest (D24). Video and audio through FFmpeg. Runs on Linux, Windows and macOS; CI tests all three.
 - **Uses what it finds:**

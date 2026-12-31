@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "niveuler"
-version = "0.1.4"
+version = "0.1.5"
 description = "Personal films as data: a media table, timelines cut on the beat, titles in any script, measured sound and a critic, for people and AI agents."
 readme = "README.md"
 license = "MPL-2.0"
@@ -48,9 +48,12 @@ niveuler = "niveuler.__main__:main"
 progress = ["tqdm>=4.66"]
 raw = ["rawpy>=0.21"]
 faces = ["opencv-python-headless>=4.8"]
-all = ["tqdm>=4.66", "rawpy>=0.21", "opencv-python-headless>=4.8"]
+sofa = ["h5py>=3"]
+all = ["tqdm>=4.66", "rawpy>=0.21", "opencv-python-headless>=4.8", "h5py>=3"]
 docs = ["sphinx>=8", "furo>=2024.8", "myst-parser>=4", "sphinx-copybutton>=0.5", "sphinxcontrib-mermaid>=1.0"]
-dev = ["pytest>=8", "pytest-cov>=5", "pytest-xdist>=3.6", "tqdm>=4.66", "rawpy>=0.21", "opentimelineio>=0.17", "ruff>=0.8", "pip-audit>=2.7", "mypy>=1.13",
+dev = ["pytest>=8", "pytest-cov>=5", "pytest-xdist>=3.6", "tqdm>=4.66", "rawpy>=0.21", "opentimelineio>=0.17",
+       "h5py>=3", "brotli>=1.1", "opencv-python-headless>=4.8",   # so their tests run, not skip (#22)
+       "ruff>=0.8", "pip-audit>=2.7", "mypy>=1.13",
        "sphinx>=8", "furo>=2024.8", "myst-parser>=4", "sphinx-copybutton>=0.5", "sphinxcontrib-mermaid>=1.0"]
 
 [tool.setuptools.packages.find]
@@ -58,6 +61,21 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 niveuler = ["py.typed"]
+
+# Modules written for 0.1.5 are held to mypy --strict's rules (`strict` itself cannot be set per module).
+[[tool.mypy.overrides]]
+module = ["niveuler.captions", "niveuler.archive", "niveuler.consent", "niveuler.masks", "niveuler._proposals", "niveuler._pipeline", "niveuler._performance", "niveuler._vow", "niveuler.showreport", "niveuler._machine", "niveuler._actrhythm", "niveuler._intensity", "niveuler._arc", "niveuler._graphemes", "niveuler._opening", "niveuler._turnover", "niveuler.delivery"]
+disallow_any_generics = true
+disallow_subclassing_any = true
+disallow_untyped_calls = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+check_untyped_defs = true
+disallow_untyped_decorators = true
+warn_return_any = true
+warn_unused_ignores = true
+strict_equality = true
+implicit_reexport = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

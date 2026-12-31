@@ -66,7 +66,7 @@ def rate(r, *, drop: bool | None = None) -> Rate:
         near = [v for k, v in RATES.items() if "NDF" not in k and abs(float(v.fps) - f) < 0.01]
         if not near:
             raise ValueError(f"{f:g} frames a second is not a rate niveuler numbers timecode for "
-                             f"({', '.join(k for k in RATES if 'NDF' not in k)})")
+                             f"({', '.join(k for k in RATES if 'NDF' not in k)}): use one of those")
         out = near[0]
     else:
         raise ValueError(f"a frame rate is a name or a number, not {r!r}")
@@ -90,7 +90,7 @@ def frames(tc: str, r) -> int:
     r = rate(r)
     m = TC.fullmatch(tc.strip()) if isinstance(tc, str) else None
     if not m:
-        raise ValueError(f"a timecode is HH:MM:SS:FF (HH:MM:SS;FF for drop-frame), not {tc!r}")
+        raise ValueError(f"a timecode is HH:MM:SS:FF (HH:MM:SS;FF for drop-frame), not {tc!r}, such as 01:00:00:00")
     neg, h, mi, s, sep, f = m.groups()
     h, mi, s, f = int(h), int(mi), int(s), int(f)
     drop = r.drop or sep == ";"

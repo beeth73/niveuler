@@ -35,6 +35,7 @@ class Effect:
     name: str
     af: str | None = None                                     # an FFmpeg filter chain, run as one pass
     room: dict | None = field(default=None, compare=False)    # reverb settings, run in numpy
+    adaptive: tuple | None = None                             # ("denoise", dB, extra): set from the sound itself
 
     def __str__(self) -> str:
         return self.name
@@ -102,6 +103,22 @@ def deesser(amount: float = 0.5) -> Effect:
     if not 0 <= amount <= 1:
         raise ValueError("deesser amount must be from 0 to 1")
     return Effect(f"de-esser {amount:g}", af=f"deesser=i={amount}")
+
+
+def denoise(amount_db: float = 12) -> Effect:
+    """Take steady noise down (hiss, hum's broadband part, air conditioning) by `amount_db`, with no model: FFmpeg's
+    spectral denoiser, which learns the noise as it goes (0.1.5). `nl.dsp.removed(x, [denoise()])` shows what it took."""
+    if not 1 <= amount_db <= 40:
+        raise ValueError(f"denoise amount_db must be from 1 to 40, not {amount_db:g}")
+    return Effect(f"denoise {amount_db:g} dB", adaptive=("denoise", float(amount_db), ""))
+
+
+def wind(hz: float = 120) -> Effect:
+    """Take wind and handling rumble out: a steep cut below `hz`, where wind on a microphone lives, then a gentle
+    denoise for the gusts above it (0.1.5). Voices sit above it; a deep voice may want hz=90."""
+    hz = _hz(hz, "wind")
+    return Effect(f"wind cut below {hz:g} Hz", adaptive=("denoise", 8.0, f"highpass=f={hz:g}:poles=2,"
+                                                                          f"highpass=f={hz:g}:poles=2,"))
 
 
 def delay(ms: float = 350, *, feedback: float = 0.35, mix: float = 0.3) -> Effect:
@@ -179,6 +196,8 @@ SETTINGS: dict[str, tuple[str, list[Effect]]] = {
                              [eq(2500, -4, 0.7), eq(400, -1.5, 1.0)]),
     "music bright": ("more air and punch for a song", [high_shelf(10000, 2.5), compressor(-14, ratio=2)]),
     "noise gate": ("quieten hiss and room tone between sounds", [gate(-45)]),
+    "denoise": ("steady hiss and hum taken down 12 dB, with no model", [denoise(12)]),
+    "wind": ("wind and handling rumble cut, gusts softened", [wind(120)]),
     "slapback": ("a single quick echo, as on 1950s records", [delay(110, feedback=0.15, mix=0.3)]),
     "echo": ("repeating echoes", [delay(380, feedback=0.4, mix=0.3)]),
 }
@@ -269,11 +288,50 @@ def _ffmpeg(x: np.ndarray, af: str, sr: int, lay: layouts.Layout) -> np.ndarray:
                    "-af", af, "-f", "f32le", "-ar", str(sr), "-ch_layout", lay.name, "-"],
                   input=np.ascontiguousarray(x, np.float32).tobytes(), capture_output=True)
     if out.returncode != 0:
-        raise RuntimeError(f"FFmpeg could not apply {af!r}: {out.stderr.decode(errors='replace').strip()[-300:]}")
+        raise RuntimeError(f"FFmpeg could not apply {af!r}: {out.stderr.decode(errors='replace').strip()[-300:]}. Check the values, and that FFmpeg is recent")
     y: np.ndarray = np.frombuffer(out.stdout, np.float32).reshape(-1, lay.n)
     if len(y) < len(x):                                        # filters keep the length; pad if one rounds short
         y = np.concatenate([y, np.zeros((len(x) - len(y), lay.n), np.float32)])
     return y[: len(x)].copy()
+
+
+def noise_floor_db(x: np.ndarray, sr: int = audio.SR) -> float:
+    """The level of the quietest stretches (the 10th percentile of 50 ms blocks), in dBFS: where steady noise sits."""
+    b = max(1, int(0.05 * sr))
+    n = len(x) // b
+    if not n:
+        return -80.0
+    e = (np.asarray(x[: n * b], np.float64).reshape(n, b, -1) ** 2).mean((1, 2))
+    quiet = float(10 * np.log10(np.percentile(e, 10) + 1e-20))
+    return min(quiet, _floor_between_peaks(x, sr))
+
+
+def _floor_between_peaks(x: np.ndarray, sr: int) -> float:
+    """The noise under a sound with no quiet stretch (a drone, an organ, a held chord), in dBFS (0.1.5): the median
+    of the mean power spectrum over 100 Hz to 12 kHz, as white noise's level. Tones fill few bins, so the median sits
+    on the noise between them; without this the floor was the tone itself, and denoise took 2 to 3.5 dB off the
+    upper partials of a drone (found by the Lenovo's #19 tests)."""
+    y = np.asarray(x, np.float64)
+    y = y.mean(axis=1) if y.ndim > 1 else y
+    y = y[: 10 * sr]
+    size = 4096
+    frames = len(y) // size
+    if frames < 4:
+        return 0.0                                              # too short to say: the quiet-stretch measure stands
+    w = np.hanning(size)
+    spec = (np.abs(np.fft.rfft(y[: frames * size].reshape(frames, size) * w, axis=1)) ** 2).mean(axis=0)
+    f = np.fft.rfftfreq(size, 1 / sr)
+    band = (f >= 100) & (f <= min(12_000, sr / 2 - 1))
+    var = float(np.median(spec[band])) / float((w ** 2).sum()) * 2   # one-sided spectrum: twice per positive bin
+    return float(10 * np.log10(var + 1e-20))
+
+
+def _adaptive_af(spec: tuple, x: np.ndarray, sr: int) -> str:
+    """FFmpeg's spectral denoiser needs to be told where the noise sits; a floor guessed wrong removes nothing (found
+    testing 0.1.5: told -60 dB, hiss at -34 dB went untouched). So the floor is measured on the sound itself first."""
+    kind, amount, before = spec
+    floor = min(-20.0, max(-80.0, noise_floor_db(x, sr) + 3.0))
+    return f"{before}afftdn=nr={amount:g}:nf={floor:.1f}:nt=w"
 
 
 def apply(x: np.ndarray, effects, sr: int = audio.SR) -> np.ndarray:
@@ -285,8 +343,15 @@ def apply(x: np.ndarray, effects, sr: int = audio.SR) -> np.ndarray:
         x = x[:, None]
     lay = layouts.detect(x)
     fx = chain(effects)
-    y, run = x, []
+    y = x
+    run: list[str] = []
     for e in fx + [None]:
+        if e is not None and e.adaptive is not None:
+            if run:                                  # measure the sound as it is at this point in the chain
+                y = _ffmpeg(y, ",".join(run), sr, lay)
+                run = []
+            run.append(_adaptive_af(e.adaptive, y, sr))
+            continue
         if e is not None and e.af is not None:
             run.append(e.af)
             continue
