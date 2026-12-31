@@ -92,6 +92,8 @@ jobs:
         run: python -m mypy
       - name: Doctor
         run: niveuler doctor
+      - name: FFmpeg formats
+        run: python -m pytest -q -s tests/test_formats015.py
       - name: Tests
         run: python -m pytest -q -ra -n auto --cov=niveuler --cov-report=term --cov-fail-under=84
   consumer:
