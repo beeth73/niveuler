@@ -1,5 +1,3 @@
-<p align="center"><img src="docs/logo.png" alt="niveuler: the name in the frame of a strip of film" width="470"></p>
-
 # niveuler
 
 **Personal films as data, for people and AI agents.** Your media folder becomes a pandas table. A cut becomes a timeline you can print, diff and hand to an editor as OpenTimelineIO. Titles work in any language and script, the sound is mixed in stereo or 5.1 at a measured loudness, and one edit is delivered to every screen it is going to: a television, a phone, headphones. A critic reviews the result. Everything runs on your own machine.
@@ -168,7 +166,7 @@ the next scene. The lines are adapted from Arthur Conan Doyle and spoken by synt
 The pictures are made with the new, experimental stage, `nl.scene.stage`: flat shapes, glows, haze and type set at
 depths in plain Python, a camera travelling through them with shakes and motion blur, rendered by Blender as flat
 colour or as a lit paper diorama in which lamps cast soft shadows. [The notebook](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/holmes.ipynb)
-shows each 0.1.5 feature with its output on the way. [Watch the film on YouTube](https://www.youtube.com/watch?v=9iA6ya8zYHs) (and [as a Short](https://www.youtube.com/shorts/dn1Ch2NdYok)). [holmes.html](https://raw.githubusercontent.com/beeth73/niveuler/main/docs/notebooks/holmes.html) is the same notebook as one offline page, with the film at the top.
+shows each 0.1.5 feature with its output on the way. [holmes.html](https://raw.githubusercontent.com/beeth73/niveuler/main/docs/notebooks/holmes.html) is the same notebook as one offline page, with the film at the top.
 
 Unlike the earlier films, which fetch everything they use, this notebook runs against the film's own working
 folder (its shot code, its voices and its sounds), which is not in the repository; read it here with its
@@ -189,7 +187,7 @@ seconds left as found.
 into stone in Blender, in English and Marathi. It draws photographs in ink before the photographs come through,
 cuts the first part on the sitar's phrases and the rest on each singer's lines, and lays in street sounds, a mill
 whistle and a train. Caruso's start is chosen so that his last note ends the film on a cadence. The end card says
-what was made. The critic checks the film before it is delivered. [Watch the film on YouTube](https://www.youtube.com/watch?v=SgxHjizCSng). [indo-gothic.html](https://raw.githubusercontent.com/beeth73/niveuler/main/docs/notebooks/indo-gothic.html)
+what was made. The critic checks the film before it is delivered. [indo-gothic.html](https://raw.githubusercontent.com/beeth73/niveuler/main/docs/notebooks/indo-gothic.html)
 is the same notebook as one offline page, with the film at the top.
 
 ```bash
@@ -200,7 +198,7 @@ jupyter lab indo-gothic.ipynb
 
 Every release has a name and a film on its theme. [*Moonlight*](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/moonlight.ipynb)
 (0.1.3) cuts eleven moonlit paintings from The Met to Beethoven's *Adagio sostenuto*, on the harmony, with a title
-page in three scripts, and delivers it to every screen. [Watch it on YouTube](https://www.youtube.com/watch?v=0TvBTRYNVfU).
+page in three scripts, and delivers it to every screen.
 
 ## How it works
 
@@ -262,9 +260,9 @@ published as a site, its pages read on GitHub too:
 | Library reference | Every module, class and function, made from the docstrings (in the built site; `nl.help` and `help()` in Python) |
 | [Glossary](https://github.com/beeth73/niveuler/blob/main/docs/glossary.md) | The editing and sound terms used here |
 | [What's new](https://github.com/beeth73/niveuler/blob/main/CHANGELOG.md) | Every notable change |
-| [Holmes notebook](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/holmes.ipynb) | A tour of 0.1.5 as a film: *My Friend, Sherlock Holmes*, 30 seconds told by Watson, drawn as flat illustration with the stage in Blender ([film](https://www.youtube.com/watch?v=9iA6ya8zYHs)) |
-| [Indo-Gothic notebook](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/indo-gothic.ipynb) | A whole film of Bombay's Gothic buildings, with Blender and three cleaned records from 1902 to 1905 ([film](https://www.youtube.com/watch?v=SgxHjizCSng)) |
-| [Moonlight notebook](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/moonlight.ipynb) | A whole film from The Met's paintings and Beethoven, step by step ([film](https://www.youtube.com/watch?v=0TvBTRYNVfU)) |
+| [Holmes notebook](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/holmes.ipynb) | A tour of 0.1.5 as a film: *My Friend, Sherlock Holmes*, 30 seconds told by Watson, drawn as flat illustration with the stage in Blender |
+| [Indo-Gothic notebook](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/indo-gothic.ipynb) | A whole film of Bombay's Gothic buildings, with Blender and three cleaned records from 1902 to 1905 |
+| [Moonlight notebook](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/moonlight.ipynb) | A whole film from The Met's paintings and Beethoven, step by step |
 | [About the project](https://github.com/beeth73/niveuler/blob/main/docs/project/index.md) | The design, [public API](https://github.com/beeth73/niveuler/blob/main/docs/project/API.md), [decisions](https://github.com/beeth73/niveuler/blob/main/docs/project/DECISIONS.md), [quality criteria](https://github.com/beeth73/niveuler/blob/main/docs/project/QA.md), trials, critique and [roadmap](https://github.com/beeth73/niveuler/blob/main/docs/project/ROADMAP.md) |
 
 ## Development
