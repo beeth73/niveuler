@@ -1,5 +1,5 @@
 # Build tools for the files niveuler ships (CI and release.yml set PIP_CONSTRAINT to this file), so the
 # isolated build uses the patched setuptools while pyproject's floor stays at 77 (D59).
-setuptools>=84.1
+setuptools>=84.2.1
 build==1.6.1
 twine==7.0.0
