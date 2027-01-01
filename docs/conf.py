@@ -60,7 +60,7 @@ html_theme = "furo"
 html_title = "niveuler: films from your photos, clips and music in Python"       # what search results show
 html_short_title = "niveuler"
 html_static_path: list[str] = []
-html_extra_path = ["_extra"]                # CNAME (the custom domain) and llms.txt, at the site's root
+html_extra_path = ["_extra"]                # CNAME (the custom domain), llms.txt and Google's site check, at the root
 html_theme_options = {
     "source_repository": "https://github.com/beeth73/niveuler/",
     "source_branch": "main",
