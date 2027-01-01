@@ -211,6 +211,10 @@ def _diag_keep(name, *files):                                  # diagnostic bran
         out.mkdir(parents=True, exist_ok=True)
         for f in files:
             shutil.copy2(f, out / Path(f).name)
+        import json
+
+        from niveuler import _ff
+        (out / "log.json").write_text(json.dumps(getattr(_ff, "_DIAG", []), indent=1))
 
 
 @pytest.mark.slow

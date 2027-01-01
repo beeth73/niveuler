@@ -104,6 +104,10 @@ def _diag_keep(name, *files):                                  # diagnostic bran
         out.mkdir(parents=True, exist_ok=True)
         for f in files:
             shutil.copy2(f, out / Path(f).name)
+        import json
+
+        from niveuler import _ff
+        (out / "log.json").write_text(json.dumps(getattr(_ff, "_DIAG", []), indent=1))
 
 
 @needs_ffmpeg
@@ -188,4 +192,6 @@ def test_cached_pieces_join_with_a_relative_cache_folder(tmp_path, monkeypatch):
     _small_pieces(monkeypatch)
     first, said = _render(_cut(), tmp_path / "a.mp4")
     again, said = _render(_cut(), tmp_path / "b.mp4")
+    if again != first:
+        _diag_keep("relative", tmp_path / "a.mp4", tmp_path / "b.mp4")
     assert said and again == first

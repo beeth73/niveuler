@@ -223,3 +223,37 @@ def pytest_sessionfinish(session, exitstatus):
     if why and session.exitstatus == 0:
         tr.write_line(why, red=True)
         session.exitstatus = 1
+
+
+@pytest.fixture(autouse=True)
+def _diag_log(monkeypatch):
+    """Diagnostic branch only: every FFmpeg command a test runs, with a hash of each input file it names."""
+    import hashlib
+    import re
+
+    from niveuler import _ff
+    real = _ff.run
+    log = []
+    _ff._DIAG = log
+
+    def digest(p):
+        try:
+            return hashlib.sha256(Path(p).read_bytes()).hexdigest()[:12]
+        except OSError:
+            return None
+
+    def run(cmd, **kw):
+        cmd = [str(c) for c in cmd]
+        files = {}
+        for c in cmd:
+            if len(c) < 400 and os.path.isfile(c):
+                files[c] = digest(c)
+                if c.endswith(".txt"):
+                    txt = Path(c).read_text(encoding="utf-8", errors="replace")
+                    files[c + " (text)"] = txt
+                    for m in re.findall(r"file '([^']+)'", txt):
+                        files[m] = digest(m.replace("'\\''", "'"))
+        r = real(cmd, **kw)
+        log.append({"cmd": cmd, "inputs": files, "rc": getattr(r, "returncode", None)})
+        return r
+    monkeypatch.setattr(_ff, "run", run)
