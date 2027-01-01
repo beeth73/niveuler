@@ -9,9 +9,16 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 The first fix release of 0.1.5 *Holmes*: no new features, and nothing that worked in 0.1.5 changes.
 
 ### Fixed
-- The same cut rendered twice is byte for byte the same again on Windows: a shot dissolving into the next now carries
-  one spare frame past the dissolve, so FFmpeg's xfade no longer learns that the transition is over from the shot's
-  end, which its threads delivered before or after the last frames (about 1 render in 15 differed).
+- A shot dissolving into the next now carries one spare frame past the dissolve, so FFmpeg's xfade no longer learns
+  that the transition is over from the shot's end, which its threads delivered before or after the last frames. On
+  Windows this made about 1 render in 15 of the same cut differ; it is not the whole cause (see Known issue).
+- Renders running at once no longer share one temporary file for a shrunk photo or a decoded picture: each writes
+  its own and moves it into place, retrying for half a second when Windows holds the file, and uses the copy another
+  render already put there. A picture that failed to move was silently used at full size instead.
+- A slow answer from FFmpeg no longer switches colour conversion to the older path: the check of whether `scale`
+  converts colour is asked up to three times, and a timeout is no longer read as "no".
+- A relative `NIVEULER_CACHE` is made a full path: cached pieces are joined from a list in a temporary folder, where
+  a relative path named files that were not there, and the render failed.
 - CI's Blender download falls back to two of Blender's mirrors when download.blender.org refuses GitHub's runners,
   and is checked against a SHA-256 pinned in the workflow instead of a checksum file from the same server.
 - The README's logo shows on PyPI too: it was linked by a path inside the repository, which only GitHub can follow.
@@ -25,13 +32,21 @@ The first fix release of 0.1.5 *Holmes*: no new features, and nothing that worke
 - The roadmap plans two items for 0.1.6: a benchmark of how strong this computer is for each kind of work, with
   time estimates built on it, and a published comparison of niveuler and raw FFmpeg in the hands of an AI agent.
 
+### Known issue
+- **Windows:** on some Windows machines the same cut rendered twice can still differ by a few shades (at most 16 of
+  255) in a few frames of one shot. The sound, the frame count and what you see are the same, and
+  `nl.critique.same` passes, but the bytes differ. Linux and macOS give the same bytes every time, and CI requires
+  it. On Windows the byte-for-byte tests check `nl.critique.same` instead until this is fixed. Being worked on:
+  [issue #34](https://github.com/beeth73/niveuler/issues/34).
+
 ### Checked before release
-- `scripts/check.sh` on the Mac (Python 3.11): ruff, mypy, the strict docs build and the whole suite, 1303 passed,
+- `scripts/check.sh` on the Mac (Python 3.11): ruff, mypy, the strict docs build and the whole suite, 1309 passed,
   9 skipped, coverage 87%.
 - The whole suite as a machine without text shaping (`NIVEULER_NO_SHAPING=1`) on the Mac: 1289 passed, 23 skipped.
 - Blender 5.3.1 on the Mac: the scene, stage and golden tests, 136 passed, none skipped.
-- The Windows fix: 45 of 45 and 45 of 45 renders of the same cut byte for byte the same on Windows (it had been about
-  1 in 15 different).
+- The dissolve fix: 45 of 45 and 45 of 45 renders of the same cut byte for byte the same on Windows, rendering that
+  cut alone in a loop (it had been about 1 in 15 different). In the whole suite some Windows machines still differ:
+  the known issue above.
 - GitHub CI on this code: Linux on Python 3.10 and 3.13, macOS and Windows on 3.13, Blender, the wheel installed
   alone, and the audit. Python 3.10 and 3.13 were not run on the Mac, which has neither installed.
 

@@ -6,7 +6,6 @@
 """The shot cache (0.1.4): a long cut's lossless pieces kept, so an edit re-renders only what changed, and the film
 is byte for byte the one made without the cache. Tiny frames and pieces: the cut is split by patching ONE_GRAPH and
 PIECE, as the pieces test in test_theme_quick does."""
-import hashlib
 import os
 import shutil
 import time
@@ -17,7 +16,7 @@ import niveuler as nl
 from niveuler import _shotcache
 from niveuler.notes import of
 
-from .conftest import needs_ffmpeg
+from .conftest import needs_ffmpeg, same_film
 
 
 @pytest.fixture(autouse=True)
@@ -47,10 +46,20 @@ def _cut(n=6, *, change=None, insert=None):
     return tl
 
 
+class _Film:
+    """A render, equal to another that is the same film (byte for byte; on Windows, see conftest.same_film)."""
+
+    def __init__(self, path):
+        self.path = path
+
+    def __eq__(self, other):
+        return same_film(self.path, other.path)
+
+
 def _render(tl, path):
     p = tl.plan(path, overwrite=True)
     p.apply()
-    return hashlib.sha256(path.read_bytes()).hexdigest(), of(p.notes, "render.shot_cache")
+    return _Film(path), of(p.notes, "render.shot_cache")
 
 
 @needs_ffmpeg

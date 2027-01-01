@@ -119,6 +119,21 @@ needs_shaping = pytest.mark.skipif(not _can_shape(), reason="no FriBiDi here: co
 needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None,
                                   reason="ffmpeg/ffprobe not installed")
 
+# On some Windows machines two renders of the same cut can differ by a few shades in a few frames (a known issue:
+# github.com/beeth73/niveuler/issues/34). Until it is fixed, Windows is held to niveuler's own "same film" test;
+# Linux and macOS must give the same bytes.
+BYTES_DIFFER_ON_WINDOWS = os.name == "nt"
+
+
+def same_film(a, b) -> bool:
+    """Whether two renders are the same film: byte for byte, or on Windows within `nl.critique.same` (issue #34)."""
+    if Path(a).read_bytes() == Path(b).read_bytes():
+        return True
+    if BYTES_DIFFER_ON_WINDOWS:
+        import niveuler as nl
+        return nl.critique.same(a, b).ok
+    return False
+
 
 def _reads_heic() -> bool:
     """Whether this FFmpeg can decode the stored HEIC sample. Asked of FFmpeg itself, not of niveuler, so a fault

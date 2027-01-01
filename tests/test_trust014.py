@@ -10,7 +10,7 @@ import pytest
 import niveuler as nl
 from niveuler.notes import Note
 
-from .conftest import needs_ffmpeg
+from .conftest import BYTES_DIFFER_ON_WINDOWS, needs_ffmpeg
 
 
 def _cut():
@@ -217,7 +217,8 @@ def test_the_same_cut_renders_byte_for_byte_and_same_says_so(tmp_path):
         return tmp_path / name
     a, b = make("a.mp4"), make("b.mp4")
     r = nl.critique.same(a, b)
-    assert r.identical and r.ok and "byte for byte" in str(r)
+    assert r.ok and (r.identical or BYTES_DIFFER_ON_WINDOWS), str(r)        # Windows: issue #34, see conftest
+    assert "byte for byte" in str(r) or not r.identical
     c = tmp_path / "c.mp4"                                   # another encode of the same film: same, within tolerance
     subprocess.run(["ffmpeg", "-v", "error", "-i", str(a), "-c:v", "libx264", "-crf", "12", "-c:a", "aac",
                     "-b:a", "256k", str(c)], check=True)

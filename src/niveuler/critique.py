@@ -430,6 +430,8 @@ def same(a, b) -> Same:
     """Whether two renders are the same film (0.1.4): the same cut rendered twice on one machine is byte for byte
     equal; on two machines (other FFmpeg builds, other encoders) it must match frame for frame within
     `SAME_PSNR_DB`, with loudness within `SAME_LUFS` and true peak within `SAME_PEAK_DB`.
+    On Windows two renders on one machine can still differ by a few shades (a known issue, being worked on:
+    github.com/beeth73/niveuler/issues/34); they pass within the tolerances, but are not byte for byte equal.
 
         >>> nl.critique.same("cut-on-mac.mp4", "cut-on-linux.mp4")"""
     import hashlib

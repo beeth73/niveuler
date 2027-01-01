@@ -26,7 +26,10 @@
 
 *niveuler* is said "nee-vu-ler". It comes from the French *niveler*, "to level", with its middle e turned into "eu" (niv·eu·ler). It is written in code as `import niveuler as nl`.
 
-Status: alpha (0.1.5, *Holmes*). Names marked stable in the [public API](https://github.com/beeth73/niveuler/blob/main/docs/project/API.md) are meant to last; models and connectors are experimental; everything else may still change.
+Status: alpha (0.1.5.1, *Holmes*). Names marked stable in the [public API](https://github.com/beeth73/niveuler/blob/main/docs/project/API.md) are meant to last; models and connectors are experimental; everything else may still change.
+
+> [!WARNING]
+> **Windows: a known issue, being worked on.** On Linux and macOS the same cut rendered twice gives the same file, byte for byte, and CI checks it on every change. On some Windows machines a second render can differ from the first by a few shades in a few frames: the same film to the eye and to `nl.critique.same`, but not the same bytes. See [issue #34](https://github.com/beeth73/niveuler/issues/34).
 
 ## Install
 
