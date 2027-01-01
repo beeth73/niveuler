@@ -4,12 +4,34 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+## [0.1.5.1] *Holmes* - 2027-01-01
+
+The first fix release of 0.1.5 *Holmes*: no new features, and nothing that worked in 0.1.5 changes.
+
 ### Fixed
 - The same cut rendered twice is byte for byte the same again on Windows: a shot dissolving into the next now carries
   one spare frame past the dissolve, so FFmpeg's xfade no longer learns that the transition is over from the shot's
   end, which its threads delivered before or after the last frames (about 1 render in 15 differed).
 - CI's Blender download falls back to two of Blender's mirrors when download.blender.org refuses GitHub's runners,
   and is checked against a SHA-256 pinned in the workflow instead of a checksum file from the same server.
+- The README's logo shows on PyPI too: it was linked by a path inside the repository, which only GitHub can follow.
+
+### Changed
+- The README links each release film on YouTube: *Moonlight*, *Indo-Gothic* and *My Friend, Sherlock Holmes*.
+- The README opens with the niveuler logo, a film strip drawn with niveuler's stage and rendered by Blender.
+- The documentation is published as a website, built from `docs/` with the strict Sphinx build on every change to
+  main; the README's documentation links are unchanged.
+- CI runs on pull requests and on pushes to main, no longer on every push to the development branch.
+
+### Checked before release
+- `scripts/check.sh` on the Mac (Python 3.11): ruff, mypy, the strict docs build and the whole suite, 1303 passed,
+  9 skipped, coverage 87%.
+- The whole suite as a machine without text shaping (`NIVEULER_NO_SHAPING=1`) on the Mac: 1289 passed, 23 skipped.
+- Blender 5.3.1 on the Mac: the scene, stage and golden tests, 136 passed, none skipped.
+- The Windows fix: 45 of 45 and 45 of 45 renders of the same cut byte for byte the same on Windows (it had been about
+  1 in 15 different).
+- GitHub CI on this code: Linux on Python 3.10 and 3.13, macOS and Windows on 3.13, Blender, the wheel installed
+  alone, and the audit. Python 3.10 and 3.13 were not run on the Mac, which has neither installed.
 
 ## [0.1.5] *Holmes* - 2027-01-01
 

@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/logo.png" alt="niveuler: the name in the frame of a strip of film" width="470"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/beeth73/niveuler/main/docs/logo.png" alt="niveuler: the name in the frame of a strip of film" width="470"></p>
 
 # niveuler
 
