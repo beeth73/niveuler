@@ -13,6 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         ffmpeg: ["8.1"]
+        pin: [cpus, "1"]
         run: [1, 2, 3]
     runs-on: windows-latest
     steps:
@@ -42,12 +43,13 @@ jobs:
         shell: bash
         env:
           DIAG_KEEP: ${{ runner.temp }}/keep
+          NIVEULER_DIAG_X264: ${{ matrix.pin }}
         run: |
           set +e +o pipefail
           for i in $(seq 1 10); do python -m pytest -q -n 4 -p no:cacheprovider tests/test_shotcache014.py "tests/test_trust014.py::test_the_same_cut_renders_byte_for_byte_and_same_says_so" tests/test_theme_quick.py 2>&1 | grep -E "passed|failed|FAILED" | sed "s/^/[$i] /"; done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: keep-${{ matrix.ffmpeg }}-${{ matrix.run }}
+          name: keep-${{ matrix.pin }}-${{ matrix.run }}
           path: ${{ runner.temp }}/keep
           if-no-files-found: ignore

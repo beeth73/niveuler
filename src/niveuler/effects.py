@@ -243,6 +243,10 @@ def _encoder(out: Path, *, draft: bool = False) -> list[str]:
         enc = _ff.h264()
         if q != "high" and enc[1] == "libx264":
             enc = ["-c:v", "libx264", "-crf", {"standard": "20", "small": "26"}[q], "-preset", "slow"]
+        import os as _os                  # diagnostic branch only: pin x264's threads to test the Windows flake
+        pin = _os.environ.get("NIVEULER_DIAG_X264", "")
+        if pin and enc[1] == "libx264":
+            enc = [*enc, "-threads", str(_os.cpu_count() or 1) if pin == "cpus" else pin]
         return [*enc, "-pix_fmt", "yuv420p", *mp4, *_color.TAGS]  # libx264 if present, else a fallback
     if c == "gif":                     # the palette is made in the graph (see _render); no sound
         return ["-c:v", "gif", "-loop", "0"]
