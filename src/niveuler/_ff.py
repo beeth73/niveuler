@@ -159,6 +159,9 @@ def _run_tree(cmd: list[str], *, timeout: float, capture_output: bool = False, i
 
 def run(cmd: list, *, timeout: float | None = None, **kw) -> subprocess.CompletedProcess:
     """subprocess.run for ffmpeg/ffprobe with the rules above. A timeout raises RuntimeError naming the input."""
+    flags = os.environ.get("NIVEULER_DIAG_CPUFLAGS")       # diagnostic branch only
+    if flags and cmd and str(cmd[0]) == "ffmpeg":
+        cmd = [cmd[0], "-cpuflags", flags, *cmd[1:]]
     hard = harden(cmd)
     limit = _limit(hard, timeout)
     if kw.get("text") and "encoding" not in kw:      # FFmpeg prints UTF-8 on every system (QA round 3, finding 4)
