@@ -1,3 +1,8 @@
+# SPDX-License-Identifier: MPL-2.0
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 """Diagnostic (throwaway branch, not for main): render test_shotcache014's cut many times and record which layer varies.
 
 Each worker renders the cut with the shot cache on (the cache cleared first, so every piece is made) and off, and

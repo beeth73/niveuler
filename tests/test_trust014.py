@@ -217,6 +217,20 @@ def test_the_same_cut_renders_byte_for_byte_and_same_says_so(tmp_path):
         return tmp_path / name
     a, b = make("a.mp4"), make("b.mp4")
     r = nl.critique.same(a, b)
+    if not r.identical:                                          # diagnostic branch only: say what differs
+        def md5s(p, s):
+            q = subprocess.run(["ffmpeg", "-v", "error", "-i", str(p), "-map", f"0:{s}", "-f", "framemd5", "-"],
+                               capture_output=True, text=True)
+            return [x for x in q.stdout.splitlines() if x and not x.startswith("#")]
+        for s in ("v", "a"):
+            x, y = md5s(a, s), md5s(b, s)
+            diff = [(i, p, q) for i, (p, q) in enumerate(zip(x, y)) if p != q]
+            print(f"DIAG stream {s}: {len(x)} vs {len(y)} packets, {len(diff)} differ; first: {diff[:2]}; last: {diff[-1:]}")
+        for f in (a, b):
+            q = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,nb_frames,duration"
+                                ":format=duration,size", "-of", "compact", str(f)], capture_output=True, text=True)
+            print(f"DIAG {f.name}: {q.stdout.strip()}")
+        print("DIAG", str(r))
     assert r.identical and r.ok and "byte for byte" in str(r)
     c = tmp_path / "c.mp4"                                   # another encode of the same film: same, within tolerance
     subprocess.run(["ffmpeg", "-v", "error", "-i", str(a), "-c:v", "libx264", "-crf", "12", "-c:a", "aac",

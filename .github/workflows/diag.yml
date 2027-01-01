@@ -1,5 +1,6 @@
 name: diag-shotcache
-# Throwaway: reproduces the shot-cache test failure on Windows inside the full suite. Deleted with its branch.
+# Throwaway: reproduces the Windows render differences inside the full suite, on two FFmpeg builds. Deleted with
+# its branch.
 on:
   push:
     branches: [fix-windows-shotcache]
@@ -11,7 +12,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: [1, 2, 3, 4]
+        ffmpeg: [choco, "8.1"]
+        run: [1, 2, 3]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -20,15 +22,29 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      - name: FFmpeg (Windows)
+      - name: FFmpeg from Chocolatey
+        if: matrix.ffmpeg == 'choco'
         run: choco install ffmpeg -y --no-progress
+      - name: FFmpeg 8.1 (the build Linux CI pins)
+        if: matrix.ffmpeg == '8.1'
+        shell: bash
+        run: |
+          name="ffmpeg-n8.1.4-54-gc9f829d653-win64-gpl-8.1"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$name.zip" "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-30-12-43/$name.zip"
+          sha256sum "$RUNNER_TEMP/$name.zip"
+          7z x -y -o"$RUNNER_TEMP" "$RUNNER_TEMP/$name.zip" > /dev/null
+          echo "$RUNNER_TEMP/$name/bin" >> "$GITHUB_PATH"
       - name: Install
         env:
           PIP_CONSTRAINT: constraints/build.txt
-        run: python -m pip install -c constraints/ci.txt -e ".[dev]"
+        run: |
+          ffmpeg -hide_banner -version | Select-Object -First 1
+          python -m pip install -c constraints/ci.txt -e ".[dev]"
       - name: Whole suite, as CI runs it
+        continue-on-error: true
         run: python -m pytest -q -n auto -s -p no:cacheprovider tests 2>&1 | Select-String -Pattern "DIAG|passed|failed|FAILED"
-      - name: The shot-cache tests alone, 25 times, beside a busy machine
+      - name: The two render tests, 20 times, four at once
+        continue-on-error: true
         shell: bash
         run: |
-          for i in $(seq 1 25); do python -m pytest -q -n 4 -s -p no:cacheprovider tests/test_shotcache014.py tests/test_theme_quick.py 2>&1 | grep -E "DIAG|passed|failed|FAILED" | sed "s/^/[$i] /"; done
+          for i in $(seq 1 20); do python -m pytest -q -n 4 -s -p no:cacheprovider tests/test_shotcache014.py "tests/test_trust014.py::test_the_same_cut_renders_byte_for_byte_and_same_says_so" tests/test_theme_quick.py 2>&1 | grep -E "DIAG|passed|failed|FAILED" | sed "s/^/[$i] /"; done
