@@ -6,15 +6,16 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "niveuler"
 version = "0.1.5.1"
-description = "Personal films as data: a media table, timelines cut on the beat, titles in any script, measured sound and a critic, for people and AI agents."
+description = "A Python video editing library: turn your own photos, clips and music into a finished film, cut on the beat, with titles in any script, measured sound and a critic. Safe for AI agents to drive."
 readme = "README.md"
 license = "MPL-2.0"
 license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.10"
 dependencies = ["pandas>=2.2", "numpy>=1.26", "pillow>=10", "fonttools>=4.40"]
 authors = [{ name = "The niveuler contributors" }]
-keywords = ["video", "film", "editing", "ffmpeg", "photos", "music", "beat detection", "subtitles",
-            "colour management", "ai agents", "mcp", "opentimelineio"]
+keywords = ["video", "video editing", "film", "editing", "slideshow", "montage", "ffmpeg", "photos", "music",
+            "beat detection", "beat sync", "subtitles", "loudness", "colour management", "ai agents", "mcp",
+            "opentimelineio"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
@@ -35,11 +36,11 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/beeth73/niveuler"
-Documentation = "https://github.com/beeth73/niveuler/tree/main/docs"
+Homepage = "https://niveuler.bhushanladgaonkar.me/"
+Documentation = "https://niveuler.bhushanladgaonkar.me/"
 Source = "https://github.com/beeth73/niveuler"
 Issues = "https://github.com/beeth73/niveuler/issues"
-Changelog = "https://github.com/beeth73/niveuler/blob/main/CHANGELOG.md"
+Changelog = "https://niveuler.bhushanladgaonkar.me/whatsnew.html"
 
 [project.scripts]
 niveuler = "niveuler.__main__:main"

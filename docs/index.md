@@ -1,4 +1,4 @@
-# niveuler documentation
+# niveuler: make films from your photos, clips and music in Python
 
 Personal films as data, for people and AI agents: a table of your media, a timeline cut on the beat, titles in any
 script, sound at a measured loudness in stereo, 5.1 or for headphones, the same edit delivered to every screen, and

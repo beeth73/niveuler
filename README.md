@@ -8,6 +8,9 @@
 <tr><td>Testing</td><td>
 <a href="https://github.com/beeth73/niveuler/actions/workflows/ci.yml"><img alt="CI on Linux, macOS and Windows" src="https://github.com/beeth73/niveuler/actions/workflows/ci.yml/badge.svg"></a>
 </td></tr>
+<tr><td>Docs</td><td>
+<a href="https://niveuler.bhushanladgaonkar.me/"><img alt="Documentation" src="https://img.shields.io/badge/docs-niveuler.bhushanladgaonkar.me-9a5b00"></a>
+</td></tr>
 <tr><td>Package</td><td>
 <a href="https://pypi.org/project/niveuler/"><img alt="PyPI version" src="https://img.shields.io/pypi/v/niveuler"></a>
 <a href="https://pypi.org/project/niveuler/"><img alt="Python versions" src="https://img.shields.io/pypi/pyversions/niveuler"></a>
@@ -26,7 +29,7 @@
 
 *niveuler* is said "nee-vu-ler". It comes from the French *niveler*, "to level", with its middle e turned into "eu" (niv·eu·ler). It is written in code as `import niveuler as nl`.
 
-Status: alpha (0.1.5.1, *Holmes*). Names marked stable in the [public API](https://github.com/beeth73/niveuler/blob/main/docs/project/API.md) are meant to last; models and connectors are experimental; everything else may still change.
+Status: alpha (0.1.5.1, *Holmes*). Names marked stable in the [public API](https://niveuler.bhushanladgaonkar.me/project/API.html) are meant to last; models and connectors are experimental; everything else may still change.
 
 > [!WARNING]
 > **Windows: a known issue, being worked on.** On Linux and macOS the same cut rendered twice gives the same file, byte for byte, and CI checks it on every change. On some Windows machines a second render can differ from the first by a few shades in a few frames: the same film to the eye and to `nl.critique.same`, but not the same bytes. See [issue #34](https://github.com/beeth73/niveuler/issues/34).
@@ -46,7 +49,7 @@ conda install -c conda-forge niveuler
 
 conda-forge's Pillow is built without text layout, so under conda, titles in Indic, Arabic and similar scripts are refused (`niveuler doctor` says so); the pip install has it.
 
-Video and sound need **FFmpeg** 6.0 at least; HEIC photos need 7.1 and HDR or wide-gamut clips need 8 ([minimum version of each feature](https://github.com/beeth73/niveuler/blob/main/docs/using/install.md#minimum-versions)):
+Video and sound need **FFmpeg** 6.0 at least; HEIC photos need 7.1 and HDR or wide-gamut clips need 8 ([minimum version of each feature](https://niveuler.bhushanladgaonkar.me/using/install.html#minimum-versions)):
 
 | System | FFmpeg | For Indic, Arabic and Hebrew titles |
 |---|---|---|
@@ -135,12 +138,12 @@ tl.accept("review.black", "the film opens on black")        # a note that is mea
 
 Titles can be 3D letters or words carved in stone, photographs can be drawn in ink, and whole flat illustrated
 scenes can be built shape by shape (experimental, `nl.scene.stage`), all rendered in
-[Blender](https://github.com/beeth73/niveuler/blob/main/docs/howto/scenes.md). Old records are
-[cleaned](https://github.com/beeth73/niveuler/blob/main/docs/howto/old-records.md), with everything taken off
-kept to listen to. Hindustani music cuts on its [tala](https://github.com/beeth73/niveuler/blob/main/docs/howto/tala.md).
-A cut [goes out as OpenTimelineIO and comes back](https://github.com/beeth73/niveuler/blob/main/docs/howto/resolve.md),
+[Blender](https://niveuler.bhushanladgaonkar.me/howto/scenes.html). Old records are
+[cleaned](https://niveuler.bhushanladgaonkar.me/howto/old-records.html), with everything taken off
+kept to listen to. Hindustani music cuts on its [tala](https://niveuler.bhushanladgaonkar.me/howto/tala.html).
+A cut [goes out as OpenTimelineIO and comes back](https://niveuler.bhushanladgaonkar.me/howto/resolve.html),
 for DaVinci Resolve and other editors (tested by writing the file and reading it back, not inside Resolve), or
-leaves as a CMX3600 EDL. [Editing a cut](https://github.com/beeth73/niveuler/blob/main/docs/howto/editing.md)
+leaves as a CMX3600 EDL. [Editing a cut](https://niveuler.bhushanladgaonkar.me/howto/editing.html)
 has the rest.
 
 ## Sound for every room
@@ -157,7 +160,7 @@ print(nl.critique.review("film-5.1.mp4"))                # surround checks too: 
 The `cinema` theme is 24 fps, but a cut keeps the rate it was made at. To deliver at 24, render `tl.copy(fps=24)` in its
 place; clips shot at another rate then repeat or drop frames.
 
-The [surround guide](https://github.com/beeth73/niveuler/blob/main/docs/howto/surround.md), [narration](https://github.com/beeth73/niveuler/blob/main/docs/howto/narration.md) and [exporting for any screen](https://github.com/beeth73/niveuler/blob/main/docs/howto/export.md) go further.
+The [surround guide](https://niveuler.bhushanladgaonkar.me/howto/surround.html), [narration](https://niveuler.bhushanladgaonkar.me/howto/narration.html) and [exporting for any screen](https://niveuler.bhushanladgaonkar.me/howto/export.html) go further.
 
 ## A whole film, step by step: Holmes
 
@@ -213,7 +216,7 @@ page in three scripts, and delivers it to every screen. [Watch it on YouTube](ht
 4. **`tl.plan(path)`** says what will be written; **`apply()`** renders it with one encode.
 5. **`tl.check(path)`** measures the finished file (loudness, flashes, black, freezes); **`tl.to_otio()`** writes the cut as OpenTimelineIO for an editor.
 
-Pictures are joined in FFmpeg and sound is mixed in numpy, so loudness is measured, not guessed. Long cuts render in lossless pieces, and the picture is encoded lossily once (the sound may be encoded again, always from its lossless mix, to hold its peaks). Colour is managed: ICC profiles are read, HDR and wide-gamut clips are converted to Rec.709 with FFmpeg 8 or later and refused on older FFmpeg rather than mislabelled, and output is tagged BT.709. When the result falls short of a target (a quiet song that cannot reach -14 LUFS without clipping, say), a note says so. [How it works](https://github.com/beeth73/niveuler/blob/main/docs/project/HOW_IT_WORKS.md) has the parts, the render, the write rules and the agent safety boundary, with diagrams; [Why niveuler, if FFmpeg exists](https://github.com/beeth73/niveuler/blob/main/docs/project/WHY_NOT_FFMPEG.md) says what it adds to FFmpeg, layer by layer.
+Pictures are joined in FFmpeg and sound is mixed in numpy, so loudness is measured, not guessed. Long cuts render in lossless pieces, and the picture is encoded lossily once (the sound may be encoded again, always from its lossless mix, to hold its peaks). Colour is managed: ICC profiles are read, HDR and wide-gamut clips are converted to Rec.709 with FFmpeg 8 or later and refused on older FFmpeg rather than mislabelled, and output is tagged BT.709. When the result falls short of a target (a quiet song that cannot reach -14 LUFS without clipping, say), a note says so. [How it works](https://niveuler.bhushanladgaonkar.me/project/HOW_IT_WORKS.html) has the parts, the render, the write rules and the agent safety boundary, with diagrams; [Why niveuler, if FFmpeg exists](https://niveuler.bhushanladgaonkar.me/project/WHY_NOT_FFMPEG.html) says what it adds to FFmpeg, layer by layer.
 
 ## Use it from an AI agent
 
@@ -233,7 +236,7 @@ The eleven tools find, look, measure, compare a grade with its original (drift),
 
 ## Models and connectors (experimental)
 
-> **Experimental.** Asking models about your media, and connecting to outside MCP servers such as Canva, work against test servers, and asking models has worked against a real local vision model (llama.cpp); neither has been tried against cloud models or the real Canva service yet. They may change in any release. Nothing else in niveuler depends on them. [What is and isn't tested](https://github.com/beeth73/niveuler/blob/main/docs/project/API.md#what-experimental-means-for-models-and-connectors).
+> **Experimental.** Asking models about your media, and connecting to outside MCP servers such as Canva, work against test servers, and asking models has worked against a real local vision model (llama.cpp); neither has been tried against cloud models or the real Canva service yet. They may change in any release. Nothing else in niveuler depends on them. [What is and isn't tested](https://niveuler.bhushanladgaonkar.me/project/API.html#what-experimental-means-for-models-and-connectors).
 
 ```python
 nl.models.add("local", "http://localhost:11434/v1", model="qwen2.5vl")   # Ollama, LM Studio, vLLM...
@@ -243,7 +246,7 @@ nl.mcp.add_connector("canva", preset="canva")                           # sign-i
 
 ## What niveuler promises
 
-Tests enforce the first four and review holds the fifth; [QA.md](https://github.com/beeth73/niveuler/blob/main/docs/project/QA.md) lists the rules and what holds each.
+Tests enforce the first four and review holds the fifth; [QA.md](https://niveuler.bhushanladgaonkar.me/project/QA.html) lists the rules and what holds each.
 
 1. **Your originals are never written.** Anything that writes is planned first and refused inside a folder you have scanned, however its name is spelled.
 2. **One lossy generation.** Intermediates are lossless and the picture is encoded lossily once. The sound may be encoded again, to hold its peaks, always from the lossless mix. The finished file is checked against its plan.
@@ -253,22 +256,22 @@ Tests enforce the first four and review holds the fifth; [QA.md](https://github.
 
 ## Documentation
 
-The documentation is laid out as Python's own is, and built with Sphinx: `python -m sphinx -b html docs docs/_build/html`
-(after `pip install "niveuler[docs]"`) makes the whole site, with a search and an index of every function. Until it is
-published as a site, its pages read on GitHub too:
+**The documentation is at [niveuler.bhushanladgaonkar.me](https://niveuler.bhushanladgaonkar.me/)**, laid out as Python's own is, with a search and
+an index of every function. It is built from `docs/` with Sphinx, so `python -m sphinx -b html docs docs/_build/html`
+(after `pip install "niveuler[docs]"`) makes the same site on your machine.
 
 | Part | What it holds |
 |---|---|
-| [Tutorial](https://github.com/beeth73/niveuler/blob/main/docs/tutorial/index.md) | Start here: niveuler step by step, on sample media; every example runs as written |
-| [How-to guides](https://github.com/beeth73/niveuler/blob/main/docs/howto/index.md) | One job each: your own media, destinations, exporting for any screen, narration, cinematic looks, 5.1 sound, mixing, sound effects, subtitles, fonts, Resolve, models |
-| [Setup and usage](https://github.com/beeth73/niveuler/blob/main/docs/using/index.md) | Installing, the `niveuler` command, configuration, troubleshooting |
-| Library reference | Every module, class and function, made from the docstrings (in the built site; `nl.help` and `help()` in Python) |
-| [Glossary](https://github.com/beeth73/niveuler/blob/main/docs/glossary.md) | The editing and sound terms used here |
-| [What's new](https://github.com/beeth73/niveuler/blob/main/CHANGELOG.md) | Every notable change |
+| [Tutorial](https://niveuler.bhushanladgaonkar.me/tutorial/index.html) | Start here: niveuler step by step, on sample media; every example runs as written |
+| [How-to guides](https://niveuler.bhushanladgaonkar.me/howto/index.html) | One job each: your own media, destinations, exporting for any screen, narration, cinematic looks, 5.1 sound, mixing, sound effects, subtitles, fonts, Resolve, models |
+| [Setup and usage](https://niveuler.bhushanladgaonkar.me/using/index.html) | Installing, the `niveuler` command, configuration, troubleshooting |
+| [Library reference](https://niveuler.bhushanladgaonkar.me/library/index.html) | Every module, class and function, made from the docstrings (`nl.help` and `help()` in Python too) |
+| [Glossary](https://niveuler.bhushanladgaonkar.me/glossary.html) | The editing and sound terms used here |
+| [What's new](https://niveuler.bhushanladgaonkar.me/whatsnew.html) | Every notable change |
 | [Holmes notebook](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/holmes.ipynb) | A tour of 0.1.5 as a film: *My Friend, Sherlock Holmes*, 30 seconds told by Watson, drawn as flat illustration with the stage in Blender ([film](https://www.youtube.com/watch?v=9iA6ya8zYHs)) |
 | [Indo-Gothic notebook](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/indo-gothic.ipynb) | A whole film of Bombay's Gothic buildings, with Blender and three cleaned records from 1902 to 1905 ([film](https://www.youtube.com/watch?v=SgxHjizCSng)) |
 | [Moonlight notebook](https://github.com/beeth73/niveuler/blob/main/docs/notebooks/moonlight.ipynb) | A whole film from The Met's paintings and Beethoven, step by step ([film](https://www.youtube.com/watch?v=0TvBTRYNVfU)) |
-| [About the project](https://github.com/beeth73/niveuler/blob/main/docs/project/index.md) | The design, [public API](https://github.com/beeth73/niveuler/blob/main/docs/project/API.md), [decisions](https://github.com/beeth73/niveuler/blob/main/docs/project/DECISIONS.md), [quality criteria](https://github.com/beeth73/niveuler/blob/main/docs/project/QA.md), trials, critique and [roadmap](https://github.com/beeth73/niveuler/blob/main/docs/project/ROADMAP.md) |
+| [About the project](https://niveuler.bhushanladgaonkar.me/project/index.html) | The design, [public API](https://niveuler.bhushanladgaonkar.me/project/API.html), [decisions](https://niveuler.bhushanladgaonkar.me/project/DECISIONS.html), [quality criteria](https://niveuler.bhushanladgaonkar.me/project/QA.html), trials, critique and [roadmap](https://niveuler.bhushanladgaonkar.me/project/ROADMAP.html) |
 
 ## Development
 
