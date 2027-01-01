@@ -201,6 +201,17 @@ def test_the_critic_reads_kept_dynamics_as_a_choice(tmp_path, monkeypatch):
     r = tl.check(tmp_path / "c.mp4")
     assert r.ok and "on purpose" in r.issues.detail[0]
 
+def _diag_keep(name, *files):                                  # diagnostic branch only: keep mismatched films for CI
+    import os
+    import shutil
+    import time
+    d = os.environ.get("DIAG_KEEP")
+    if d:
+        out = Path(d) / f"{name}-{os.getpid()}-{time.time_ns()}"
+        out.mkdir(parents=True, exist_ok=True)
+        for f in files:
+            shutil.copy2(f, out / Path(f).name)
+
 
 @pytest.mark.slow
 def test_the_same_cut_renders_byte_for_byte_and_same_says_so(tmp_path):
@@ -218,6 +229,7 @@ def test_the_same_cut_renders_byte_for_byte_and_same_says_so(tmp_path):
     a, b = make("a.mp4"), make("b.mp4")
     r = nl.critique.same(a, b)
     if not r.identical:                                          # diagnostic branch only: say what differs
+        _diag_keep("trust", a, b)
         def md5s(p, s):
             q = subprocess.run(["ffmpeg", "-v", "error", "-i", str(p), "-map", f"0:{s}", "-f", "framemd5", "-"],
                                capture_output=True, text=True)

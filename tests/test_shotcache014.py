@@ -10,6 +10,7 @@ import hashlib
 import os
 import shutil
 import time
+from pathlib import Path
 
 import pytest
 
@@ -66,6 +67,7 @@ def test_cached_pieces_give_the_same_film_and_only_changed_pieces_render(tmp_pat
     nl.set_theme(shot_cache=False)
     fresh, said = _render(_cut(change=3), tmp_path / "d.mp4")
     if fresh != changed:                                         # diagnostic branch only: say what differs
+        _diag_keep("cached", tmp_path / "c.mp4", tmp_path / "d.mp4")
         import subprocess
         def md5s(p, s):
             r = subprocess.run(["ffmpeg", "-v", "error", "-i", str(p), "-map", f"0:{s}", "-f", "framemd5", "-"],
@@ -92,6 +94,17 @@ def test_an_inserted_shot_leaves_the_other_pieces_in_the_cache(tmp_path, monkeyp
     _, said = _render(_cut(insert=2), tmp_path / "b.mp4")
     assert said[0].data == {"shots": 6, "of": 7, "pieces": 6}   # the later pieces moved, and were found anyway
 
+def _diag_keep(name, *files):                                  # diagnostic branch only: keep mismatched films for CI
+    import os
+    import shutil
+    import time
+    d = os.environ.get("DIAG_KEEP")
+    if d:
+        out = Path(d) / f"{name}-{os.getpid()}-{time.time_ns()}"
+        out.mkdir(parents=True, exist_ok=True)
+        for f in files:
+            shutil.copy2(f, out / Path(f).name)
+
 
 @needs_ffmpeg
 def test_a_dissolve_inside_a_piece_is_cached_and_the_film_unchanged(tmp_path, monkeypatch):
@@ -102,6 +115,8 @@ def test_a_dissolve_inside_a_piece_is_cached_and_the_film_unchanged(tmp_path, mo
         return tl
     first, _ = _render(cut(), tmp_path / "a.mp4")
     again, said = _render(cut(), tmp_path / "b.mp4")
+    if again != first:
+        _diag_keep("dissolve", tmp_path / "a.mp4", tmp_path / "b.mp4")
     assert again == first and said[0].data["shots"] == 8
     nl.set_theme(shot_cache=False)
     assert _render(cut(), tmp_path / "c.mp4")[0] == first
