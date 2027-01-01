@@ -35,6 +35,8 @@ def worker(args):
     import niveuler._render as T
     from niveuler import _shotcache
     T.ONE_GRAPH, T.PIECE = 3, 3                      # as the test: every shot is its own piece
+    from niveuler import _ff
+    _ff.explain = lambda what, err, tail=0: f"{what}\n--- full stderr ---\n{err}"   # the whole stderr
 
     def cut():
         tl = nl.Timeline(size=(96, 54), fps=25)
