@@ -234,6 +234,10 @@ tools.call("find", {"folder": "~/Movies/MyYear/media", "kind": "photo", "limit":
 
 The eleven tools find, look, measure, compare a grade with its original (drift), review, verify a film against its manifest, transcribe, map songs, propose cuts, edit them and render a small draft. They take JSON and return JSON, and mistakes come back as explained errors, never exceptions. An agent reads only your media folders (Movies, Videos, Pictures, Music, or the ones you set with `nl.config.set_media_roots`). It never writes your files: a proposed cut is JSON that you choose to render.
 
+**Using an AI assistant?** [Ask your AI to use niveuler](https://niveuler.bhushanladgaonkar.me/using/ai-prompt.html) has a prompt to paste into any
+assistant or coding agent, with every link it needs, and [llms.txt](https://niveuler.bhushanladgaonkar.me/llms.txt) is a map of the documentation
+made for AI tools.
+
 ## Models and connectors (experimental)
 
 > **Experimental.** Asking models about your media, and connecting to outside MCP servers such as Canva, work against test servers, and asking models has worked against a real local vision model (llama.cpp); neither has been tried against cloud models or the real Canva service yet. They may change in any release. Nothing else in niveuler depends on them. [What is and isn't tested](https://niveuler.bhushanladgaonkar.me/project/API.html#what-experimental-means-for-models-and-connectors).

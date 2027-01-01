@@ -9,5 +9,6 @@ first-hour
 install
 cli
 configuration
+ai-prompt
 troubleshooting
 ```

@@ -1,0 +1,39 @@
+# niveuler
+
+> niveuler is a Python video editing library (pip install niveuler; needs FFmpeg) that turns your own photos, clips
+> and music into a finished film on your own machine: a media table (pandas), timelines cut on the beat, titles in
+> any script, sound at a measured loudness in stereo, 5.1 or 7.1, one edit delivered to every screen, and a critic
+> that reviews the result. It is also an MCP server (`niveuler mcp`) whose tools read only your media folders and
+> never write your files. Licence MPL-2.0. Status: alpha; names marked stable in the public API are meant to last.
+
+Usage in one breath: `import niveuler as nl`; `lib = nl.scan(folder)`; `tl = lib.nl.timeline(song=..., seconds=2)`;
+`print(tl.review())`; `plan = tl.plan("film.mp4")`; `plan.apply()`; `print(tl.check("film.mp4"))`. Nothing is
+written before `apply()`, originals are never written, and the picture is encoded lossily once.
+
+## Start
+
+- [Your first hour](https://niveuler.bhushanladgaonkar.me/using/first-hour.html): install, `niveuler doctor`, a first cut from sample media
+- [Installing](https://niveuler.bhushanladgaonkar.me/using/install.html): FFmpeg for each system, and the minimum version of each feature
+- [Ask your AI to use niveuler](https://niveuler.bhushanladgaonkar.me/using/ai-prompt.html): prompts to paste into an assistant or a coding agent
+- [Tutorial](https://niveuler.bhushanladgaonkar.me/tutorial/index.html): niveuler step by step; every example runs as written
+
+## Working with AI agents
+
+- [Working with AI agents](https://niveuler.bhushanladgaonkar.me/tutorial/agents.html): the tools from Python, the MCP server, what an agent may do
+- [Safety](https://niveuler.bhushanladgaonkar.me/tutorial/safety.html): what niveuler refuses to write, and why
+
+## Reference
+
+- [Public API](https://niveuler.bhushanladgaonkar.me/project/API.html): every public name and how stable it is
+- [Library reference](https://niveuler.bhushanladgaonkar.me/library/index.html): every module, class and function, from the docstrings
+- [How-to guides](https://niveuler.bhushanladgaonkar.me/howto/index.html): one job each (own media, export, narration, subtitles, 5.1 sound, mixing)
+- [The niveuler command](https://niveuler.bhushanladgaonkar.me/using/cli.html)
+- [Configuration](https://niveuler.bhushanladgaonkar.me/using/configuration.html)
+- [Troubleshooting](https://niveuler.bhushanladgaonkar.me/using/troubleshooting.html)
+- [Glossary](https://niveuler.bhushanladgaonkar.me/glossary.html): the editing and sound terms used here
+
+## Optional
+
+- [How it works](https://niveuler.bhushanladgaonkar.me/project/HOW_IT_WORKS.html)
+- [What's new](https://niveuler.bhushanladgaonkar.me/whatsnew.html)
+- [Source on GitHub](https://github.com/beeth73/niveuler)
