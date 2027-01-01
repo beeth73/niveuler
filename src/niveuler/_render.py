@@ -75,13 +75,22 @@ def _fitted_still(source, W: int, H: int, fit: str, trim: bool = False) -> Path:
             r = min(r, 1.0)
             im = im.convert("RGBA" if "A" in im.getbands() else "RGB").resize(
                 (max(1, round(w * r)), max(1, round(h_ * r))), Image.Resampling.LANCZOS)
-            out.parent.mkdir(parents=True, exist_ok=True)
-            tmp = out.with_suffix(".part.png")
-            im.save(tmp)
-            tmp.replace(out)
-            return out
     except Exception:
         return Path(src)                           # Pillow cannot read it: let FFmpeg scale the original
+    # a name of its own (two renders shrinking one photo shared ".part.png"), and a failed rename no longer means
+    # the original: that changed the film on a busy Windows machine (0.1.5.1)
+    from .config import settle, temp_beside
+    tmp = temp_beside(out)
+    im.save(tmp, "PNG")
+    return settle(tmp, out)
+
+
+def _exact(graph: list[str]) -> str:
+    """The filter graph, with every scaler in it (those it names and those FFmpeg adds between formats) told to
+    round exactly. Its fast paths may round a pixel one way or the other from run to run, so the same cut rendered
+    twice could differ by a shade in one shot now and then (seen on Windows runners, 0.1.5.1); the exact ones give
+    the same pixels every time, on every machine."""
+    return os.environ.get("NIVEULER_DIAG_SWS", "sws_flags=accurate_rnd+full_chroma_int+bitexact;") + ";".join(graph)
 
 
 def rate(fps: float):
@@ -564,7 +573,7 @@ def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
                     else:
                         seg = Path(tmp) / f"piece{q:03d}.mkv"
                     try:
-                        r = _ff.run(["ffmpeg", "-v", "error", "-nostdin", "-y", *pin, "-filter_complex", ";".join(pg),
+                        r = _ff.run(["ffmpeg", "-v", "error", "-nostdin", "-y", *pin, "-filter_complex", _exact(pg),
                                      *settings, str(seg)], capture_output=True, text=True, timeout=time_limit(dur))
                         if r.returncode != 0:
                             raise RuntimeError(_ff.explain(f"FFmpeg could not render shots {a + 1} to {b}", r.stderr, tail=400))
@@ -604,7 +613,7 @@ def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
             venc = _encoder(out, draft=draft)              # before the temporary file exists (newcomer test 6)
             from .config import new_temp  # a name no other render or file uses (review finding 16)
             part = new_temp(out.parent, f".{out.stem}.", ".part" + out.suffix)
-            cmd += ["-filter_complex", ";".join(graph), *maps, *venc, *acodec, "-r", R,
+            cmd += ["-filter_complex", _exact(graph), *maps, *venc, *acodec, "-r", R,
                     "-t", f"{tl.duration:.4f}", str(part)]
             try:
                 r = _ff.run(cmd, capture_output=True, text=True, timeout=time_limit(tl.duration))
