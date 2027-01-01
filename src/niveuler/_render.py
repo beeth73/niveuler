@@ -75,13 +75,14 @@ def _fitted_still(source, W: int, H: int, fit: str, trim: bool = False) -> Path:
             r = min(r, 1.0)
             im = im.convert("RGBA" if "A" in im.getbands() else "RGB").resize(
                 (max(1, round(w * r)), max(1, round(h_ * r))), Image.Resampling.LANCZOS)
-            out.parent.mkdir(parents=True, exist_ok=True)
-            tmp = out.with_suffix(".part.png")
-            im.save(tmp)
-            tmp.replace(out)
-            return out
     except Exception:
         return Path(src)                           # Pillow cannot read it: let FFmpeg scale the original
+    # a name of its own (two renders shrinking one photo shared ".part.png"), and a failed rename no longer means
+    # the original: that changed the film on a busy Windows machine (0.1.5.1)
+    from .config import settle, temp_beside
+    tmp = temp_beside(out)
+    im.save(tmp, "PNG")
+    return settle(tmp, out)
 
 
 def rate(fps: float):
@@ -339,6 +340,12 @@ def plan(tl, output, *, overwrite: bool = False, draft: bool = False) -> Plan:
             s = tl.shots[i]
             pre = tl.dissolves.get(i, 0.0) / 2 if i > lo else 0.0          # dissolve into this shot
             post = tl.dissolves.get(i + 1, 0.0) / 2 if i + 1 < hi else 0.0  # dissolve out of it
+            if post:
+                # one spare frame past the dissolve, which xfade drops: had this shot ended exactly as the dissolve
+                # does, xfade would learn the transition is over from the shot's end, and FFmpeg's threads deliver
+                # that end before or after the last frames, so the same cut rendered twice could differ in a byte
+                # now and then (seen on Windows, 1 render in about 15)
+                post += 1 / float(fr)
             length = s.seconds + pre + post
             pad_head = pad_tail = 0.0
             if s.still:

@@ -145,6 +145,10 @@ on one machine. Another machine may have another FFmpeg or encoder, so its file 
 you see and hear. `nl.critique.same(a, b)` checks that: every frame within 40 dB PSNR, loudness within 0.2 LU,
 true peak within 0.5 dB.
 
+```{warning}
+On Windows this is not yet certain: on some machines a second render of the same cut can differ from the first by a few shades in a few frames, while Linux and macOS give the same bytes every time. The two files still pass `nl.critique.same`. It is a known issue, being worked on: [issue #34](https://github.com/beeth73/niveuler/issues/34).
+```
+
 `tl.altered()` lists every way the cut changes what was filmed: a grade, a crop, a push-in, sound effects, pauses
 taken out, layers, made sounds. None of these happens unless you, your theme or your recipe asked for it, and the
 manifest lists them all.

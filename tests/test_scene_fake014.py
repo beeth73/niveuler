@@ -105,7 +105,8 @@ def test_a_hung_render_is_stopped_with_the_fix_and_leaves_nothing(fake, monkeypa
     monkeypatch.setenv("FAKE_BLENDER_MODE", "stall")
     monkeypatch.setattr(_blender_run, "STALL_S", 1.5)
     t = time.time()
-    with pytest.raises(scene.SceneError, match=r"no new frame for 2 s after frame 2 of 25.*graphics driver"):
+    # the seconds are how long it really waited, more than STALL_S on a busy CI runner
+    with pytest.raises(scene.SceneError, match=r"no new frame for \d+ s after frame 2 of 25.*graphics driver"):
         nl.scene.title("Gothic", size=(320, 180), seconds=1, samples=1).render()
     assert time.time() - t < 60                                 # stopped by the watchdog, not by the 3600 s sleep
     root = nl.cache.root() / "scenes"

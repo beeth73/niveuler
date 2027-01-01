@@ -131,6 +131,7 @@ command that made it, with every file in it known by path, size and modification
 replacing, trimming, inserting or removing a shot, and only the pieces round the change are made again; the notes
 say how many shots came from the cache. The pieces are lossless, so the film is byte for byte the one a render
 without the cache makes.
+On Windows that is not yet certain; see the warning in [the same film, every time](editing.md) and [issue #34](https://github.com/beeth73/niveuler/issues/34).
 
 On a 16 GB laptop, a 30-shot cut at 1280x720 spent 3 to 3.5 s making its pieces and 11 to 12 s rendering in all.
 Rendered again unchanged it made no pieces and took about 7.5 s; with one shot replaced it made 1.2 to 1.6 s of

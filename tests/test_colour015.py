@@ -59,3 +59,24 @@ def test_a_shot_with_its_own_lut_is_not_refused(tmp_path, monkeypatch):
     cube.write_text("LUT_3D_SIZE 2\n" + "".join(f"{r} {g} {b}\n" for b in (0, 1) for g in (0, 1) for r in (0, 1)))
     monkeypatch.setattr(_ff, "scale_converts_colour", lambda: False)
     nl.Timeline(size=(160, 90), fps=25).add(str(clip), seconds=1.0, lut=str(cube)).plan(tmp_path / "cut.mp4")
+
+
+def test_a_slow_answer_from_ffmpeg_does_not_switch_the_colour_path(monkeypatch):
+    # a busy machine timed the probe out once and then used the matrix-only path for the whole run: the same cut
+    # came out a shade different from another run (0.1.5.1)
+    import subprocess
+
+    from niveuler import _ff
+    real, calls = subprocess.run, []
+    def slow_once(cmd, **kw):
+        calls.append(cmd)
+        if len(calls) == 1:
+            raise subprocess.TimeoutExpired(cmd, kw.get("timeout"))
+        return subprocess.CompletedProcess(cmd, 0, "Filter scale\\n  out_primaries  ...\\n  out_transfer  ...\\n", "")
+    monkeypatch.setattr(_ff.subprocess, "run", slow_once)
+    _ff.scale_converts_colour.cache_clear()
+    try:
+        assert _ff.scale_converts_colour() is True and len(calls) == 2
+    finally:
+        _ff.scale_converts_colour.cache_clear()
+    monkeypatch.setattr(_ff.subprocess, "run", real)

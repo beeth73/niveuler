@@ -232,13 +232,20 @@ def filters() -> frozenset[str]:
 
 @functools.lru_cache(maxsize=1)
 def scale_converts_colour() -> bool:
-    """FFmpeg 8 and later: scale has out_primaries/out_transfer and converts HDR to SDR itself."""
-    try:
-        r = subprocess.run(["ffmpeg", "-hide_banner", "-h", "filter=scale"], capture_output=True, text=True,
-                           timeout=PROBE_TIMEOUT, encoding="utf-8", errors="replace")
-    except (OSError, subprocess.TimeoutExpired):
-        return False
-    return "out_primaries" in r.stdout and "out_transfer" in r.stdout
+    """FFmpeg 8 and later: scale has out_primaries/out_transfer and converts HDR to SDR itself. A slow answer is
+    asked again, then settled by the version: it once counted as "no", so a busy machine took the older, matrix-only
+    colour path and the same cut came out a shade different from one run to the next (0.1.5.1)."""
+    for _ in range(3):
+        try:
+            r = subprocess.run(["ffmpeg", "-hide_banner", "-h", "filter=scale"], capture_output=True, text=True,
+                               timeout=PROBE_TIMEOUT, encoding="utf-8", errors="replace")
+        except OSError:
+            return False
+        except subprocess.TimeoutExpired:
+            continue
+        if r.returncode == 0 and "scale" in r.stdout:
+            return "out_primaries" in r.stdout and "out_transfer" in r.stdout
+    return version() >= (8, 0)
 
 
 @functools.lru_cache(maxsize=1)

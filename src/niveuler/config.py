@@ -105,6 +105,26 @@ def new_temp(folder: Path, prefix: str, suffix: str) -> Path:
     raise FileExistsError(f"could not make a temporary file in {folder}")
 
 
+def settle(tmp: Path, out: Path) -> Path:
+    """Rename a finished cache file into place and return the file to use. On Windows the rename can fail for a
+    moment while a virus scanner, the search indexer or another render has `out` open: it is tried again, and if
+    it still fails the finished file is used as it is (or the copy another render put in place), so a busy machine
+    never changes what is made (0.1.5.1). Before, the failure fell back to the original picture, scaled by FFmpeg
+    instead of Pillow: the same film rendered twice could differ."""
+    import time
+    for wait in (0.0, 0.05, 0.2, 0.5):
+        time.sleep(wait)
+        try:
+            os.replace(tmp, out)
+            return out
+        except PermissionError:
+            continue
+    if out.exists():
+        tmp.unlink(missing_ok=True)
+        return out
+    return tmp
+
+
 def write_json(path: Path, data) -> None:
     """Write `data` as indented JSON to `path`, atomically: a crash leaves the old file or the new one, never
     half of either.
