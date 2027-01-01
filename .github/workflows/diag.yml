@@ -1,5 +1,5 @@
 name: diag-shotcache
-# Throwaway: finds which part of a shot-cache render varies on Windows. Deleted with its branch.
+# Throwaway: reproduces the shot-cache test failure on Windows inside the full suite. Deleted with its branch.
 on:
   push:
     branches: [fix-windows-shotcache]
@@ -7,12 +7,12 @@ on:
 permissions:
   contents: read
 jobs:
-  repeat:
+  suite:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
+        run: [1, 2, 3, 4]
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -20,22 +20,15 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      - name: FFmpeg (Linux)
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && bash .github/scripts/ffmpeg8.sh
       - name: FFmpeg (Windows)
-        if: runner.os == 'Windows'
         run: choco install ffmpeg -y --no-progress
       - name: Install
         env:
           PIP_CONSTRAINT: constraints/build.txt
-        run: python -m pip install -c constraints/ci.txt -e .
-      - name: Repeat renders
-        run: python diag/shotcache_repeat.py diag-out 4 8
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always()
-        with:
-          name: diag-${{ matrix.os }}
-          path: |
-            diag-out/rows.json
-            diag-out/**/*.txt
+        run: python -m pip install -c constraints/ci.txt -e ".[dev]"
+      - name: Whole suite, as CI runs it
+        run: python -m pytest -q -n auto -s -p no:cacheprovider tests 2>&1 | Select-String -Pattern "DIAG|passed|failed|FAILED"
+      - name: The shot-cache tests alone, 25 times, beside a busy machine
+        shell: bash
+        run: |
+          for i in $(seq 1 25); do python -m pytest -q -n 4 -s -p no:cacheprovider tests/test_shotcache014.py tests/test_theme_quick.py 2>&1 | grep -E "DIAG|passed|failed|FAILED" | sed "s/^/[$i] /"; done

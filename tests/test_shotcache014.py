@@ -8,6 +8,7 @@ is byte for byte the one made without the cache. Tiny frames and pieces: the cut
 PIECE, as the pieces test in test_theme_quick does."""
 import hashlib
 import os
+import shutil
 import time
 
 import pytest
@@ -64,6 +65,21 @@ def test_cached_pieces_give_the_same_film_and_only_changed_pieces_render(tmp_pat
     assert said[0].data["shots"] == 5                            # one shot changed, one piece rendered
     nl.set_theme(shot_cache=False)
     fresh, said = _render(_cut(change=3), tmp_path / "d.mp4")
+    if fresh != changed:                                         # diagnostic branch only: say what differs
+        import subprocess
+        def md5s(p, s):
+            r = subprocess.run(["ffmpeg", "-v", "error", "-i", str(p), "-map", f"0:{s}", "-f", "framemd5", "-"],
+                               capture_output=True, text=True)
+            return [x for x in r.stdout.splitlines() if x and not x.startswith("#")]
+        for s in ("v", "a"):
+            c, f = md5s(tmp_path / "c.mp4", s), md5s(tmp_path / "d.mp4", s)
+            diff = [(i, x, y) for i, (x, y) in enumerate(zip(c, f)) if x != y]
+            print(f"DIAG stream {s}: {len(c)} vs {len(f)} packets, {len(diff)} differ; first: {diff[:3]}")
+        for name in ("c.mp4", "d.mp4"):
+            r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,nb_frames,duration,start_time"
+                                ":format=duration,size", "-of", "compact", str(tmp_path / name)], capture_output=True, text=True)
+            print(f"DIAG {name}: {r.stdout.strip()}")
+        print("DIAG pieces:", sorted(p.name for p in _shotcache.folder().glob("*")))
     assert not said and fresh == changed                        # the cache never changes the film
     plain, _ = _render(_cut(), tmp_path / "e.mp4")
     assert plain == first
@@ -134,3 +150,27 @@ def test_the_switch_is_a_theme_field():
     assert get().shot_cache is True
     with nl.theme(shot_cache=False):
         assert get().shot_cache is False
+
+
+def test_a_relative_cache_folder_is_made_full(tmp_path, monkeypatch):
+    from niveuler import cache
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("NIVEULER_CACHE", "rel-cache")
+    assert cache.root() == tmp_path / "rel-cache"
+    assert cache.root().is_absolute()
+
+
+@needs_ffmpeg
+def test_cached_pieces_join_with_a_relative_cache_folder(tmp_path, monkeypatch):
+    # FFmpeg reads the pieces from a list in a temporary folder, so a relative cache path named files that were not
+    # there: the render from cached pieces failed (found by the 0.1.5.1 Windows diagnostic)
+    for name in ("clip", "photo", "portrait"):               # the examples made once, where the tests keep them
+        nl.example(name)
+    examples = nl.example("clip").parent
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("NIVEULER_CACHE", "rel-cache")
+    shutil.copytree(examples, tmp_path / "rel-cache" / "examples" / examples.name)   # not made again here
+    _small_pieces(monkeypatch)
+    first, said = _render(_cut(), tmp_path / "a.mp4")
+    again, said = _render(_cut(), tmp_path / "b.mp4")
+    assert said and again == first
