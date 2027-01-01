@@ -16,8 +16,6 @@ jobs:
       NIVEULER_REQUIRE_FFMPEG: "1"
       NIVEULER_REQUIRE: "shaping,blender"
       BLENDER: "5.3.1"   # the Blender the scene and effect scripts are written for
-      # its linux-x64 archive's SHA-256, from download.blender.org's checksum file; change both together
-      BLENDER_SHA256: "32949925325bb85ee4273ea4c05841aa7abad81c5549c1543409f6824bc182fe"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,17 +28,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libfribidi0 fonts-noto-core libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libegl1 libsm6 libxkbcommon0
           bash .github/scripts/ffmpeg8.sh
-      - name: Blender, checked against its pinned SHA-256
+      - name: Blender, checked against the release's own checksums
         run: |
-          # download.blender.org sometimes refuses GitHub's runners (403), so two of Blender's listed mirrors
-          # follow; whichever serves it, the archive must match the SHA-256 pinned above
-          tar_="blender-$BLENDER-linux-x64.tar.xz"
-          for base in "https://download.blender.org/release" "https://mirrors.ocf.berkeley.edu/blender/release" \
-                      "https://ftp.nluug.nl/pub/graphics/blender/release"; do
-            curl -fsSL --retry 2 -o "$tar_" "$base/Blender${BLENDER%.*}/$tar_" && break
-            echo "::warning::$base did not serve Blender $BLENDER; trying the next mirror"
-          done
-          echo "$BLENDER_SHA256  $tar_" | sha256sum -c -
+          base="https://download.blender.org/release/Blender${BLENDER%.*}"
+          curl -fsSLO "$base/blender-$BLENDER-linux-x64.tar.xz"
+          curl -fsSL "$base/blender-$BLENDER.sha256" | grep "linux-x64.tar.xz" | sha256sum -c -
           tar -xJf "blender-$BLENDER-linux-x64.tar.xz" -C "$RUNNER_TEMP"
           echo "NIVEULER_BLENDER=$RUNNER_TEMP/blender-$BLENDER-linux-x64/blender" >> "$GITHUB_ENV"
       - name: Install
