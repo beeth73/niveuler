@@ -28,7 +28,7 @@ def framemd5(p: Path, stream: str) -> list[str]:
 
 def worker(args):
     wid, rounds, out = args
-    out = Path(out) / f"w{wid}"
+    out = Path(out).resolve() / f"w{wid}"          # a full path: a relative NIVEULER_CACHE breaks the join (found here)
     out.mkdir(parents=True, exist_ok=True)
     os.environ["NIVEULER_CACHE"] = str(out / "cache")
     import niveuler as nl
