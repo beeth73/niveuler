@@ -8,6 +8,7 @@ is byte for byte the one made without the cache. Tiny frames and pieces: the cut
 PIECE, as the pieces test in test_theme_quick does."""
 import hashlib
 import os
+import shutil
 import time
 
 import pytest
@@ -134,3 +135,25 @@ def test_the_switch_is_a_theme_field():
     assert get().shot_cache is True
     with nl.theme(shot_cache=False):
         assert get().shot_cache is False
+
+
+def test_a_relative_cache_folder_is_made_full(tmp_path, monkeypatch):
+    from niveuler import cache
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("NIVEULER_CACHE", "rel-cache")
+    assert cache.root() == tmp_path / "rel-cache"
+    assert cache.root().is_absolute()
+
+
+@needs_ffmpeg
+def test_cached_pieces_join_with_a_relative_cache_folder(tmp_path, monkeypatch):
+    # FFmpeg reads the pieces from a list in a temporary folder, so a relative cache path named files that were not
+    # there: the render from cached pieces failed (found by the 0.1.5.1 Windows diagnostic)
+    examples = nl.example("clip").parent
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("NIVEULER_CACHE", "rel-cache")
+    shutil.copytree(examples, tmp_path / "rel-cache" / "examples" / examples.name)   # not made again here
+    _small_pieces(monkeypatch)
+    first, said = _render(_cut(), tmp_path / "a.mp4")
+    again, said = _render(_cut(), tmp_path / "b.mp4")
+    assert said and again == first

@@ -147,7 +147,8 @@ def as_png(path) -> Path:
     if not out.exists():
         a = image(src)
         u16 = (np.clip(a, 0, 1) * 65535 + 0.5).astype(np.uint16)
-        tmp = out.with_suffix(".part.png")
+        from .config import temp_beside
+        tmp = temp_beside(out)                 # a name of its own: two renders decoding one still shared one (0.1.5.1)
         # Pillow writes 16-bit RGB PNG only through raw mode; FFmpeg does it simply and identically everywhere
         r = _ff.run(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb48le",
                             "-s", f"{u16.shape[1]}x{u16.shape[0]}", "-i", "-", str(tmp)],
@@ -155,5 +156,6 @@ def as_png(path) -> Path:
         if r.returncode != 0:
             tmp.unlink(missing_ok=True)
             raise RuntimeError(_ff.explain("the 16-bit picture could not be written", r.stderr.decode(errors="replace")))
-        tmp.replace(out)
+        from .config import settle
+        return settle(tmp, out)
     return out

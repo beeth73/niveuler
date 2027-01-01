@@ -75,13 +75,14 @@ def _fitted_still(source, W: int, H: int, fit: str, trim: bool = False) -> Path:
             r = min(r, 1.0)
             im = im.convert("RGBA" if "A" in im.getbands() else "RGB").resize(
                 (max(1, round(w * r)), max(1, round(h_ * r))), Image.Resampling.LANCZOS)
-            out.parent.mkdir(parents=True, exist_ok=True)
-            tmp = out.with_suffix(".part.png")
-            im.save(tmp)
-            tmp.replace(out)
-            return out
     except Exception:
         return Path(src)                           # Pillow cannot read it: let FFmpeg scale the original
+    # a name of its own (two renders shrinking one photo shared ".part.png"), and a failed rename no longer means
+    # the original: that changed the film on a busy Windows machine (0.1.5.1)
+    from .config import settle, temp_beside
+    tmp = temp_beside(out)
+    im.save(tmp, "PNG")
+    return settle(tmp, out)
 
 
 def rate(fps: float):

@@ -359,3 +359,53 @@ def test_a_still_light_on_carved_stone_stays_still(light):
     s = scene.carved(["Gothic"], font=[_font()], seconds=2, size=(320, 180), light=light)
     li = s.to_dict()["recipe"]["light"]
     assert li["from"] == li["to"] == list(scene.LIGHTS[light]["from"])
+
+
+def _big_photo(path):
+    from PIL import Image
+    rng = np.random.default_rng(3)
+    Image.fromarray(rng.integers(0, 255, (900, 1600, 3), dtype=np.uint8)).save(path, quality=90)
+    return path
+
+
+def test_many_renders_shrinking_one_photo_at_once_all_get_the_shrunk_one(tmp_path):
+    # they shared one temporary name, so one render's rename took another's file from under it and that render
+    # quietly used the full-size original instead: the same film could come out a shade different (0.1.5.1)
+    from concurrent.futures import ThreadPoolExecutor
+
+    from niveuler import _render
+    src = _big_photo(tmp_path / "big.jpg")
+    with ThreadPoolExecutor(8) as ex:
+        got = list(ex.map(lambda _: _render._fitted_still(src, 320, 180, "contain"), range(16)))
+    assert all(g != src for g in got)
+    assert len({g.read_bytes() for g in got}) == 1
+    assert not list(got[0].parent.glob("*.part*"))
+
+
+def test_a_photo_whose_rename_fails_is_still_shrunk(tmp_path, monkeypatch):
+    # Windows: a virus scanner or the indexer holding the new file made the rename fail, and the film then used the
+    # full-size original, scaled by FFmpeg instead of Pillow (0.1.5.1)
+    from PIL import Image
+
+    from niveuler import _render, config
+    src = _big_photo(tmp_path / "big.jpg")
+    def busy(a, b):
+        raise PermissionError(13, "in use")
+    monkeypatch.setattr(config.os, "replace", busy)
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    got = _render._fitted_still(src, 320, 180, "contain")
+    assert got != src
+    with Image.open(got) as f:
+        assert f.size == (320, 180)
+
+
+def test_a_cache_file_another_render_put_in_place_is_used(tmp_path, monkeypatch):
+    from niveuler import config
+    out, tmp = tmp_path / "a.png", tmp_path / ".a.x.part.png"
+    out.write_bytes(b"theirs")
+    tmp.write_bytes(b"mine")
+    def busy(a, b):
+        raise PermissionError(13, "in use")
+    monkeypatch.setattr(config.os, "replace", busy)
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    assert config.settle(tmp, out) == out and not tmp.exists() and out.read_bytes() == b"theirs"

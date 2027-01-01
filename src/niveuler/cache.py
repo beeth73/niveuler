@@ -12,9 +12,11 @@ from pathlib import Path
 
 
 def root() -> Path:
-    """The cache root: $NIVEULER_CACHE, else ~/.cache/niveuler."""
+    """The cache root: $NIVEULER_CACHE, else ~/.cache/niveuler. Always a full path: a relative one would be read
+    against whatever folder a file naming it sits in (FFmpeg reads the cached pieces of a cut from a list in a
+    temporary folder), so a render from cached pieces failed with a relative NIVEULER_CACHE (0.1.5.1)."""
     env = os.environ.get("NIVEULER_CACHE")
-    return Path(env).expanduser() if env else Path.home() / ".cache" / "niveuler"
+    return Path(env).expanduser().absolute() if env else Path.home() / ".cache" / "niveuler"
 
 
 def folder_dir(folder: Path, *, create: bool = True) -> Path:
