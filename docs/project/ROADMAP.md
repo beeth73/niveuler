@@ -311,6 +311,45 @@ watchdog for Blender and its GPU backend, an experimental stage for flat illustr
 (`nl.scene.stage`), and the release film, a Sherlock Holmes film, made with 0.1.5 itself. The items below were carried in from 0.1.4; what each issue
 still lacks is listed in its row of the close-out page.
 
+## 0.1.6: planned (decided 2027-01-01)
+
+Two items are already decided. The rest of 0.1.6, its name and its theme come at its own planning.
+
+### How strong is this computer: `niveuler bench`
+
+A benchmark that says how well this machine handles each kind of work, and how long a job will take on it before it
+starts. It builds on compute step 1 below ("plans state the time and memory a job will take") and gives it measured
+numbers instead of guesses.
+
+- [ ] Short fixed workloads, one per kind of work, each a few seconds to a minute:
+      - picture: decode, scale, layers composited with blend modes, blur, a grade, at 1080p and 4K;
+      - encode: H.264, HEVC and AV1 in software, and the hardware encoders this machine has (VideoToolbox, NVENC,
+        Quick Sync);
+      - sound: a multitrack mix, loudness and true peak, a binaural render, denoise;
+      - Blender: one small scene, a frame in Eevee and a frame in Cycles, on the GPU backend Blender chooses (or
+        `NIVEULER_BLENDER_GPU`), when Blender is installed;
+      - models, when installed: transcription, in seconds per minute of speech.
+- [ ] Each result as a figure a person can use (frames per second, seconds per frame, real time multiple) and as a
+      score against a fixed reference machine, so two machines can be compared.
+- [ ] Measured properly: a warm-up run first, then three runs, the median with its spread; the chip's temperature
+      and any throttling recorded, since a hot laptop is slower.
+- [ ] Used by plans: a plan estimates its render time and memory from this machine's figures ("about 4 minutes and
+      9 GB here"), and says how it got the number. `niveuler doctor` shows the last benchmark's date and figures.
+- [ ] Honest about its error: before it ships, its estimates are checked against real renders of the release film
+      and the notebooks, and the release notes say how far off they were.
+- [ ] Private: results are saved on this machine as JSON and never sent anywhere.
+- [ ] A Python way to run it (`nl.bench()`), as well as the command, so it works in a notebook; and a Python
+      `nl.doctor()` beside `niveuler doctor`, which people try in notebooks.
+
+### Agent comparison: niveuler or raw FFmpeg
+
+A pre-registered test of what an AI agent spends making the same 15-second film with niveuler and with only FFmpeg:
+tokens, time, CPU, memory, GPU, disk and energy, the measured time and space complexity of each pipeline, and an
+independent checker of the films. The plan is `bench/agent-comparison/PLAN.md` on the `agent-comparison` branch.
+
+- [ ] Build the harness (the shared asset pack, the runner, the checker and the analysis notebook), then run it with
+      0.1.6 and publish the results, whichever way they go.
+
 ## Moved from 0.1.4
 
 These 62 items were planned for 0.1.4 and moved here on 2026-12-30, by the maintainer's choice, when 0.1.4 was

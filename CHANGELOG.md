@@ -22,6 +22,8 @@ The first fix release of 0.1.5 *Holmes*: no new features, and nothing that worke
 - The documentation is published as a website, built from `docs/` with the strict Sphinx build on every change to
   main; the README's documentation links are unchanged.
 - CI runs on pull requests and on pushes to main, no longer on every push to the development branch.
+- The roadmap plans two items for 0.1.6: a benchmark of how strong this computer is for each kind of work, with
+  time estimates built on it, and a published comparison of niveuler and raw FFmpeg in the hands of an AI agent.
 
 ### Checked before release
 - `scripts/check.sh` on the Mac (Python 3.11): ruff, mypy, the strict docs build and the whole suite, 1303 passed,
