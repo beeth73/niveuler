@@ -33,7 +33,7 @@ cyclonedx-python-lib==11.14.0
     # via pip-audit
 defusedxml==0.7.1
     # via py-serializable
-docutils==0.21.2 ; python_full_version < '3.11'
+docutils==0.23.2 ; python_full_version < '3.11'
     # via
     #   myst-parser
     #   sphinx
@@ -76,7 +76,7 @@ librt==0.17.0 ; platform_python_implementation != 'PyPy'
     # via mypy
 license-expression==30.4.4
     # via cyclonedx-python-lib
-markdown-it-py==3.0.0 ; python_full_version < '3.11'
+markdown-it-py==4.4.0 ; python_full_version < '3.11'
     # via
     #   mdit-py-plugins
     #   myst-parser

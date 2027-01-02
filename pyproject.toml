@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=77"]  # 77: first with PEP 639 licence fields. Released files are built with
+requires = ["setuptools>=84.2.1"]  # 77: first with PEP 639 licence fields. Released files are built with
 # constraints/build.txt (the patched setuptools); the floor stays low so conda-forge and Python 3.10 can build (D59)
 build-backend = "setuptools.build_meta"
 
